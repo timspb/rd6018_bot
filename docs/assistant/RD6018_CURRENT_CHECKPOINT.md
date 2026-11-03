@@ -372,3 +372,6 @@ At node104 clock 2026-11-03 18:11 UTC: D144 remains COMMITTED for `9a1f5ea`, PID
 
 ### D153 live telemetry/graph 24h check
 At node104 2026-11-03 18:39 UTC: 30m/2h/24h sensor_history windows 59/235/2822 rows, newest lag ~19s, maximum gap 31/72/97s, U/I/P complete. Hands_off 24h uses 500-point uniform downsampling preserving start and latest endpoints (source and 3100-row test inspected). Regression 13 PASS (3 deprecation warnings). Telegram media send is still unverified. Details in D150 cutover runbook.
+
+### D154 — production PNG renderer proven
+node104 installed release `9a1f5ea`, 2026-11-03 around 19:08 UTC: production SQLite → installed `graphing.generate_chart` produced valid PNG at 30m (59 samples, 20,715 B), 2h (235, 22,696 B) and 24h (500 samples, 28,547 B), all 740×440 px, with newest endpoint retained. Production service active PID 200637, NRestarts=0. Focused UI/Telegram presentation and graph tests 30 PASS. Telegram remote send/edit and user callback remain unverified; no output commands, duplicate polling client, or DB writes. Details in D150 cutover runbook.
