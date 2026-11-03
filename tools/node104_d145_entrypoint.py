@@ -122,13 +122,13 @@ def main(argv: list[str] | None = None) -> int:
             preimage_sha256=PREIMAGE_INVENTORY_SHA256, collector=observer)
     elif args.phase == "execute":
         verify_pinned_observer(
-            root, "d147-proof/d148_recovery_d091_collector.py", D148_SHA)
+            root, "d147-proof/d150_poststart_d091_collector.py", D148_SHA)
         result = execute_under_owner(
             owner, stage=args.stage, preimage_sha256=PREIMAGE_INVENTORY_SHA256,
             collector=observer)
     else:
         verify_pinned_observer(
-            root, "d147-proof/d148_recovery_d091_collector.py", D148_SHA)
+            root, "d147-proof/d150_poststart_d091_collector.py", D148_SHA)
         result = recover_under_owner(
             owner, expected_candidate_identity_sha256=CANDIDATE_IDENTITY_SHA256)
     print(json.dumps(result, indent=2, sort_keys=True))

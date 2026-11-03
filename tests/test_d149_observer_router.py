@@ -17,7 +17,7 @@ class D149RouterTests(unittest.TestCase):
         (self.root / "venv/bin").mkdir(parents=True)
         (self.root / "venv/bin/python").write_bytes(b"fake interpreter")
         self.old = self.root / "d147-proof/node104_d091_physical_proof_collector.py"
-        self.new = self.root / "d147-proof/d148_recovery_d091_collector.py"
+        self.new = self.root / "d147-proof/d150_poststart_d091_collector.py"
         self.old.write_bytes(b"old-read-only")
         self.new.write_bytes(b"new-recovery-capable")
         self.old.chmod(0o400)

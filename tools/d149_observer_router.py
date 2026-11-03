@@ -19,7 +19,7 @@ except ModuleNotFoundError:
     from tools import node104_d090_release as release
 
 D147_SHA = "1127e9e3ba52a43ca97ddd8501ea4ac9a52887e708d725fd1299fd22d15a2398"
-D148_SHA = "a738f08e5554fa70188af856bc359b198838a983394948aaee8c64fdd9df1e95"
+D148_SHA = "d9d4190c61eda4ecf690d150572be8847b4cfb60860c901d4acfaf517845bdef"
 
 class ObserverRouteError(RuntimeError):
     pass
@@ -46,7 +46,7 @@ class ReadOnlyObserverRouter:
             file = self.root / "d147-proof/node104_d091_physical_proof_collector.py"
             expected = D147_SHA
         else:
-            file = self.root / "d147-proof/d148_recovery_d091_collector.py"
+            file = self.root / "d147-proof/d150_poststart_d091_collector.py"
             expected = D148_SHA
         parent = file.parent
         if (parent.is_symlink() or not parent.is_dir()
