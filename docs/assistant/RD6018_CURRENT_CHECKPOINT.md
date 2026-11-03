@@ -389,3 +389,6 @@ Added three production-handler transport tests: distinct chats with same Telegra
 
 ### D158 — recipe selection already wired; correct stale UI claims
 Source inspection established user-recipe and native-copy version picker in `production_bot_ui.py` and guarded recipe-backed START in `application/start_transaction_service.py`. Older text in Telegram recipe catalogue incorrectly claimed that recipes cannot be launched. Corrected three captions (source-only) to describe selection in START preview; active session stays unchanged. Focused 21 PASS/17 subtests before change, 14 PASS after. Production still `9a1f5ea` and OFF/hands_off last independently confirmed previously; no new physical START. See D150 runbook.
+
+### D159 — recipe START preview source/integration regression
+Four new tests confirm latest user recipe version appears in START preview, archived recipe hides without erasing versions, native draft and user recipe coexist, empty catalogue exposes create option. Targeted D159+native START selection suites **12 PASS**. Existing 24-choice preview cap has no pagination; explicitly tracked. No physical START, no live Telegram action and no production deploy. Details in D150 operations runbook.
