@@ -366,3 +366,6 @@ The initial D145 execute stopped at `new service not positively stable` despite 
 
 ### D151 future-release-only startup stability fix
 Fix checked into development branch only: D090 `SystemdService._stable_process` checks polling since the actual `ActiveEnterTimestamp`, not a rolling 30-second window. Offline full suite **2868 PASS, 3 SKIP, 0 FAIL**, 1669 subtests PASS. **Not deployed on node104**; installed exact release remains `9a1f5ea`, already D144 COMMITTED. See full D150 cutover runbook.
+
+### D152 — post-deploy operator and data read-only acceptance
+At node104 clock 2026-11-03 18:11 UTC: D144 remains COMMITTED for `9a1f5ea`, PID 200637 active NRestarts=0 hands_off; HA/ESP Native OFF 0V/0A; read-only SQLite quick_check OK, history 81,621 rows up to 18:09:53Z, recipe directory exists but has zero user files, charge_sessions table 0 rows. Focused Telegram graph, hands_off UI, recipe editor/catalog/atomic save and callback chain tests: 22 PASS. Real Telegram callback delivery and UI recipe save are *not yet proven*. One INFO startup string includes TelegramConflictError but polling startup follows. No physical actions. Full evidence: `docs/operations/D150_NODE104_PRODUCTION_CUTOVER_2026-11-04.md`.
