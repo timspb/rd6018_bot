@@ -369,3 +369,6 @@ Fix checked into development branch only: D090 `SystemdService._stable_process` 
 
 ### D152 — post-deploy operator and data read-only acceptance
 At node104 clock 2026-11-03 18:11 UTC: D144 remains COMMITTED for `9a1f5ea`, PID 200637 active NRestarts=0 hands_off; HA/ESP Native OFF 0V/0A; read-only SQLite quick_check OK, history 81,621 rows up to 18:09:53Z, recipe directory exists but has zero user files, charge_sessions table 0 rows. Focused Telegram graph, hands_off UI, recipe editor/catalog/atomic save and callback chain tests: 22 PASS. Real Telegram callback delivery and UI recipe save are *not yet proven*. One INFO startup string includes TelegramConflictError but polling startup follows. No physical actions. Full evidence: `docs/operations/D150_NODE104_PRODUCTION_CUTOVER_2026-11-04.md`.
+
+### D153 live telemetry/graph 24h check
+At node104 2026-11-03 18:39 UTC: 30m/2h/24h sensor_history windows 59/235/2822 rows, newest lag ~19s, maximum gap 31/72/97s, U/I/P complete. Hands_off 24h uses 500-point uniform downsampling preserving start and latest endpoints (source and 3100-row test inspected). Regression 13 PASS (3 deprecation warnings). Telegram media send is still unverified. Details in D150 cutover runbook.

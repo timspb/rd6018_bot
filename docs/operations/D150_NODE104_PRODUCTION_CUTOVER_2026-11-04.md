@@ -47,3 +47,13 @@
 - No firmware, service, RD6018 output, settings, state documents, recipes, persistent DB rows, or legacy journals changed by this acceptance pass. The D151 startup-window source fix remains **not deployed**.
 
 Next priorities: (1) verify user-visible Telegram buttons and graphs using normal operator interaction while retaining `hands_off`; (2) validate recipe editor save/delete on an intentionally created test recipe only when the operator wants a production UI smoke test, and do not change existing recipes; (3) avoid rebuilding/cutover unless a real defect is found.
+
+## D153 — production telemetry source and 24h graph boundaries (read-only; follow-up)
+- node104 sampled using read-only SQLite URL and parameterized selects; service remained `ActiveState=active`, `MainPID=200637`, `NRestarts=0`.
+- At node clock `2026-11-03T18:39:10.886750Z`, 30m source window contained **59 rows**, first `18:09:22Z`, last `18:38:52Z`, median spacing **31s**, maximum gap **31s**.
+- 2h window **235 rows**, first `16:39:10Z`, last `18:38:52Z`, median spacing **31s**, maximum gap **72s**.
+- 24h window **2822 rows**, first `2026-11-02T18:39:25Z`, last `2026-11-03T18:38:52Z`, median spacing **31s**, maximum gap **97s**; no missing voltage/current/power values in these windows. Latest sample lag versus host clock **18.9s**. These are source-data facts, NOT Telegram photo-delivery proof.
+- Reviewed actual production chart path: `operator_dashboard._graph_query_params` makes hands_off “Сессия” into an accurately labeled **24ч** range, `limit=500`; `operator_dashboard.render_graph_workspace` passes that range and limit to `database.get_graph_data_with_temp`. Database reader fetches the recent raw window (up to 25,000 candidates), then uniformly reduces to 500 points **preserving both first and newest endpoints**; 500 is a rendering cap, not 500 latest raw rows. Existing tests explicitly cover 3100 raw rows and the newest endpoint.
+- Focused regression re-run: `tests/test_graph_history_latest_endpoint.py`, hands_off graph monitoring/Pb graph composition and user recipe catalog/editor/atomic save: **13 PASS, 3 Python 3.12 deprecation warnings**. The warnings concern `datetime.utcfromtimestamp`, not a test failure.
+- Actual Telegram sendPhoto/editMessageMedia callback delivery **not verified**: no secondary long-polling client started and no production commands, photos or recipes sent/created. Existing graph and monitoring data are valid; real end-user display awaits an ordinary authorized UI interaction.
+- Temporary diagnostic script `/tmp/rd6018_graph_data_acceptance.py` on node104 only reads `state/rd6018.db`; no production database writes or actuator operations.
