@@ -408,3 +408,6 @@ D162 SOURCE-ONLY: extended existing D144 state-preserving engine and D090 owner 
 D162 full source regression 2889 PASS / 3 SKIP / 0 FAIL, 1674 subtests PASS; code not deployed.
 
 D162 successor compatibility commit `f8727588a39628811d0bbd058b7f967d92289f44`. Local exact-SHA stage generated in /tmp/rd6018-d162-candidate-staging; archive SHA256 eccb57ee9d127f4dd9d52b17ac3277c1f5a29811d4a38469c368e6efeab6c465 and manifest SHA256 fdc4a69a989943ff6068abb8d7d302614ed03c56c739360e39238c196e7c587a. Extracted-tree tests 38 PASS / 12 subtests. Not on node104 and not production deployed. Next: new D145 entrypoint profile binding to current installed 9a1f5ea, same owner, D162 slot. Historical D144 COMMITTED untouched.
+
+### D163 — node104 exact successor tarball + installed preimage read
+D162 candidate f8727588... transferred to node104 /tmp and archive/manifest checksums independently confirmed (eccb57ee9d12..., fdc4a69a9899...). D137 read-only actual installed preimage digest 51e0845b68a3bac65a750c3fc885fc3b1d7da2c79692913ec733175708ccd0ba for installed 9a1f5ea, PID 200637 active NRestarts0. No extract/venv/execute, physical command or state changes. Next create actual successor D145 profile+entrypoint under existing D090 owner with D162 slot.
