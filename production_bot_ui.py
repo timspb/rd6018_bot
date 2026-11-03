@@ -182,7 +182,10 @@ def _preview_keyboard(start_callback: str) -> InlineKeyboardMarkup:
     )
 
 
-def _recipe_preview_keyboard(app: Any, start_callback: str) -> InlineKeyboardMarkup:
+RECIPE_PREVIEW_PAGE_SIZE = 12
+
+
+def _recipe_preview_keyboard(app: Any, start_callback: str, *, page: int = 0) -> InlineKeyboardMarkup:
     original = _preview_keyboard(start_callback)
     catalog = getattr(app, '_user_recipe_catalog', None)
     if catalog is None:
@@ -211,7 +214,22 @@ def _recipe_preview_keyboard(app: Any, start_callback: str) -> InlineKeyboardMar
                 text=f"Штатная копия {name} v{version}", callback_data=data,
             ))
     if choices:
-        rows[1:1] = [[choice] for choice in choices[:24]]
+        total_pages = (len(choices) + RECIPE_PREVIEW_PAGE_SIZE - 1) // RECIPE_PREVIEW_PAGE_SIZE
+        page = min(max(0, page), total_pages - 1)
+        start = page * RECIPE_PREVIEW_PAGE_SIZE
+        visible = [[choice] for choice in choices[start:start + RECIPE_PREVIEW_PAGE_SIZE]]
+        if total_pages > 1:
+            nav = []
+            if page > 0:
+                nav.append(InlineKeyboardButton(
+                    text="◀️ Назад", callback_data=f"v2_recipe_page:{page - 1}"))
+            nav.append(InlineKeyboardButton(
+                text=f"{page + 1}/{total_pages}", callback_data=f"v2_recipe_page:{page}"))
+            if page + 1 < total_pages:
+                nav.append(InlineKeyboardButton(
+                    text="Далее ▶️", callback_data=f"v2_recipe_page:{page + 1}"))
+            visible.append(nav)
+        rows[1:1] = visible
     else:
         rows.insert(1, [InlineKeyboardButton(text='Создать рецепт', callback_data='recipes:create')])
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -725,6 +743,32 @@ def install_ui_support(app: Any) -> None:
             await message.answer(format_start_feedback(result), parse_mode=None)
         if trace is not None:
             trace.info("QUICK_START_TRACE response=ACCEPTED")
+
+    @app.router.callback_query(F.data.startswith("v2_recipe_page:"))
+    async def recipe_preview_page_handler(call: Any) -> None:
+        if not await app._check_chat_and_respond(call):
+            return
+        user_id = call.from_user.id if call.from_user else 0
+        if _pending_start.get(user_id) is None:
+            await _ack_callback(call, "Сначала выберите АКБ и режим", show_alert=True)
+            return
+        try:
+            page = int(str(call.data).split(":", 1)[1])
+            if page < 0:
+                raise ValueError("negative page")
+        except (ValueError, IndexError):
+            await _ack_callback(call, "Недопустимая страница", show_alert=True)
+            return
+        if call.message is None:
+            await _ack_callback(call, "Сообщение недоступно", show_alert=True)
+            return
+        await _ack_callback(call)
+        markup = _recipe_preview_keyboard(app, "v2_battery_start", page=page)
+        try:
+            await call.message.edit_reply_markup(reply_markup=markup)
+        except TelegramBadRequest as exc:
+            if "message is not modified" not in str(exc).lower():
+                raise
 
     @app.router.callback_query(F.data.startswith("v2_native_pick:"))
     async def pick_native_recipe_handler(call: Any) -> None:

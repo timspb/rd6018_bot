@@ -392,3 +392,7 @@ Source inspection established user-recipe and native-copy version picker in `pro
 
 ### D159 — recipe START preview source/integration regression
 Four new tests confirm latest user recipe version appears in START preview, archived recipe hides without erasing versions, native draft and user recipe coexist, empty catalogue exposes create option. Targeted D159+native START selection suites **12 PASS**. Existing 24-choice preview cap has no pagination; explicitly tracked. No physical START, no live Telegram action and no production deploy. Details in D150 operations runbook.
+
+### D160 — recipe START preview now paginated (source only)
+Replaced hidden truncation at 24 recipe choices with pages of 12, preserving existing START/back, saved user/native recipe pickers, ACL and pending-start scope. Added 3 tests of 30 available recipes across 3 pages, navigation/clamping and archived versions. Targeted 9 PASS. Production untouched and live Telegram interaction still unverified. See D150 runbook.
+D160 final full regression: **2885 PASS, 3 SKIP, 0 FAIL**, 1669 subtests PASS. Updated two outdated D158 native draft text assertions; no operator approval or deployed release changes.
