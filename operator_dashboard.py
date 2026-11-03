@@ -613,9 +613,37 @@ def install_operator_graph_dashboard(app: Any) -> None:
                     reply_markup=markup,
                 )
             except Exception as exc:
-                if "message is not modified" not in str(exc).lower():
+                error = str(exc).lower()
+                if "message is not modified" in error:
+                    app._graph_cache_keys[user_id] = cache_key
+                    return
+                # Only a permanent Telegram message-identity failure warrants
+                # replacement. Network/429/5xx errors are retried next cycle.
+                if not any(reason in error for reason in (
+                    "message to edit not found",
+                    "message can't be edited",
+                    "message can not be edited",
+                    "message_id_invalid",
+                )):
                     app.logger.debug("graph refresh failed: %s", exc)
                     return
+                try:
+                    sent = await app.bot.send_photo(
+                        chat_id,
+                        photo=photo,
+                        caption=caption,
+                        parse_mode=app.ParseMode.HTML,
+                        reply_markup=markup,
+                    )
+                except Exception as replacement_error:
+                    app.logger.debug("graph replacement failed: %s", replacement_error)
+                    return
+                # Publish first; do not delete/retire a workspace before the
+                # replacement is known to exist.
+                app.user_graph_dashboard[user_id] = sent.message_id
+                app.chat_graph_dashboard[chat_id] = sent.message_id
+                app.user_dashboard[user_id] = sent.message_id
+                app.chat_dashboard[chat_id] = sent.message_id
             app._graph_cache_keys[user_id] = cache_key
 
     async def graph_refresh_loop() -> None:

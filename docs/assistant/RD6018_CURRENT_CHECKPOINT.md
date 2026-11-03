@@ -375,3 +375,7 @@ At node104 2026-11-03 18:39 UTC: 30m/2h/24h sensor_history windows 59/235/2822 r
 
 ### D154 — production PNG renderer proven
 node104 installed release `9a1f5ea`, 2026-11-03 around 19:08 UTC: production SQLite → installed `graphing.generate_chart` produced valid PNG at 30m (59 samples, 20,715 B), 2h (235, 22,696 B) and 24h (500 samples, 28,547 B), all 740×440 px, with newest endpoint retained. Production service active PID 200637, NRestarts=0. Focused UI/Telegram presentation and graph tests 30 PASS. Telegram remote send/edit and user callback remain unverified; no output commands, duplicate polling client, or DB writes. Details in D150 cutover runbook.
+
+### D155 — periodic graph Telegram message recovery (dev only)
+Found a real edge case in periodic `edit_message_media`: after permanent message disappearance the refresh loop would retry an inaccessible message forever. Source fix now sends a replacement only for permanent message-identity failures, rebinds tracked message IDs only after successful delivery and keeps transient errors retryable. 4 new edge tests plus existing tests: 22 PASS. Production node104 unchanged at `9a1f5ea`; read-only refreshed PNGs remain valid and bot healthy. See D150 runbook.
+D155 complete regression: **2872 PASS, 3 SKIP, 0 FAIL**, 1669 subtests PASS. Source patch NOT installed to node104.
