@@ -22,6 +22,7 @@ class D155PeriodicGraphReplacementTests(unittest.IsolatedAsyncioTestCase):
         self.old=(hmi.build_operator_hmi_state,hmi.render_operator_panel,hmi.render_operator_details,hmi._render_graph_workspace)
         install_operator_graph_dashboard(self.app)
         self.app.user_graph_dashboard[1]=77
+        self.app.user_graph_chat[1]=10
         self.app.chat_graph_dashboard[10]=77
 
     async def asyncTearDown(self):

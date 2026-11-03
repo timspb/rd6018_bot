@@ -146,6 +146,7 @@ APP_ATTRS_WRITTEN = frozenset(
         "runtime_safety_guard",
         "schedule_dashboard_after_60",
         "terminal_panel_manager",
+        "user_graph_chat",
         "user_graph_dashboard",
         "zero_current_since",
     }
@@ -253,6 +254,7 @@ INSTALL_ATTRS_WRITTEN = frozenset(
         "runtime_safety_guard",
         "schedule_dashboard_after_60",
         "terminal_panel_manager",
+        "user_graph_chat",
         "user_graph_dashboard",
     }
 )

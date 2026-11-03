@@ -379,3 +379,7 @@ node104 installed release `9a1f5ea`, 2026-11-03 around 19:08 UTC: production SQL
 ### D155 — periodic graph Telegram message recovery (dev only)
 Found a real edge case in periodic `edit_message_media`: after permanent message disappearance the refresh loop would retry an inaccessible message forever. Source fix now sends a replacement only for permanent message-identity failures, rebinds tracked message IDs only after successful delivery and keeps transient errors retryable. 4 new edge tests plus existing tests: 22 PASS. Production node104 unchanged at `9a1f5ea`; read-only refreshed PNGs remain valid and bot healthy. See D150 runbook.
 D155 complete regression: **2872 PASS, 3 SKIP, 0 FAIL**, 1669 subtests PASS. Source patch NOT installed to node104.
+
+### D156 — prevent cross-chat background graph routing (source only)
+Inspected periodic Telegram graph refresh: chat ID was inferred by searching for matching message ID across all chats, unsafe because Telegram IDs are chat-scoped. Corrected source to record explicit per-user chat ID, validate it before edit/retire, and skip missing/stale bindings. Test cases include same message ID in two chats, missing binding and stale mapping. Focused tests 25 PASS. Node104 production unchanged; no physical actuation. Full detail in D150 cutover runbook.
+D156 final full regression after explicit app namespace contract update: **2875 PASS, 3 SKIP, 0 FAIL**, 1669 subtests PASS. Production unaffected (PID 200637, NRestarts=0).

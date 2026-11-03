@@ -57,6 +57,14 @@ def _graph_display_allowed(app: Any) -> bool:
     return _charge_session_active(app) or _hands_off_graph_monitoring(app)
 
 
+def _graph_refresh_targets(app: Any):
+    """Yield user/chat pairs, never searching by chat-scoped message ID."""
+    for user_id, message_id in list(app.user_graph_dashboard.items()):
+        chat_id = app.user_graph_chat.get(user_id)
+        if chat_id is not None and app.chat_graph_dashboard.get(chat_id) == message_id:
+            yield chat_id, user_id
+
+
 def _graph_query_params(app: Any, user_id: int):
     mode, since, limit = app._chart_query_params(user_id)
     if _hands_off_graph_monitoring(app) and not _charge_session_active(app):
@@ -371,6 +379,9 @@ def install_operator_graph_dashboard(app: Any) -> None:
 
     app.user_graph_dashboard = getattr(app, "user_graph_dashboard", {})
     app.chat_graph_dashboard = getattr(app, "chat_graph_dashboard", {})
+    # Telegram message IDs are only unique within a chat. Never infer the
+    # destination by searching other chats for a matching message ID.
+    app.user_graph_chat = getattr(app, "user_graph_chat", {})
     app._graph_cache_keys = getattr(app, "_graph_cache_keys", {})
     app._graph_update_lock = getattr(app, "_graph_update_lock", asyncio.Lock())
 
@@ -403,7 +414,10 @@ def install_operator_graph_dashboard(app: Any) -> None:
             pass
 
     async def retire_graph_workspace_for_user(chat_id: int, user_id: int) -> None:
+        if app.user_graph_chat.get(user_id) != chat_id:
+            return
         message_id = app.user_graph_dashboard.pop(user_id, None)
+        app.user_graph_chat.pop(user_id, None)
         if message_id is None:
             return
         if app.chat_graph_dashboard.get(chat_id) == message_id:
@@ -446,6 +460,7 @@ def install_operator_graph_dashboard(app: Any) -> None:
         markup = panel_content[1] if panel_content is not None else hmi._graph_keyboard(app_arg, user_id)
         caption = panel_content[0] if panel_content is not None else _GRAPH_CAPTION
         app_arg.user_graph_dashboard[user_id] = call.message.message_id
+        app_arg.user_graph_chat[user_id] = call.message.chat.id
         app_arg.chat_graph_dashboard[call.message.chat.id] = call.message.message_id
         if not buf:
             text = "Недостаточно данных."
@@ -460,6 +475,7 @@ def install_operator_graph_dashboard(app: Any) -> None:
                     reply_markup=markup,
                 )
                 app_arg.user_graph_dashboard.pop(user_id, None)
+                app_arg.user_graph_chat.pop(user_id, None)
                 app_arg.chat_graph_dashboard.pop(call.message.chat.id, None)
                 app_arg.user_dashboard[user_id] = sent.message_id
                 app_arg.chat_dashboard[call.message.chat.id] = sent.message_id
@@ -484,6 +500,7 @@ def install_operator_graph_dashboard(app: Any) -> None:
                 app_arg.user_dashboard[user_id] = sent.message_id
                 app_arg.chat_dashboard[call.message.chat.id] = sent.message_id
             app_arg.user_graph_dashboard.pop(user_id, None)
+            app_arg.user_graph_chat.pop(user_id, None)
             app_arg.chat_graph_dashboard.pop(call.message.chat.id, None)
             return
 
@@ -513,6 +530,7 @@ def install_operator_graph_dashboard(app: Any) -> None:
             # A replacement photo has a new Telegram message ID. Keep the
             # periodic refresh loop bound to that ID, not the deleted image.
             app_arg.user_graph_dashboard[user_id] = sent.message_id
+            app_arg.user_graph_chat[user_id] = call.message.chat.id
             app_arg.chat_graph_dashboard[call.message.chat.id] = sent.message_id
             app_arg.user_dashboard[user_id] = sent.message_id
             app_arg.chat_dashboard[call.message.chat.id] = sent.message_id
@@ -556,6 +574,7 @@ def install_operator_graph_dashboard(app: Any) -> None:
             reply_markup=reply_markup,
         )
         app.user_graph_dashboard[user_id] = sent.message_id
+        app.user_graph_chat[user_id] = chat_id
         app.chat_graph_dashboard[chat_id] = sent.message_id
         app.user_dashboard[user_id] = sent.message_id
         app.chat_dashboard[chat_id] = sent.message_id
@@ -570,12 +589,15 @@ def install_operator_graph_dashboard(app: Any) -> None:
     async def refresh_graph_message(chat_id: int, user_id: int, *, force: bool = False) -> None:
         """Refresh only the graph message when the recorder has a new point."""
         graph_message_id = app.user_graph_dashboard.get(user_id)
-        if not graph_message_id:
+        if not graph_message_id or app.user_graph_chat.get(user_id) != chat_id:
             return
         if not _graph_display_allowed(app):
             await retire_graph_workspace_for_user(chat_id, user_id)
             return
         async with app._graph_update_lock:
+            if (app.user_graph_chat.get(user_id) != chat_id
+                    or app.user_graph_dashboard.get(user_id) != graph_message_id):
+                return
             _chart_mode, graph_since, limit_pts = _graph_query_params(app, user_id)
             times, voltages, currents, temps = await app.get_graph_data_with_temp(
                 limit=limit_pts,
@@ -601,6 +623,10 @@ def install_operator_graph_dashboard(app: Any) -> None:
             panel_content = await active_panel_content(user_id)
             markup = panel_content[1] if panel_content is not None else hmi._graph_keyboard(app, user_id)
             caption = panel_content[0] if panel_content is not None else _GRAPH_CAPTION
+            # A manual callback may have replaced the graph while rendering.
+            if (app.user_graph_chat.get(user_id) != chat_id
+                    or app.user_graph_dashboard.get(user_id) != graph_message_id):
+                return
             try:
                 await app.bot.edit_message_media(
                     chat_id=chat_id,
@@ -641,6 +667,7 @@ def install_operator_graph_dashboard(app: Any) -> None:
                 # Publish first; do not delete/retire a workspace before the
                 # replacement is known to exist.
                 app.user_graph_dashboard[user_id] = sent.message_id
+                app.user_graph_chat[user_id] = chat_id
                 app.chat_graph_dashboard[chat_id] = sent.message_id
                 app.user_dashboard[user_id] = sent.message_id
                 app.chat_dashboard[chat_id] = sent.message_id
@@ -649,13 +676,7 @@ def install_operator_graph_dashboard(app: Any) -> None:
     async def graph_refresh_loop() -> None:
         while True:
             await asyncio.sleep(GRAPH_REFRESH_SEC)
-            for user_id, message_id in list(app.user_graph_dashboard.items()):
-                chat_id = next(
-                    (chat for chat, current in app.chat_graph_dashboard.items() if current == message_id),
-                    None,
-                )
-                if chat_id is None:
-                    continue
+            for chat_id, user_id in _graph_refresh_targets(app):
                 try:
                     await refresh_graph_message(chat_id, user_id)
                 except Exception as exc:
