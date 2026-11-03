@@ -27,7 +27,7 @@ def format_catalog(catalog: RecipeCatalog) -> str:
         versions = catalog.library.versions(name)
         state = "активен" if name in active else "архив"
         rows.append(f"• <code>{html.escape(name)}</code> — v{max(versions)} ({state})")
-    rows.append("Эти рецепты пока не запускаются через Telegram.")
+    rows.append("Выберите активный рецепт на экране подтверждения START после выбора АКБ и режима.")
     return "\n".join(rows)
 
 
@@ -64,7 +64,7 @@ def install_recipe_catalog_commands(app: Any, *, catalog: RecipeCatalog) -> None
         await message.answer(
             f"Сохранена копия <code>{html.escape(name)}</code> v1 "
             f"из <code>{html.escape(draft.base_recipe_id)}</code>. "
-            "Оригинал не изменён; копия пока не активируется.",
+            "Оригинал не изменён; копию можно выбрать на экране подтверждения START.",
             parse_mode=app.ParseMode.HTML,
         )
 
@@ -132,7 +132,7 @@ def install_recipe_catalog_commands(app: Any, *, catalog: RecipeCatalog) -> None
         await message.answer(
             f"<b>{html.escape(name)} v{versions[-1]}</b>\n"
             f"Оригинал: <code>{html.escape(draft.base_recipe_id)}</code>\n"
-            f"{overrides}\nКопия пока не применяется к контроллеру.",
+            f"{overrides}\nИзменения применяются только при новом START с выбором этой копии; активная сессия не меняется.",
             parse_mode=app.ParseMode.HTML,
         )
 

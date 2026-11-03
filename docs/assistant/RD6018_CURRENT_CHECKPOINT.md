@@ -386,3 +386,6 @@ D156 final full regression after explicit app namespace contract update: **2875 
 
 ### D157 — multi-chat Telegram graph integrated mocks
 Added three production-handler transport tests: distinct chats with same Telegram message ID; rejection of wrong-chat refresh; replacement in only one chat without disturbing second. 10 scoped PASS, 36 broader UI/regression PASS. node104 read-only remains active PID 200637 NRestarts=0 and recorder current. No app changes, no production deploy, no Telegram live API call. Details in D150 runbook.
+
+### D158 — recipe selection already wired; correct stale UI claims
+Source inspection established user-recipe and native-copy version picker in `production_bot_ui.py` and guarded recipe-backed START in `application/start_transaction_service.py`. Older text in Telegram recipe catalogue incorrectly claimed that recipes cannot be launched. Corrected three captions (source-only) to describe selection in START preview; active session stays unchanged. Focused 21 PASS/17 subtests before change, 14 PASS after. Production still `9a1f5ea` and OFF/hands_off last independently confirmed previously; no new physical START. See D150 runbook.
