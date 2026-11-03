@@ -48,7 +48,7 @@ def prepare_only(owner: d090.D090Transaction, *, stage: Path,
 
 def execute_under_owner(owner: d090.D090Transaction, *, stage: Path,
                         preimage_sha256: str, collector: Path,
-                        failpoint=None) -> dict:
+                        failpoint=None, transaction_slot: str = "d144") -> dict:
     """Single-owner production transaction core; no standalone entrypoint.
 
     Acquire canonical D090 lock first and keep it through staging, fresh OFF
@@ -73,7 +73,9 @@ def execute_under_owner(owner: d090.D090Transaction, *, stage: Path,
             preimage_sha256=preimage_sha256, collector=collector)
         if prepared.get("status") != "PREPARE_ONLY_PASS":
             raise d090.TransactionError("D145 prepare-only gate failed")
-        candidate = owner.root / "candidate-d144"
+        from tools.d144_state_preserving_transition import validate_transaction_slot
+        transaction_slot = validate_transaction_slot(transaction_slot)
+        candidate = owner.root / ("candidate-" + transaction_slot)
         if candidate.exists() or candidate.is_symlink():
             raise d090.TransactionError("D145 candidate path already occupied")
         candidate.mkdir(mode=0o700)
@@ -120,7 +122,8 @@ def execute_under_owner(owner: d090.D090Transaction, *, stage: Path,
             legacy_journal_sha256=d090.digest(owner.journal),
             candidate_stable=lambda: owner.service._stable_process(owner.pinned.source_sha),
             restored_stable=lambda: owner.service._stable_process(owner.pinned.old_source_sha),
-            release_identity=identity, failpoint=failpoint)
+            release_identity=identity, failpoint=failpoint,
+            transaction_slot=transaction_slot)
         try:
             result = transition.run()
             if proof_index[0] != len(phases):
@@ -131,7 +134,8 @@ def execute_under_owner(owner: d090.D090Transaction, *, stage: Path,
 
 
 def recover_under_owner(owner: d090.D090Transaction, *,
-                        expected_candidate_identity_sha256: str) -> dict:
+                        expected_candidate_identity_sha256: str,
+                        transaction_slot: str = "d144") -> dict:
     """Recover an interrupted D144 ledger under canonical D090 lock.
 
     Recovery does not require D142's preimage (which may already have been
@@ -142,12 +146,13 @@ def recover_under_owner(owner: d090.D090Transaction, *,
             or not owner.software_release
             or not isinstance(owner.service, d090.SystemdService)):
         raise d090.TransactionError("D145 recovery owner binding invalid")
-    from tools.d144_state_preserving_transition import OwnerTransition, JOURNAL
+    from tools.d144_state_preserving_transition import OwnerTransition, JOURNAL, validate_transaction_slot
     import json
     from tools.d149_observer_router import ReadOnlyObserverRouter
     with owner._locked():
         owner.host_check()
-        path = owner.root / JOURNAL
+        transaction_slot = validate_transaction_slot(transaction_slot)
+        path = owner.root / (JOURNAL if transaction_slot == "d144" else transaction_slot.upper() + "_TRANSACTION.json")
         if path.is_symlink() or not path.is_file():
             raise d090.TransactionError("D145 durable recovery journal missing")
         try:
@@ -174,13 +179,13 @@ def recover_under_owner(owner: d090.D090Transaction, *,
             owner.proof = router
             return owner._read_recovery_proof(require_service_stopped=require_stopped)
         transition = OwnerTransition(
-            owner.root, owner.service, candidate=owner.root / "candidate-d144",
+            owner.root, owner.service, candidate=owner.root / ("candidate-" + transaction_slot),
             evidence=fresh_recovery_proof, expected_before=before,
             expected_candidate=candidate_manifest,
             legacy_journal_sha256=d090.digest(owner.journal),
             candidate_stable=lambda: owner.service._stable_process(owner.pinned.source_sha),
             restored_stable=lambda: owner.service._stable_process(owner.pinned.old_source_sha),
-            release_identity=identity)
+            release_identity=identity, transaction_slot=transaction_slot)
         try:
             return transition.recover()
         finally:

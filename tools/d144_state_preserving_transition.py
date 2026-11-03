@@ -7,6 +7,7 @@ proofs and service adapter. Legacy D090 journal is always read-only.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 import shutil
 import uuid
@@ -26,11 +27,24 @@ class TransitionError(RuntimeError):
     pass
 
 
+def validate_transaction_slot(slot: str) -> str:
+    if not isinstance(slot, str) or not re.fullmatch(r"d[0-9]{3}", slot):
+        raise TransitionError("invalid versioned transaction slot")
+    return slot
+
+
 class OwnerTransition:
     def __init__(self, root: Path, service, *, candidate: Path,
                  evidence, expected_before: dict, expected_candidate: dict,
                  legacy_journal_sha256: str, candidate_stable, restored_stable,
-                 release_identity: dict, failpoint=None):
+                 release_identity: dict, failpoint=None, transaction_slot: str = "d144"):
+        # A new release must not overwrite a committed predecessor's journal,
+        # identity, preimage directories or durable rollback copy. Keep d144
+        # as the compatibility default for historical D144 execution/recovery.
+        transaction_slot = validate_transaction_slot(transaction_slot)
+        self.slot = transaction_slot
+        self.backup_name = transaction_slot + "-backup"
+        self.old_prefix = transaction_slot + "-old-"
         self.root, self.service, self.candidate = root, service, candidate
         self.evidence = evidence
         self.expected_before = expected_before
@@ -40,8 +54,10 @@ class OwnerTransition:
         self.candidate_stable = candidate_stable
         self.restored_stable = restored_stable
         self.release_identity = release_identity
-        self.identity_path = root / INSTALLED_IDENTITY
-        self.journal = root / JOURNAL
+        self.identity_path = root / (INSTALLED_IDENTITY if transaction_slot == "d144"
+                                     else transaction_slot.upper() + "_INSTALLED_RELEASE.json")
+        self.journal = root / (JOURNAL if transaction_slot == "d144"
+                              else transaction_slot.upper() + "_TRANSACTION.json")
 
     def _phase(self, record, phase):
         record["phase"] = phase
@@ -91,8 +107,11 @@ class OwnerTransition:
         state = self._component("state")
         if self.journal.exists() or self.journal.is_symlink():
             raise TransitionError("new transaction already recorded")
-        if (self.root / "d144-backup").exists():
+        if (self.root / self.backup_name).exists():
             raise TransitionError("backup name already occupied")
+        for name in PARTS:
+            if (self.root / (self.old_prefix + name)).exists():
+                raise TransitionError("old component name already occupied: " + name)
         if not self.service.active():
             raise TransitionError("service not active")
         self.evidence(require_stopped=False)
@@ -106,11 +125,11 @@ class OwnerTransition:
                   "before": self.expected_before,
                   "candidate": self.expected_candidate,
                   "legacy_sha256": self.legacy_hash,
-                  "backup": "d144-backup",
+                  "backup": self.backup_name,
                   "release_identity": self.release_identity}
         _atomic_json(self.journal, record)
         self.failpoint("PREPARED")
-        backup = self.root / "d144-backup"
+        backup = self.root / self.backup_name
         backup.mkdir(mode=0o700)
         for name in PARTS:
             shutil.copytree(self.root / name, backup / name, symlinks=True)
@@ -126,7 +145,7 @@ class OwnerTransition:
         self._phase(record, "STOPPED")
         self.evidence(require_stopped=True)
         for name in PARTS:
-            self._component(name).rename(self.root / ("d144-old-" + name))
+            self._component(name).rename(self.root / (self.old_prefix + name))
             _sync_dir(self.root)
             self.failpoint("AFTER_OLD_" + name.upper() + "_RENAME_BEFORE_JOURNAL")
             self._phase(record, "OLD_" + name.upper() + "_RENAMED")
@@ -166,7 +185,7 @@ class OwnerTransition:
         record = json.loads(self.journal.read_text())
         if (record.get("schema") != "D144_STATE_PRESERVING_V1"
                 or record.get("phase") not in PHASES
-                or record.get("backup") != "d144-backup"
+                or record.get("backup") != self.backup_name
                 or record.get("legacy_sha256") != self.legacy_hash
                 or record.get("before") != self.expected_before
                 or record.get("release_identity") != self.release_identity):
@@ -205,7 +224,7 @@ class OwnerTransition:
         self.evidence(require_stopped=True)
         for name in PARTS:
             installed = self.root / name
-            old = self.root / ("d144-old-" + name)
+            old = self.root / (self.old_prefix + name)
             if old.exists():
                 if old.is_symlink() or not old.is_dir() or inventory(old) != record["before"][name]:
                     raise TransitionError("old directory corrupted: " + name)
