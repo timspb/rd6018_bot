@@ -411,3 +411,5 @@ D162 successor compatibility commit `f8727588a39628811d0bbd058b7f967d92289f44`. 
 
 ### D163 — node104 exact successor tarball + installed preimage read
 D162 candidate f8727588... transferred to node104 /tmp and archive/manifest checksums independently confirmed (eccb57ee9d12..., fdc4a69a9899...). D137 read-only actual installed preimage digest 51e0845b68a3bac65a750c3fc885fc3b1d7da2c79692913ec733175708ccd0ba for installed 9a1f5ea, PID 200637 active NRestarts0. No extract/venv/execute, physical command or state changes. Next create actual successor D145 profile+entrypoint under existing D090 owner with D162 slot.
+
+D163 next-release profile locally validated by canonical D124 schema: /tmp/rd6018-d163-successor-profile-f872758.json, SHA256 4acc83c181427e2a83089cd240ee532ce3013f1a5b0b3e8255cba8e13bdd0f6f; old source 9a1f5ea, candidate f872758, 17 changed paths, preimage 51e0845b...; provisional local only, no D145 successor entrypoint yet.
