@@ -383,3 +383,6 @@ D155 complete regression: **2872 PASS, 3 SKIP, 0 FAIL**, 1669 subtests PASS. Sou
 ### D156 — prevent cross-chat background graph routing (source only)
 Inspected periodic Telegram graph refresh: chat ID was inferred by searching for matching message ID across all chats, unsafe because Telegram IDs are chat-scoped. Corrected source to record explicit per-user chat ID, validate it before edit/retire, and skip missing/stale bindings. Test cases include same message ID in two chats, missing binding and stale mapping. Focused tests 25 PASS. Node104 production unchanged; no physical actuation. Full detail in D150 cutover runbook.
 D156 final full regression after explicit app namespace contract update: **2875 PASS, 3 SKIP, 0 FAIL**, 1669 subtests PASS. Production unaffected (PID 200637, NRestarts=0).
+
+### D157 — multi-chat Telegram graph integrated mocks
+Added three production-handler transport tests: distinct chats with same Telegram message ID; rejection of wrong-chat refresh; replacement in only one chat without disturbing second. 10 scoped PASS, 36 broader UI/regression PASS. node104 read-only remains active PID 200637 NRestarts=0 and recorder current. No app changes, no production deploy, no Telegram live API call. Details in D150 runbook.
