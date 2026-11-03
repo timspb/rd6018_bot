@@ -277,7 +277,15 @@ class SystemdService:
                 processes.append(int(proc.name))
         if processes != [self.main_pid()]:
             return False
-        logs = self._run('journalctl', '-u', release.SERVICE, '--since', '-30 seconds', '--no-pager', '-o', 'cat')
+        # Polling may start after a slow, but healthy DB/HA recovery. A rolling
+        # 30-second log window can miss a genuine startup message and reject a
+        # live process. Anchor the check to this systemd service invocation.
+        started = self._run('systemctl', 'show', release.SERVICE,
+                            '-p', 'ActiveEnterTimestamp', '--value')
+        if not started or started == 'n/a':
+            return False
+        logs = self._run('journalctl', '-u', release.SERVICE, '--since',
+                         started, '--no-pager', '-o', 'cat')
         if any(text in logs for text in ('Traceback (most recent call last)', 'Unauthorized', 'database is locked')):
             return False
         return any(text in logs for text in ('Start polling', 'Run polling for bot'))

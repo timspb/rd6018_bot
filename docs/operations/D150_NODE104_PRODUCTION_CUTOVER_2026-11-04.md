@@ -30,3 +30,9 @@
 2. Verify end-user Telegram callbacks, recipe CRUD, graphs, and reads in the newly installed release without energizing the output. Existing logs show `Start polling` and `Run polling for bot`, but one startup line mentioning `TelegramConflictError` appeared as mojibake; this is not yet an independent end-to-end Telegram API transaction. Do not claim full UI acceptance from systemd alone.
 3. Retain historical D090 `STARTED` and separate completed D144. Do not clean old app/venv backups or state. No second production cutover or rollback solely because historical D090 remains open.
 4. The production source is on a separate, committed `rd6018-d150-poststart-integration` branch (initial commit `9a1f5ea`); main had unrelated in-progress changes. Keep this runbook and preserve the branch until those changes can be reconciled; do not push to foreign upstreams.
+
+## D151 follow-up: stability-window source correction (not deployed)
+
+- Corrected `tools/node104_d090_transaction.py::SystemdService._stable_process` in the development branch so successful polling is searched since `systemctl show ... ActiveEnterTimestamp` of the actual service invocation, rather than only the last 30 seconds. Still rejects missing polling, nonzero NRestarts, fatal startup messages, missing timestamp, wrong MainPID or duplicate bot processes.
+- Regression `tests/test_d151_d090_stable_service_window.py` exercises delayed polling, missing polling, fatal traceback, restarts, and missing systemd timestamp; focused D127/D144/D151 suite **28 PASS / 7 subtests PASS**. Full corrected-source regression verified: **2868 PASS, 3 SKIP, 1669 subtests PASS, 0 FAIL/ERROR** in 170.38s, log `/tmp/rd6018-d151-full.log`.
+- This is a **source-only post-deployment fix**; node104 remains on the previously verified and committed `9a1f5ea`. Do not misrepresent the new branch HEAD as installed release. No second deployment is required for the already-completed D144 transaction.

@@ -363,3 +363,6 @@ Remaining release issue: installed production D090 journal still `STARTED` sourc
 Full execution evidence and recovery instructions: `docs/operations/D150_NODE104_PRODUCTION_CUTOVER_2026-11-04.md`.
 Installed exact source `9a1f5ea4784dc37b19156c462e36c3b4a3de81c9` on node104; D144 journal `COMMITTED` transaction `92da4ab76639468ea538a4e63c8f1ffd` and installed identity match. Service active PID 200637, NRestarts=0, hands_off, fresh HA+Native output OFF (0 V/0 A), DB/state/recipes and durable backup retained. Historical D090 STARTED and .deploy_sha intentionally unchanged.
 The initial D145 execute stopped at `new service not positively stable` despite a healthy new bot due to its 30-second polling-log window and slower startup; a single verified forward-completion through existing owner lock finalized D144, without service restart or actuation. Follow-up is to correct startup stability measurement and test Telegram UI, not to redeploy.
+
+### D151 future-release-only startup stability fix
+Fix checked into development branch only: D090 `SystemdService._stable_process` checks polling since the actual `ActiveEnterTimestamp`, not a rolling 30-second window. Offline full suite **2868 PASS, 3 SKIP, 0 FAIL**, 1669 subtests PASS. **Not deployed on node104**; installed exact release remains `9a1f5ea`, already D144 COMMITTED. See full D150 cutover runbook.
