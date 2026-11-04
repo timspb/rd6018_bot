@@ -27,3 +27,9 @@ Every observable charging event should be captured in one chronological journal 
 
 ## Non-goals
 No new charge algorithms or command arbitration, no automatic ON, no deletion/cleanup of existing DB tables, no archival of secrets, and no change to output safety lease. The journal describes evidence and does not authorize actuation.
+
+## Git lineage and publication verification
+- `origin/main` at e6a1fe0 is an **ancestor** of this feature branch (`git merge-base --is-ancestor`: success); the branch is currently **174 commits ahead**, not a conflicting/divergent fork. The accumulated commits include significant canonical user-recipe work absent from remote main. Review/partition prior to any main merge instead of silently merging all 174.
+- Local D180 commit `139d019` passes 80 focused tests + 12 subtests; branch working tree is clean.
+- Attempted `git push -u origin feature/dryrun-virtual-devices` to the confirmed **owned** remote `https://github.com/timspb/rd6018_bot.git`. It failed because Git on HOME-PC has no non-interactive HTTPS credentials (`could not read Username`); **no remote publication occurred**. Do not claim remote branch or PR exists. Do not put GitHub credentials into chat or code.
+- Existing unrelated dirty working copy `E:\CODEX\rd6018_bot` remains untouched. No reset, broad cleanup, or deployment has been performed.
