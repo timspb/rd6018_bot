@@ -513,3 +513,6 @@ Pinned node104 read-only: active D191 / D194 COMMITTED, PID 209663, hands_off, D
 
 ### D196 Linux profile reproducibility correction
 Initial 794d5a2 full Linux suite 3004 pass and five D194 profile-digest failures. Git text=auto normalized D193 profile CRLF to LF, changing SHA256 from historical deployed 4d103125... to ddfba426.... Added .gitattributes -text for this one immutable D193 profile, preserving exact 4392-byte deployed profile and the existing strict D194 hash verification. Focused Linux regressions 41 pass/6 subtests; full exact-source rerun pending. No node104 action.
+
+### D196 exact offline release acceptance
+Corrected source commit 60b395df2938052aaa0f677d7646d6382f6acc67, clean Linux clone with exact deployed D193 CRLF SHA 4d103125..., stage path /tmp/rd6018-d196-final-stage/release-60b395df2938052aaa0f677d7646d6382f6acc67-32wxl7g_, archive sha256 e90c80a5732d702dc23ff07945398be9464a6b20669474df21bd1278e3ab244f, manifest sha256 fef95711b20d0e1e169279d08cde9bf45c57fa34578237696d5ce988eec3b5fc, STAGED_OK. Full Linux suite on disposable copy 3009 PASS, 1680 subtests PASS, 10 SKIP, 0 FAIL, exit 0, 147.54 s. D196 not deployed: node104 still active D194-installed D191. See D196 runbook.
