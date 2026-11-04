@@ -33,13 +33,18 @@ def install_home_command(
         app.last_user_id = user_id
         logger.info("Command /start from %s", user_id)
 
-        if (show_charge_menu is not None and show_charge_menu()
+        offer_new_charge = show_charge_menu is not None and show_charge_menu()
+        if (offer_new_charge
                 and callable(getattr(app, "_v3_modes_command_handler", None))):
             await app._v3_modes_command_handler(message)
             return
 
         old_id = app.user_dashboard.get(user_id) if user_id else app.chat_dashboard.get(chat_id)
-        if old_id:
+        # While a session/observer owns the workspace, preserve its message ID
+        # for the existing dashboard renderer to edit in place. Deleting its
+        # photo first would strand the live graph refresh tracking.
+        restore_active = show_charge_menu is not None and not offer_new_charge
+        if old_id and not restore_active:
             try:
                 await app.bot.delete_message(chat_id, old_id)
             except Exception:
@@ -48,7 +53,7 @@ def install_home_command(
         msg_id = await render_home(
             chat_id=chat_id,
             user_id=user_id,
-            old_msg_id=None,
+            old_msg_id=int(old_id) if old_id and restore_active else None,
             anchor_msg_id=None,
         )
         if user_id:

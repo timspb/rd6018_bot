@@ -588,6 +588,26 @@ def format_live_mix_preview(preview: LiveMixPreview) -> str:
     return "\n".join(lines)
 
 
+async def publish_live_mix_takeover_panel(app: Any, call: Any) -> bool:
+    """Read-only UI navigation after adoption; never change the observer."""
+    dashboard = getattr(app, "_build_and_send_dashboard", None)
+    if not callable(dashboard):
+        return False
+    try:
+        await dashboard(
+            chat_id=call.message.chat.id,
+            user_id=call.from_user.id if call.from_user else 0,
+            old_msg_id=None,
+            anchor_msg_id=None,
+        )
+        return True
+    except Exception as exc:
+        logger = getattr(app, "logger", None)
+        if logger is not None:
+            logger.error("Live-Mix panel publish failed after takeover: %s", exc)
+        return False
+
+
 def install_rd_live_adoption(app: Any, manager: Any) -> HandsOffMixObserver:
     existing = getattr(app, "rd_live_mix_observer", None)
     if isinstance(existing, HandsOffMixObserver):
@@ -770,6 +790,7 @@ def install_rd_live_adoption(app: Any, manager: Any) -> HandsOffMixObserver:
             "source-report после этого подтверждения. V/I/OVP/OCP не изменялись.",
             parse_mode=app.ParseMode.HTML,
         )
+        await publish_live_mix_takeover_panel(app, call)
 
     @app.router.callback_query(F.data == "rd_live_mix_start_observe")
     async def _start_observe(call: Any) -> None:

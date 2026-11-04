@@ -276,7 +276,18 @@ class ProductionComposition:
             install_home_command(
                 app,
                 render_home=app._build_and_send_dashboard,
-                show_charge_menu=lambda: not app.charge_controller.is_active,
+                # A HANDS_OFF live-Mix observer is an active operator workspace
+                # even though the ordinary AUTO controller is not charging.
+                # /start must restore that workspace, not offer another START.
+                show_charge_menu=lambda: not (
+                    app.charge_controller.is_active
+                    or bool(getattr(getattr(app, "manual_session_manager", None), "is_active", False))
+                    or str(getattr(getattr(getattr(app, "rd_live_mix_observer", None),
+                                            "state", None), "value", "") or "")
+                       in {"active", "off_pending", "interrupted"}
+                    or bool(getattr(getattr(app, "rd_managed_mix_adoption", None),
+                                    "managed_authority", False))
+                ),
             )
             install_journal_screen(
                 app,
