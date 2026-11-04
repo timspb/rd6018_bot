@@ -293,6 +293,38 @@ def log_event(
 
 
 
+def log_mix_observer_transition(
+    event: str, *, battery_id: str, mode: str,
+    reason: str, hold_elapsed_s: float | None = None,
+) -> None:
+    """Append a D061 lifecycle event to the existing operator /logs journal.
+
+    No fake U/I/T readings: unavailable fields are displayed as dashes.
+    """
+    try:
+        ts = format_datetime_user_tz(fmt="%Y-%m-%d %H:%M:%S")
+    except Exception:
+        ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    allowed = {
+        "MIX_OBSERVER_STARTED", "MIX_DELTA_HOLD_STARTED",
+        "MIX_OBSERVER_EXTERNAL_OFF", "MIX_OBSERVER_VERIFIED_OFF",
+    }
+    if event not in allowed:
+        raise ValueError("unknown Mix lifecycle event")
+    def clean(value: str) -> str:
+        return str(value).replace("\n", " ").replace("\r", " ").replace("|", "/")
+    details = [
+        event, f"battery={clean(battery_id)}", f"mode={clean(mode)}",
+        f"reason={clean(reason)}",
+    ]
+    if hold_elapsed_s is not None:
+        details.append(f"hold_seconds={max(0.0, float(hold_elapsed_s)):.0f}")
+    _ensure_logger().info(
+        f"[{ts}] | {'Mix observer':12} | {'—':>5} | {'—':>5} | {'—':>5} | {'—':>6} | "
+        + " | ".join(details)
+    )
+
+
 def log_verified_auto_stop(session_token: str) -> None:
     """Write a terminal AUTO event only after verified OFF and session retirement.
 

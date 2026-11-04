@@ -324,6 +324,7 @@ class HandsOffMixObserver:
         )
         self.state = LiveMixObserverState.ACTIVE
         self._persist()
+        self._journal_transition("MIX_OBSERVER_STARTED", "new post-adoption Delta epoch")
         self._task = asyncio.create_task(self._run(), name="rd6018-hands-off-mix-observer")
 
     async def cancel(self) -> None:
@@ -341,6 +342,22 @@ class HandsOffMixObserver:
         self.finish_hold_started_at_s = None
         self.last_status = "operator_cancelled_without_actuation"
         self._persist()
+
+    def _journal_transition(
+        self, event: str, reason: str, *, hold_elapsed_s: float | None = None,
+    ) -> None:
+        # Journal I/O must not prevent physical OFF containment or mark the
+        # observer failed after a durable terminal state was already written.
+        try:
+            from charging_log import log_mix_observer_transition
+            log_mix_observer_transition(
+                event, battery_id=self.battery_id,
+                mode=self.mode.value if self.mode is not None else "unknown",
+                reason=reason, hold_elapsed_s=hold_elapsed_s,
+            )
+        except Exception:
+            import logging
+            logging.getLogger("rd6018").exception("D061 lifecycle journal append failed")
 
     def _notify(self, message: str) -> None:
         callback = getattr(self.app, "_charge_notify", None)
@@ -386,6 +403,7 @@ class HandsOffMixObserver:
         self.state = LiveMixObserverState.COMPLETED
         self.last_status = "fresh Delta + 2h hold complete; Output verified OFF"
         self._persist()
+        self._journal_transition("MIX_OBSERVER_VERIFIED_OFF", "fresh Delta + 2h complete")
         self._notify(
             "⏹ <b>Внешний Mix завершён:</b> свежая Delta + 2ч выдержка. Output подтверждён OFF. "
             "HANDS_OFF остаётся включён."
@@ -416,10 +434,29 @@ class HandsOffMixObserver:
 
         live = await self.manager.guard._raw_live()
         if str(live.get("switch", "")).strip().lower() != "on":
+            held = (
+                max(0.0, time.time() - self.finish_hold_started_at_s)
+                if self.finish_hold_started_at_s is not None else None
+            )
             self.state = LiveMixObserverState.COMPLETED
             self.last_status = "Output became OFF externally"
             self.finish_hold_started_at_s = None
             self._persist()
+            self._journal_transition(
+                "MIX_OBSERVER_EXTERNAL_OFF", "observed Output OFF, not D061 verified-OFF action",
+                hold_elapsed_s=held,
+            )
+            hold = (
+                f"Выдержка прервана после {held / 60.0:.0f} мин из 120 мин. "
+                if held is not None else "Выдержка не была начата. "
+            )
+            self._notify(
+                "⏹ <b>Наблюдение внешнего Mix завершено досрочно.</b>\n"
+                "Обнаружен Output OFF вне команды D061. "
+                + hold
+                + "Штатный финиш по Delta + 2ч не выполнялся. "
+                  "Причина выключения не установлена; HANDS_OFF сохранён."
+            )
             return
 
         fingerprint = self.fingerprint_from_live(live)
@@ -488,6 +525,7 @@ class HandsOffMixObserver:
                 )
             )
             self.last_status = f"fresh Delta accepted; 2h hold started ({evidence})"
+            self._journal_transition("MIX_DELTA_HOLD_STARTED", evidence)
             self._notify(
                 f"🎯 <b>Текущая внешняя Mix: свежая Delta подтверждена.</b>\n{evidence}\n"
                 "Начата 2-часовая выдержка. История HA в это доказательство не включалась."
