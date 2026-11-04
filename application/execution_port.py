@@ -30,14 +30,66 @@ NATIVE_OFF_EVIDENCE_TIMEOUT_S = 10.0
 NATIVE_OFF_EVIDENCE_POLL_INTERVAL_S = 0.20
 
 
+async def _record_port_call(port, method_name: str, args: tuple, kwargs: dict,
+                            *, result: Any = None, error: Exception | None = None) -> None:
+    """Post-operation evidence only; never a pre-action authorization gate."""
+    import re
+    from database import record_operational_event
+
+    identity = kwargs.get("identity")
+    audit = getattr(result, "audit", None)
+    session_id = getattr(audit, "session_id", None) or getattr(identity, "session_id", None)
+    payload: dict[str, Any] = {"operation": method_name,
+                               "outcome": "exception" if error is not None else "returned"}
+    if error is not None:
+        payload["exception_type"] = type(error).__name__
+    if isinstance(result, bool):
+        payload["returned_bool"] = result
+    for attr in ("accepted", "verified", "operation"):
+        value = getattr(result, attr, None)
+        if type(value) in (bool, str):
+            payload[attr] = value
+    reason = getattr(result, "reason", None)
+    if isinstance(reason, str):
+        payload["reason"] = reason if len(reason) <= 128 and re.fullmatch(r"[A-Za-z0-9_:.-]+", reason) else "redacted"
+    if method_name in {"program_voltage", "program_current", "program_ovp", "program_ocp"} and args:
+        if type(args[0]) in (float, int):
+            payload["requested_value"] = args[0]
+    await record_operational_event(
+        category="receipt", source="execution_port", event="physical_port_operation_result",
+        payload=payload, session_id=session_id,
+    )
+
+
+def _journal_unlocked_execution(method):
+    """Observe OFF-critical methods *after* hardware work; no new owner lock."""
+    @wraps(method)
+    async def wrapped(self, *args, **kwargs):
+        try:
+            result = await method(self, *args, **kwargs)
+        except Exception as exc:
+            await _record_port_call(self, method.__name__, args, kwargs, error=exc)
+            raise
+        await _record_port_call(self, method.__name__, args, kwargs, result=result)
+        return result
+    return wrapped
+
+
 def _serialized_normal_execution(method):
     """Serialize normal port work when this port has its production app lock."""
     @wraps(method)
     async def wrapped(self, *args, **kwargs):
         lock = self._guard_owner_lock
-        if lock is None:
-            return await method(self, *args, **kwargs)
-        return await lock.run(lambda: method(self, *args, **kwargs))
+        try:
+            if lock is None:
+                result = await method(self, *args, **kwargs)
+            else:
+                result = await lock.run(lambda: method(self, *args, **kwargs))
+        except Exception as exc:
+            await _record_port_call(self, method.__name__, args, kwargs, error=exc)
+            raise
+        await _record_port_call(self, method.__name__, args, kwargs, result=result)
+        return result
     return wrapped
 
 
@@ -235,6 +287,7 @@ class ExecutionPort:
             self, execution_lock=self._guard_owner_lock, **transaction,
         )
 
+    @_journal_unlocked_execution
     async def request_verified_off(self) -> bool:
         """Delegate one verified Output-OFF transaction to the production owner."""
         return bool(await self.execution_owner.turn_off())
@@ -591,6 +644,7 @@ class ExecutionPort:
             final_targets_missing=missing,
         )
 
+    @_journal_unlocked_execution
     async def disable(self, intent: ExecutionIntent, *, identity: Any = None, reason: str = "requested_disable") -> ExecutionPortResult:
         # Verified OFF remains available for legacy/containment paths without
         # inventing a lifecycle identity. The audit explicitly records that gap.

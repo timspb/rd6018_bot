@@ -153,6 +153,8 @@ async def init_recovery_trace_store() -> None:
         f"CREATE INDEX IF NOT EXISTS idx_{TRACE_TABLE}_latest "
         f"ON {TRACE_TABLE}(timestamp_s DESC)"
     )
+    from unified_charge_journal import init_journal
+    await init_journal(db)
     await db.commit()
 
 
@@ -232,90 +234,138 @@ async def record_shadow_trace(
         allow_nan=False,
     )
 
-    await init_recovery_trace_store()
-    db = await get_db()
-    await db.execute(
-        f"""
-        INSERT INTO {TRACE_TABLE} (
-            session_id, started_at, battery_id, battery_type, capacity_ah,
-            intent, condition_before, timestamp_s, stage, legacy_stage_after,
-            voltage_v, current_a, temp_c, is_cv, is_cc, target_voltage_v, ah,
-            output_on, shadow_status, shadow_decision, shadow_reason,
-            legacy_effect, disagreement, transition_audit_code,
-            transition_audit_severity, shadow_json
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(session_id, timestamp_s) DO UPDATE SET
-            started_at=excluded.started_at,
-            battery_id=excluded.battery_id,
-            battery_type=excluded.battery_type,
-            capacity_ah=excluded.capacity_ah,
-            intent=excluded.intent,
-            condition_before=excluded.condition_before,
-            stage=excluded.stage,
-            legacy_stage_after=excluded.legacy_stage_after,
-            voltage_v=excluded.voltage_v,
-            current_a=excluded.current_a,
-            temp_c=excluded.temp_c,
-            is_cv=excluded.is_cv,
-            is_cc=excluded.is_cc,
-            target_voltage_v=excluded.target_voltage_v,
-            ah=excluded.ah,
-            output_on=excluded.output_on,
-            shadow_status=excluded.shadow_status,
-            shadow_decision=excluded.shadow_decision,
-            shadow_reason=excluded.shadow_reason,
-            legacy_effect=excluded.legacy_effect,
-            disagreement=excluded.disagreement,
-            transition_audit_code=excluded.transition_audit_code,
-            transition_audit_severity=excluded.transition_audit_severity,
-            shadow_json=excluded.shadow_json
-        """,
-        (
-            session_id,
-            float(started_at),
-            battery_id,
-            str(battery_type or ""),
-            _finite_or_none(capacity_ah),
-            str(intent_value),
-            str(condition_value),
-            timestamp_s,
-            stage,
-            str(trace.get("legacy_stage_after") or ""),
-            _finite_or_none(trace.get("voltage_v")),
-            _finite_or_none(trace.get("current_a")),
-            _finite_or_none(trace.get("temp_c")),
-            1 if bool(trace.get("is_cv", False)) else 0,
-            _bool_to_db(trace.get("is_cc")),
-            _finite_or_none(trace.get("target_voltage_v")),
-            _finite_or_none(trace.get("ah")),
-            _bool_to_db(trace.get("output_on")),
-            str(shadow.get("status") or ""),
-            str(shadow.get("decision")) if shadow.get("decision") is not None else None,
-            str(shadow.get("reason")) if shadow.get("reason") is not None else None,
-            str(shadow.get("legacy_effect")) if shadow.get("legacy_effect") is not None else None,
-            str(shadow.get("disagreement")) if shadow.get("disagreement") is not None else None,
-            str(audit.get("code")) if audit.get("code") is not None else None,
-            str(audit.get("severity")) if audit.get("severity") is not None else None,
-            shadow_json,
-        ),
-    )
-
-    # Sweep at most once per day per process. The first live sample after restart
-    # performs the sweep, which also makes retention independent of bot uptime.
-    if (
-        _last_retention_cleanup_s <= 0
-        or timestamp_s - _last_retention_cleanup_s >= TRACE_RETENTION_SWEEP_SEC
-    ):
-        cutoff = timestamp_s - TRACE_RETENTION_DAYS * 86400.0
+    import database
+    async with database.CHARGE_EVENT_WRITE_LOCK:
+        await init_recovery_trace_store()
+        db = await get_db()
         await db.execute(
-            f"DELETE FROM {TRACE_TABLE} WHERE timestamp_s < ?",
-            (cutoff,),
+            f"""
+            INSERT INTO {TRACE_TABLE} (
+                session_id, started_at, battery_id, battery_type, capacity_ah,
+                intent, condition_before, timestamp_s, stage, legacy_stage_after,
+                voltage_v, current_a, temp_c, is_cv, is_cc, target_voltage_v, ah,
+                output_on, shadow_status, shadow_decision, shadow_reason,
+                legacy_effect, disagreement, transition_audit_code,
+                transition_audit_severity, shadow_json
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(session_id, timestamp_s) DO UPDATE SET
+                started_at=excluded.started_at,
+                battery_id=excluded.battery_id,
+                battery_type=excluded.battery_type,
+                capacity_ah=excluded.capacity_ah,
+                intent=excluded.intent,
+                condition_before=excluded.condition_before,
+                stage=excluded.stage,
+                legacy_stage_after=excluded.legacy_stage_after,
+                voltage_v=excluded.voltage_v,
+                current_a=excluded.current_a,
+                temp_c=excluded.temp_c,
+                is_cv=excluded.is_cv,
+                is_cc=excluded.is_cc,
+                target_voltage_v=excluded.target_voltage_v,
+                ah=excluded.ah,
+                output_on=excluded.output_on,
+                shadow_status=excluded.shadow_status,
+                shadow_decision=excluded.shadow_decision,
+                shadow_reason=excluded.shadow_reason,
+                legacy_effect=excluded.legacy_effect,
+                disagreement=excluded.disagreement,
+                transition_audit_code=excluded.transition_audit_code,
+                transition_audit_severity=excluded.transition_audit_severity,
+                shadow_json=excluded.shadow_json
+            """,
+            (
+                session_id,
+                float(started_at),
+                battery_id,
+                str(battery_type or ""),
+                _finite_or_none(capacity_ah),
+                str(intent_value),
+                str(condition_value),
+                timestamp_s,
+                stage,
+                str(trace.get("legacy_stage_after") or ""),
+                _finite_or_none(trace.get("voltage_v")),
+                _finite_or_none(trace.get("current_a")),
+                _finite_or_none(trace.get("temp_c")),
+                1 if bool(trace.get("is_cv", False)) else 0,
+                _bool_to_db(trace.get("is_cc")),
+                _finite_or_none(trace.get("target_voltage_v")),
+                _finite_or_none(trace.get("ah")),
+                _bool_to_db(trace.get("output_on")),
+                str(shadow.get("status") or ""),
+                str(shadow.get("decision")) if shadow.get("decision") is not None else None,
+                str(shadow.get("reason")) if shadow.get("reason") is not None else None,
+                str(shadow.get("legacy_effect")) if shadow.get("legacy_effect") is not None else None,
+                str(shadow.get("disagreement")) if shadow.get("disagreement") is not None else None,
+                str(audit.get("code")) if audit.get("code") is not None else None,
+                str(audit.get("severity")) if audit.get("severity") is not None else None,
+                shadow_json,
+            ),
         )
-        _last_retention_cleanup_s = timestamp_s
 
-    await db.commit()
-    return True
+        # Keep the historical trace and canonical event stream in one transaction.
+        # Only explicit structured evidence is duplicated; arbitrary shadow_json is
+        # intentionally excluded from the canonical journal.
+        from unified_charge_journal import append_journal
+        await append_journal(
+            db, category="trace", source="recovery_trace_points",
+            event="shadow_observation", observed_at_s=timestamp_s,
+            session_id=session_id, payload={
+                "stage": stage, "voltage_v": _finite_or_none(trace.get("voltage_v")),
+                "current_a": _finite_or_none(trace.get("current_a")),
+                "temperature_c": _finite_or_none(trace.get("temp_c")),
+                "is_cc": _bool_to_db(trace.get("is_cc")),
+                "is_cv": _bool_to_db(trace.get("is_cv")),
+                "output_on": _bool_to_db(trace.get("output_on")),
+                "target_voltage_v": _finite_or_none(trace.get("target_voltage_v")),
+                "decision": str(shadow.get("decision") or "")[:128],
+                "reason": str(shadow.get("reason") or "")[:256],
+                "battery_type": str(battery_type or "")[:64],
+                "capacity_ah": _finite_or_none(capacity_ah),
+                "intent": str(intent_value)[:64],
+                "condition_before": str(condition_value)[:64],
+                "ah": _finite_or_none(trace.get("ah")),
+                "legacy_stage_after": str(trace.get("legacy_stage_after") or "")[:128],
+                "events": [str(value)[:96] for value in safe_shadow.get("events", [])][:32]
+                          if isinstance(safe_shadow.get("events"), (tuple, list)) else [],
+                "metrics": {key: _finite_or_none(value) for key, value in
+                            (safe_shadow.get("metrics") or {}).items()
+                            if key in {"d_voltage_v_per_min", "d_current_a_per_min", "d_temp_c_per_min",
+                                       "current_min_a", "seconds_since_current_min",
+                                       "delta_current_from_min_a", "reversal_threshold_a",
+                                       "reversal_confirmations", "voltage_max_v",
+                                       "seconds_since_voltage_max", "delta_voltage_from_max_v",
+                                       "voltage_reversal_threshold_v", "voltage_reversal_confirmations"}}
+                           if isinstance(safe_shadow.get("metrics"), Mapping) else {},
+                "signal_config": {key: _finite_or_none(value) for key, value in
+                                  (safe_shadow.get("signal_config") or {}).items()
+                                  if key in {"reversal_ratio", "reversal_abs_floor_a",
+                                             "current_min_update_hysteresis_a", "plateau_abs_span_a",
+                                             "plateau_rel_span", "voltage_max_update_hysteresis_v",
+                                             "voltage_reversal_abs_v", "voltage_reversal_confirmations"}}
+                                 if isinstance(safe_shadow.get("signal_config"), Mapping) else {},
+                "transition_audit": {"code": str(audit.get("code") or "")[:64],
+                                     "severity": str(audit.get("severity") or "")[:32]},
+            },
+        )
+
+        # Sweep at most once per day per process. The first live sample after restart
+        # performs the sweep, which also makes retention independent of bot uptime.
+        if (
+            _last_retention_cleanup_s <= 0
+            or timestamp_s - _last_retention_cleanup_s >= TRACE_RETENTION_SWEEP_SEC
+        ):
+            cutoff = timestamp_s - TRACE_RETENTION_DAYS * 86400.0
+            await db.execute(
+                f"DELETE FROM {TRACE_TABLE} WHERE timestamp_s < ?",
+                (cutoff,),
+            )
+            _last_retention_cleanup_s = timestamp_s
+
+        await db.commit()
+        return True
 
 
 async def capture_shadow_trace_if_ready(

@@ -1,8 +1,9 @@
 """
-database.py — асинхронное хранение истории сенсоров и сессий заряда.
+database.py РІР‚вЂќ Р В°РЎРѓР С‘Р Р…РЎвЂ¦РЎР‚Р С•Р Р…Р Р…Р С•Р Вµ РЎвЂ¦РЎР‚Р В°Р Р…Р ВµР Р…Р С‘Р Вµ Р С‘РЎРѓРЎвЂљР С•РЎР‚Р С‘Р С‘ РЎРѓР ВµР Р…РЎРѓР С•РЎР‚Р С•Р Р† Р С‘ РЎРѓР ВµРЎРѓРЎРѓР С‘Р в„– Р В·Р В°РЎР‚РЎРЏР Т‘Р В°.
 """
 import logging
-from datetime import datetime, timedelta
+import asyncio
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional, Tuple
 
 import aiosqlite
@@ -16,10 +17,11 @@ _db: Optional[aiosqlite.Connection] = None
 # persistence. Unit tests that instantiate a controller without init_db() remain
 # side-effect free.
 TRACE_CAPTURE_READY = False
+CHARGE_EVENT_WRITE_LOCK = asyncio.Lock()
 
 
 def _safe_float(value: Optional[float]) -> float:
-    """Безопасно преобразовать значение в float, возвращая 0.0 при ошибке или None."""
+    """Р вЂР ВµР В·Р С•Р С—Р В°РЎРѓР Р…Р С• Р С—РЎР‚Р ВµР С•Р В±РЎР‚Р В°Р В·Р С•Р Р†Р В°РЎвЂљРЎРЉ Р В·Р Р…Р В°РЎвЂЎР ВµР Р…Р С‘Р Вµ Р Р† float, Р Р†Р С•Р В·Р Р†РЎР‚Р В°РЎвЂ°Р В°РЎРЏ 0.0 Р С—РЎР‚Р С‘ Р С•РЎв‚¬Р С‘Р В±Р С”Р Вµ Р С‘Р В»Р С‘ None."""
     try:
         return float(value) if value is not None else 0.0
     except (TypeError, ValueError):
@@ -27,7 +29,7 @@ def _safe_float(value: Optional[float]) -> float:
 
 
 async def get_db() -> aiosqlite.Connection:
-    """Получить persistent соединение с БД (переиспользуемое между вызовами)."""
+    """Р СџР С•Р В»РЎС“РЎвЂЎР С‘РЎвЂљРЎРЉ persistent РЎРѓР С•Р ВµР Т‘Р С‘Р Р…Р ВµР Р…Р С‘Р Вµ РЎРѓ Р вЂР вЂќ (Р С—Р ВµРЎР‚Р ВµР С‘РЎРѓР С—Р С•Р В»РЎРЉР В·РЎС“Р ВµР СР С•Р Вµ Р СР ВµР В¶Р Т‘РЎС“ Р Р†РЎвЂ№Р В·Р С•Р Р†Р В°Р СР С‘)."""
     global _db
     if _db is None:
         _db = await aiosqlite.connect(DB_PATH)
@@ -36,7 +38,7 @@ async def get_db() -> aiosqlite.Connection:
 
 
 async def close_db() -> None:
-    """Закрыть persistent соединение при shutdown бота."""
+    """Р вЂ”Р В°Р С”РЎР‚РЎвЂ№РЎвЂљРЎРЉ persistent РЎРѓР С•Р ВµР Т‘Р С‘Р Р…Р ВµР Р…Р С‘Р Вµ Р С—РЎР‚Р С‘ shutdown Р В±Р С•РЎвЂљР В°."""
     global _db, TRACE_CAPTURE_READY
     if _db is not None:
         try:
@@ -48,7 +50,7 @@ async def close_db() -> None:
 
 
 async def init_db() -> None:
-    """Создание таблиц при старте."""
+    """Р РЋР С•Р В·Р Т‘Р В°Р Р…Р С‘Р Вµ РЎвЂљР В°Р В±Р В»Р С‘РЎвЂ  Р С—РЎР‚Р С‘ РЎРѓРЎвЂљР В°РЎР‚РЎвЂљР Вµ."""
     global TRACE_CAPTURE_READY
     db = await get_db()
     await db.execute("""
@@ -78,22 +80,24 @@ async def init_db() -> None:
             message_text TEXT
         )
     """)
+    from unified_charge_journal import init_journal
+    await init_journal(db)
     await db.commit()
     TRACE_CAPTURE_READY = True
     logger.info("Database initialized: %s", DB_PATH)
 
 
 async def cleanup_old_records() -> None:
-    """Очистка записей старше 30 дней (месяц) для экономии места на сервере. Сравнение по UTC."""
+    """Р С›РЎвЂЎР С‘РЎРѓРЎвЂљР С”Р В° Р В·Р В°Р С—Р С‘РЎРѓР ВµР в„– РЎРѓРЎвЂљР В°РЎР‚РЎв‚¬Р Вµ 30 Р Т‘Р Р…Р ВµР в„– (Р СР ВµРЎРѓРЎРЏРЎвЂ ) Р Т‘Р В»РЎРЏ РЎРЊР С”Р С•Р Р…Р С•Р СР С‘Р С‘ Р СР ВµРЎРѓРЎвЂљР В° Р Р…Р В° РЎРѓР ВµРЎР‚Р Р†Р ВµРЎР‚Р Вµ. Р РЋРЎР‚Р В°Р Р†Р Р…Р ВµР Р…Р С‘Р Вµ Р С—Р С• UTC."""
     try:
         db = await get_db()
-        cutoff_time = datetime.utcnow() - timedelta(days=30)
+        cutoff_time = datetime.now(timezone.utc) - timedelta(days=30)
         cutoff_iso = cutoff_time.strftime("%Y-%m-%dT%H:%M:%S") + "Z"
 
         await db.execute("DELETE FROM sensor_history WHERE timestamp < ?", (cutoff_iso,))
         await db.execute("DELETE FROM charge_log WHERE timestamp < ?", (cutoff_iso,))
 
-        # Оставляем только последние 100 завершенных сессий
+        # Р С›РЎРѓРЎвЂљР В°Р Р†Р В»РЎРЏР ВµР С РЎвЂљР С•Р В»РЎРЉР С”Р С• Р С—Р С•РЎРѓР В»Р ВµР Т‘Р Р…Р С‘Р Вµ 100 Р В·Р В°Р Р†Р ВµРЎР‚РЎв‚¬Р ВµР Р…Р Р…РЎвЂ№РЎвЂ¦ РЎРѓР ВµРЎРѓРЎРѓР С‘Р в„–
         await db.execute("""
             DELETE FROM charge_sessions
             WHERE id NOT IN (
@@ -109,21 +113,81 @@ async def cleanup_old_records() -> None:
 
 
 def _utc_iso() -> str:
-    """Текущее время в UTC в формате ISO с суффиксом Z (для графика в пользовательском часовом поясе)."""
+    """Р СћР ВµР С”РЎС“РЎвЂ°Р ВµР Вµ Р Р†РЎР‚Р ВµР СРЎРЏ Р Р† UTC Р Р† РЎвЂћР С•РЎР‚Р СР В°РЎвЂљР Вµ ISO РЎРѓ РЎРѓРЎС“РЎвЂћРЎвЂћР С‘Р С”РЎРѓР С•Р С Z (Р Т‘Р В»РЎРЏ Р С–РЎР‚Р В°РЎвЂћР С‘Р С”Р В° Р Р† Р С—Р С•Р В»РЎРЉР В·Р С•Р Р†Р В°РЎвЂљР ВµР В»РЎРЉРЎРѓР С”Р С•Р С РЎвЂЎР В°РЎРѓР С•Р Р†Р С•Р С Р С—Р С•РЎРЏРЎРѓР Вµ)."""
     return datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%S") + "Z"
 
 
-async def add_record(v: float, i: float, p: float, t: float) -> None:
-    """Добавить запись в sensor_history (timestamp в UTC)."""
-    try:
-        db = await get_db()
-        await db.execute(
-            "INSERT INTO sensor_history (timestamp, voltage, current, power, temp_ext) VALUES (?, ?, ?, ?, ?)",
-            (_utc_iso(), v, i, p, t),
-        )
-        await db.commit()
-    except Exception as ex:
-        logger.error("add_record failed: %s", ex)
+async def add_record(v: float, i: float, p: float, t: float, *, context: dict | None = None,
+                     session_id: str | None = None) -> None:
+    """Р вЂќР С•Р В±Р В°Р Р†Р С‘РЎвЂљРЎРЉ Р В·Р В°Р С—Р С‘РЎРѓРЎРЉ Р Р† sensor_history (timestamp Р Р† UTC)."""
+    async with CHARGE_EVENT_WRITE_LOCK:
+        try:
+            db = await get_db()
+            from unified_charge_journal import append_journal, append_observed_changes, resolve_observed_session
+            observed = datetime.now(timezone.utc)
+            timestamp = observed.strftime("%Y-%m-%dT%H:%M:%S") + "Z"
+            await db.execute(
+                "INSERT INTO sensor_history (timestamp, voltage, current, power, temp_ext) VALUES (?, ?, ?, ?, ?)",
+                (timestamp, v, i, p, t),
+            )
+            allowed = {"output_voltage_v", "set_voltage_v", "set_current_a",
+                       "battery_voltage_v", "output_on", "is_cc", "is_cv",
+                       "mode_source", "control_owner", "stage", "ah",
+                       "ovp_triggered", "ocp_triggered", "temp_internal_c",
+                       "input_voltage_v", "source_age_s"}
+            if context is not None and (not isinstance(context, dict) or set(context) - allowed):
+                raise ValueError("unsupported telemetry journal context")
+            payload = {"voltage_v": v, "current_a": i, "power_w": p,
+                       "temp_ext_c": t, "mode": "unattributed"}
+            if context:
+                payload.update(context)
+            session_id, opened, closed = await resolve_observed_session(
+                db, payload=payload, explicit_session_id=session_id)
+            if opened or closed:
+                await append_journal(
+                    db, category="lifecycle", source="telemetry_observed_epoch",
+                    event="observed_session_opened" if opened else "observed_session_closed",
+                    observed_at_s=observed.timestamp(), session_id=session_id,
+                    payload={"observed_only": True,
+                             "actual_start_or_stop_time_unknown": True,
+                             "owner": payload.get("control_owner")},
+                )
+            await append_observed_changes(db, current=payload, observed_at_s=observed.timestamp(),
+                                          session_id=session_id)
+            await append_journal(db, category="measurement", source="sensor_history",
+                                 event="telemetry_sample", observed_at_s=observed.timestamp(),
+                                 session_id=session_id, payload=payload)
+            await db.commit()
+        except Exception as ex:
+            if _db is not None:
+                await _db.rollback()
+            logger.error("add_record failed: %s", ex)
+
+
+async def record_operational_event(*, category: str, source: str, event: str,
+                                   payload: dict, session_id: str | None = None,
+                                   observed_at_s: float | None = None) -> bool:
+    """Best-effort post-event evidence, never an authorization or OFF gate.
+
+    Writes only after DB startup; a storage failure is logged and cannot undo
+    already completed physical actions. Must not be used for pre-action authority.
+    """
+    if not TRACE_CAPTURE_READY:
+        return False
+    async with CHARGE_EVENT_WRITE_LOCK:
+        try:
+            from unified_charge_journal import append_journal
+            db = await get_db()
+            await append_journal(db, category=category, source=source, event=event,
+                                 payload=payload, session_id=session_id,
+                                 observed_at_s=observed_at_s)
+            await db.commit()
+            return True
+        except Exception as exc:
+            if _db is not None:
+                await _db.rollback()
+            logger.error("unified operational journal failed (%s/%s): %s", source, event, exc)
+            return False
 
 
 async def get_history(
@@ -131,9 +195,9 @@ async def get_history(
     since_timestamp: Optional[float] = None,
 ) -> Tuple[List[str], List[float], List[float]]:
     """
-    Получить данные для графика.
-    Возвращает (times, voltages, currents), downsampled до limit точек.
-    Если since_timestamp задан (unix time) — только записи с timestamp >= этого момента (текущая сессия заряда).
+    Р СџР С•Р В»РЎС“РЎвЂЎР С‘РЎвЂљРЎРЉ Р Т‘Р В°Р Р…Р Р…РЎвЂ№Р Вµ Р Т‘Р В»РЎРЏ Р С–РЎР‚Р В°РЎвЂћР С‘Р С”Р В°.
+    Р вЂ™Р С•Р В·Р Р†РЎР‚Р В°РЎвЂ°Р В°Р ВµРЎвЂљ (times, voltages, currents), downsampled Р Т‘Р С• limit РЎвЂљР С•РЎвЂЎР ВµР С”.
+    Р вЂўРЎРѓР В»Р С‘ since_timestamp Р В·Р В°Р Т‘Р В°Р Р… (unix time) РІР‚вЂќ РЎвЂљР С•Р В»РЎРЉР С”Р С• Р В·Р В°Р С—Р С‘РЎРѓР С‘ РЎРѓ timestamp >= РЎРЊРЎвЂљР С•Р С–Р С• Р СР С•Р СР ВµР Р…РЎвЂљР В° (РЎвЂљР ВµР С”РЎС“РЎвЂ°Р В°РЎРЏ РЎРѓР ВµРЎРѓРЎРѓР С‘РЎРЏ Р В·Р В°РЎР‚РЎРЏР Т‘Р В°).
     """
     times: List[str] = []
     voltages: List[float] = []
@@ -146,7 +210,7 @@ async def get_history(
 
         db = await get_db()
         if since_iso:
-            # Сессия заряда: берём все точки от начала до конца (до ~24ч при замере каждые 30 с)
+            # Р РЋР ВµРЎРѓРЎРѓР С‘РЎРЏ Р В·Р В°РЎР‚РЎРЏР Т‘Р В°: Р В±Р ВµРЎР‚РЎвЂР С Р Р†РЎРѓР Вµ РЎвЂљР С•РЎвЂЎР С”Р С‘ Р С•РЎвЂљ Р Р…Р В°РЎвЂЎР В°Р В»Р В° Р Т‘Р С• Р С”Р С•Р Р…РЎвЂ Р В° (Р Т‘Р С• ~24РЎвЂЎ Р С—РЎР‚Р С‘ Р В·Р В°Р СР ВµРЎР‚Р Вµ Р С”Р В°Р В¶Р Т‘РЎвЂ№Р Вµ 30 РЎРѓ)
             session_limit = min(limit * 50, 3000)
             async with db.execute(
                 """SELECT timestamp, voltage, current FROM sensor_history
@@ -164,11 +228,11 @@ async def get_history(
         if not rows:
             return times, voltages, currents
 
-        # При since_iso уже ASC (от начала сессии); иначе DESC — реверс для возрастания времени
+        # Р СџРЎР‚Р С‘ since_iso РЎС“Р В¶Р Вµ ASC (Р С•РЎвЂљ Р Р…Р В°РЎвЂЎР В°Р В»Р В° РЎРѓР ВµРЎРѓРЎРѓР С‘Р С‘); Р С‘Р Р…Р В°РЎвЂЎР Вµ DESC РІР‚вЂќ РЎР‚Р ВµР Р†Р ВµРЎР‚РЎРѓ Р Т‘Р В»РЎРЏ Р Р†Р С•Р В·РЎР‚Р В°РЎРѓРЎвЂљР В°Р Р…Р С‘РЎРЏ Р Р†РЎР‚Р ВµР СР ВµР Р…Р С‘
         if not since_iso:
             rows = list(reversed(rows))
 
-        # Преобразование и type safety
+        # Р СџРЎР‚Р ВµР С•Р В±РЎР‚Р В°Р В·Р С•Р Р†Р В°Р Р…Р С‘Р Вµ Р С‘ type safety
         raw_times: List[str] = []
         raw_v: List[float] = []
         raw_i: List[float] = []
@@ -178,7 +242,7 @@ async def get_history(
             raw_v.append(_safe_float(r["voltage"]))
             raw_i.append(_safe_float(r["current"]))
 
-        # Downsample до limit точек
+        # Downsample Р Т‘Р С• limit РЎвЂљР С•РЎвЂЎР ВµР С”
         n = len(raw_times)
         if n <= limit:
             times, voltages, currents = raw_times, raw_v, raw_i
@@ -199,23 +263,33 @@ async def get_history(
 
 
 async def add_charge_log(message: str) -> None:
-    """Добавить запись в charge_log."""
-    try:
-        db = await get_db()
-        await db.execute(
-            "INSERT INTO charge_log (timestamp, message_text) VALUES (?, ?)",
-            (_utc_iso(), message),
-        )
-        await db.commit()
-    except Exception as ex:
-        logger.error("add_charge_log failed: %s", ex)
+    """Р вЂќР С•Р В±Р В°Р Р†Р С‘РЎвЂљРЎРЉ Р В·Р В°Р С—Р С‘РЎРѓРЎРЉ Р Р† charge_log."""
+    async with CHARGE_EVENT_WRITE_LOCK:
+        try:
+            db = await get_db()
+            from unified_charge_journal import append_journal
+            observed = datetime.now(timezone.utc)
+            await db.execute(
+                "INSERT INTO charge_log (timestamp, message_text) VALUES (?, ?)",
+                (observed.strftime("%Y-%m-%dT%H:%M:%S") + "Z", message),
+            )
+            # Legacy free-form messages may contain sensitive material. Record only
+            # the existence and source, never duplicate untrusted arbitrary text.
+            await append_journal(db, category="operator", source="charge_log",
+                                 event="legacy_log_entry", observed_at_s=observed.timestamp(),
+                                 payload={"message_present": bool(message)})
+            await db.commit()
+        except Exception as ex:
+            if _db is not None:
+                await _db.rollback()
+            logger.error("add_charge_log failed: %s", ex)
 
 
 async def get_graph_data(
     limit: int = 100,
     since_timestamp: Optional[float] = None,
 ) -> Tuple[List[str], List[float], List[float]]:
-    """Данные для графика. При активном заряде передайте since_timestamp=total_start_time, чтобы график только по текущей сессии."""
+    """Р вЂќР В°Р Р…Р Р…РЎвЂ№Р Вµ Р Т‘Р В»РЎРЏ Р С–РЎР‚Р В°РЎвЂћР С‘Р С”Р В°. Р СџРЎР‚Р С‘ Р В°Р С”РЎвЂљР С‘Р Р†Р Р…Р С•Р С Р В·Р В°РЎР‚РЎРЏР Т‘Р Вµ Р С—Р ВµРЎР‚Р ВµР Т‘Р В°Р в„–РЎвЂљР Вµ since_timestamp=total_start_time, РЎвЂЎРЎвЂљР С•Р В±РЎвЂ№ Р С–РЎР‚Р В°РЎвЂћР С‘Р С” РЎвЂљР С•Р В»РЎРЉР С”Р С• Р С—Р С• РЎвЂљР ВµР С”РЎС“РЎвЂ°Р ВµР в„– РЎРѓР ВµРЎРѓРЎРѓР С‘Р С‘."""
     return await get_history(limit=limit, since_timestamp=since_timestamp)
 
 
@@ -224,8 +298,8 @@ async def get_graph_data_with_temp(
     since_timestamp: Optional[float] = None,
 ) -> Tuple[List[str], List[float], List[float], List[float]]:
     """
-    Данные для графика с температурой.
-    Возвращает (times, voltages, currents, temps).
+    Р вЂќР В°Р Р…Р Р…РЎвЂ№Р Вµ Р Т‘Р В»РЎРЏ Р С–РЎР‚Р В°РЎвЂћР С‘Р С”Р В° РЎРѓ РЎвЂљР ВµР СР С—Р ВµРЎР‚Р В°РЎвЂљРЎС“РЎР‚Р С•Р в„–.
+    Р вЂ™Р С•Р В·Р Р†РЎР‚Р В°РЎвЂ°Р В°Р ВµРЎвЂљ (times, voltages, currents, temps).
     """
     times: List[str] = []
     voltages: List[float] = []
@@ -295,8 +369,8 @@ async def get_graph_data_with_temp(
 
 async def get_logs_data(limit: int = 5) -> Tuple[List[str], List[float], List[float], List[float]]:
     """
-    Получить последние записи для вывода логов (с temp_ext).
-    Возвращает (times, voltages, currents, temps) в хронологическом порядке (от старого к новому).
+    Р СџР С•Р В»РЎС“РЎвЂЎР С‘РЎвЂљРЎРЉ Р С—Р С•РЎРѓР В»Р ВµР Т‘Р Р…Р С‘Р Вµ Р В·Р В°Р С—Р С‘РЎРѓР С‘ Р Т‘Р В»РЎРЏ Р Р†РЎвЂ№Р Р†Р С•Р Т‘Р В° Р В»Р С•Р С–Р С•Р Р† (РЎРѓ temp_ext).
+    Р вЂ™Р С•Р В·Р Р†РЎР‚Р В°РЎвЂ°Р В°Р ВµРЎвЂљ (times, voltages, currents, temps) Р Р† РЎвЂ¦РЎР‚Р С•Р Р…Р С•Р В»Р С•Р С–Р С‘РЎвЂЎР ВµРЎРѓР С”Р С•Р С Р С—Р С•РЎР‚РЎРЏР Т‘Р С”Р Вµ (Р С•РЎвЂљ РЎРѓРЎвЂљР В°РЎР‚Р С•Р С–Р С• Р С” Р Р…Р С•Р Р†Р С•Р СРЎС“).
     """
     times: List[str] = []
     voltages: List[float] = []
@@ -333,9 +407,9 @@ async def get_raw_history(
     max_minutes: int = 180,
 ) -> Tuple[List[str], List[float], List[float]]:
     """
-    Получить последние limit записей без даунсемплинга.
-    Только за последние max_minutes минут (чтобы не смешивать разные сессии заряда).
-    Возвращает (times, voltages, currents) в хронологическом порядке (от старого к новому).
+    Р СџР С•Р В»РЎС“РЎвЂЎР С‘РЎвЂљРЎРЉ Р С—Р С•РЎРѓР В»Р ВµР Т‘Р Р…Р С‘Р Вµ limit Р В·Р В°Р С—Р С‘РЎРѓР ВµР в„– Р В±Р ВµР В· Р Т‘Р В°РЎС“Р Р…РЎРѓР ВµР СР С—Р В»Р С‘Р Р…Р С–Р В°.
+    Р СћР С•Р В»РЎРЉР С”Р С• Р В·Р В° Р С—Р С•РЎРѓР В»Р ВµР Т‘Р Р…Р С‘Р Вµ max_minutes Р СР С‘Р Р…РЎС“РЎвЂљ (РЎвЂЎРЎвЂљР С•Р В±РЎвЂ№ Р Р…Р Вµ РЎРѓР СР ВµРЎв‚¬Р С‘Р Р†Р В°РЎвЂљРЎРЉ РЎР‚Р В°Р В·Р Р…РЎвЂ№Р Вµ РЎРѓР ВµРЎРѓРЎРѓР С‘Р С‘ Р В·Р В°РЎР‚РЎРЏР Т‘Р В°).
+    Р вЂ™Р С•Р В·Р Р†РЎР‚Р В°РЎвЂ°Р В°Р ВµРЎвЂљ (times, voltages, currents) Р Р† РЎвЂ¦РЎР‚Р С•Р Р…Р С•Р В»Р С•Р С–Р С‘РЎвЂЎР ВµРЎРѓР С”Р С•Р С Р С—Р С•РЎР‚РЎРЏР Т‘Р С”Р Вµ (Р С•РЎвЂљ РЎРѓРЎвЂљР В°РЎР‚Р С•Р С–Р С• Р С” Р Р…Р С•Р Р†Р С•Р СРЎС“).
     """
     times: List[str] = []
     voltages: List[float] = []

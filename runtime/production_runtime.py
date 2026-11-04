@@ -2574,7 +2574,31 @@ async def data_logger() -> None:
                     await _hard_stop_charge()
                     _clear_manual_off()
             
-            await add_record(battery_v, i, p, t)
+            await add_record(battery_v, i, p, t, context={
+                "output_voltage_v": output_v,
+                "battery_voltage_v": battery_v,
+                "set_voltage_v": set_v,
+                "set_current_a": set_i,
+                "output_on": output_on,
+                "is_cv": is_cv,
+                "is_cc": is_cc,
+                "mode_source": "HA live regulation flags",
+                "control_owner": (
+                    "HANDS_OFF" if bool(getattr(globals().get("rd_control_mode_manager"), "hands_off", False))
+                    else "MANUAL" if manual_active
+                    else "AUTO" if charge_controller.is_active
+                    else "UNMANAGED"
+                ),
+                "stage": str(charge_controller.current_stage),
+                "ah": ah,
+                "ovp_triggered": ovp_triggered,
+                "ocp_triggered": ocp_triggered,
+                "temp_internal_c": temp_int,
+                "input_voltage_v": input_voltage,
+            }, session_id=(str(charge_controller._v2_trace_session_id)
+                           if charge_controller.is_active and
+                              getattr(charge_controller, "_v2_trace_session_id", None)
+                           else None))
 
             # Explicit operator pause: keep telemetry/safety monitoring alive, but
             # never let recovery, controller ticks or link restoration re-energize
