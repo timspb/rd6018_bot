@@ -471,3 +471,6 @@ Exact code commit `8ebbab3c0dd7f58e71728379bb1885143326b47a` staged and verified
 
 ### D186 node104 current read-only checkpoint
 At node104 UTC 2026-11-04 16:58 service active PID 204216/NRestarts=0, fresh HA Output OFF/0V/0A, protection 0, battery ~12.91V, Modbus age ~3.4s; control file `rd_control_mode_v2.json` says `hands_off`, D061 remains `off_pending`. Existing D090_TRANSACTION phase remains `STARTED` source 930239c6..., deploy marker 58321a86...; no owner/lifecycle rewrite, no deploy. D186 source/test accepted offline only. Refer to D186 runbook for hash/test evidence and operational blockers.
+
+## D187 — validated release lineage (2026-11-05)
+Read-only: D144, D162, D166 all COMMITTED with exact installed identity, chained to unchanged historical D090 STARTED digest; latest D166 source SHA 48bae752. Live D166 venv inventory 10191/10191 exact; app 1415 expected source objects exact plus 104 Python cache-only extras. D090 historic STARTED without candidate_inventory should not be reconciled/rolled back just for cosmetic status. Next release can use the same D090-locked OwnerTransition with free successor slot, but legacy D145 entrypoint is SHA-pinned to old source. Linux slot-chain regression 17 PASS, 12 subtests. D186 source-only ACCEPTED; node104 unchanged. Details: docs/assistant/D187_RELEASE_LINEAGE_NODE104_2026-11-05.md.

@@ -69,6 +69,29 @@ class D162SlotTests(unittest.TestCase):
         for name,content in earlier.items():
             self.assertEqual((self.root/name).read_bytes(),content)
 
+    def test_multiple_successors_keep_historical_d090_and_committed_owners(self):
+        """D166 -> next slot uses the same owner; older ledgers are immutable."""
+        self.installed_first()
+        preserved = {"D090_TRANSACTION.json": (self.root / "D090_TRANSACTION.json").read_bytes()}
+        previous = self.root / "candidate"
+        for slot, source in (("d162", "2" * 40), ("d166", "3" * 40), ("d187", "4" * 40)):
+            new = self.root / ("release-" + slot)
+            for name in ("app", "venv"):
+                (new / name).mkdir(parents=True)
+                (new / name / "v").write_text(slot, encoding="utf-8")
+            result = self.transaction(slot, new, source).run()
+            self.assertEqual(result["phase"], "COMMITTED")
+            self.assertEqual((self.root / "app/v").read_text(), slot)
+            self.assertEqual((self.root / "state/charge.json").read_text(), "RETIRED")
+            for filename, original in preserved.items():
+                self.assertEqual((self.root / filename).read_bytes(), original)
+            preserved[slot.upper() + "_TRANSACTION.json"] = (
+                self.root / (slot.upper() + "_TRANSACTION.json")
+            ).read_bytes()
+            preserved[slot.upper() + "_INSTALLED_RELEASE.json"] = (
+                self.root / (slot.upper() + "_INSTALLED_RELEASE.json")
+            ).read_bytes()
+        self.assertEqual(self.service.stops, 4)
     def test_replaying_committed_slot_refuses_before_stop(self):
         self.installed_first()
         candidate=self.new_candidate()
