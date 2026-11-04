@@ -1,4 +1,4 @@
-﻿"""Read-only HA Recorder state-change import with explicit freshness limits.
+"""Read-only HA Recorder state-change import with explicit freshness limits.
 
 A state-change record is not a per-sample device heartbeat. This module does
 not fetch HA, create controller authority, or infer CC/CV from current/voltage.

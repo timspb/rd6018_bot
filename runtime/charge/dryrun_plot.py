@@ -1,4 +1,4 @@
-﻿"""Explicit offline-only U/I/T chart export for a synthetic scenario report."""
+"""Explicit offline-only U/I/T chart export for a synthetic scenario report."""
 from __future__ import annotations
 
 from pathlib import Path

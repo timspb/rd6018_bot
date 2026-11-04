@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 from tools.replay_recovery_trace_json import replay_trace
 
 

@@ -1,4 +1,4 @@
-﻿"""D177 regression: historical read-only SQLite replay, with no hardware I/O."""
+"""D177 regression: historical read-only SQLite replay, with no hardware I/O."""
 import sqlite3
 import tempfile
 import unittest

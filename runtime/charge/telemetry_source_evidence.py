@@ -1,4 +1,4 @@
-﻿"""Source-aware read-only telemetry evidence for the unified charge journal.
+"""Source-aware read-only telemetry evidence for the unified charge journal.
 
 No command, HA request, sensor polling or physical safety decision lives here.
 Unknown provenance is reported as unknown; it is never manufactured as fresh.

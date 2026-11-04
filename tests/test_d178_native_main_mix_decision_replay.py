@@ -1,4 +1,4 @@
-﻿"""Policy-only stage checkpoint simulation: no pretend physical MAIN/MIX sequence."""
+"""Policy-only stage checkpoint simulation: no pretend physical MAIN/MIX sequence."""
 import unittest
 from recovery_policy import RecoveryDecision
 from runtime.charge.programs.native_recipe_policy import native_policy

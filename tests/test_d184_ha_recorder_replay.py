@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 from datetime import datetime, timedelta, timezone
 from runtime.charge.ha_recorder_replay import import_recorder_history, compare_recorder_history
 

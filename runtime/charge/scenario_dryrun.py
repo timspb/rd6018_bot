@@ -1,4 +1,4 @@
-﻿"""Bounded, hardware-inert scenario runner around the canonical recipe owner.
+"""Bounded, hardware-inert scenario runner around the canonical recipe owner.
 
 All devices are in-memory fixtures. No physical START or command transport.
 """

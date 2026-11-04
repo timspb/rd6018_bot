@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """Read-only import of local HA Recorder export; no HA access or physical commands."""
 import argparse
 import json

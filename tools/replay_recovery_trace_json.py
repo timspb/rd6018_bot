@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """Read-only replay of exported recovery_trace_points JSON (no node access)."""
 from __future__ import annotations
 

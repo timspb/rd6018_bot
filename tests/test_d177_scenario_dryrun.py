@@ -1,4 +1,4 @@
-﻿import asyncio
+import asyncio
 import json
 import unittest
 from runtime.charge.programs.recipe_schema import parse_recipe

@@ -1,4 +1,4 @@
-﻿"""Side-by-side offline *evidence* comparison; no stage transition or OFF authority.
+"""Side-by-side offline *evidence* comparison; no stage transition or OFF authority.
 
 The source must supply explicit CC/CV mode; it is never derived from V/I alone.
 """

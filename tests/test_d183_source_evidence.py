@@ -1,4 +1,4 @@
-﻿"""D183 source truth and unified-journal transition regression tests."""
+"""D183 source truth and unified-journal transition regression tests."""
 import unittest
 from datetime import datetime, timedelta, timezone
 
