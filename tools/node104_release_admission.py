@@ -14,6 +14,9 @@ CONTROL_PREFIXES = (
     "application/charge_stage_tick.py", "application/charge_session_tick.py",
     "application/production_", "production_bootstrap.py", "charge_controller.py",
     "hass_api.py", "tools/node104_d090_",
+    # Chat command admission and HANDS_OFF live-adoption affect whether an
+    # operator can reach START/managed-OFF, even without touching the charger.
+    "bot.py", "rd_live_adoption.py",
 )
 FIRMWARE_PREFIXES = ("esphome/", "firmware/", "esp32/")
 
