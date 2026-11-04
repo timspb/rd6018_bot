@@ -1,4 +1,4 @@
-﻿"""Deterministic offline device and real recipe-contract tests; zero physical I/O."""
+"""Deterministic offline device and real recipe-contract tests; zero physical I/O."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -42,6 +42,70 @@ class VirtualDeviceTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(rd.output_on)
         with self.assertRaises(ValueError):
             clock.advance(-1)
+
+    def test_native_callback_freeze_expires_without_fresh_evidence(self):
+        clock = VirtualClock()
+        rd = VirtualRD6018(clock=clock)
+        esp = VirtualESPHome(clock, rd)
+        first = esp.heartbeat()
+        self.assertEqual(first["timestamp_s"], 0.0)
+        rd.disable()
+        esp.callbacks_frozen = True
+        clock.advance(10)
+        self.assertEqual(esp.heartbeat()["output_state_code_v2"], 1)
+        clock.advance(11)
+        with self.assertRaisesRegex(TimeoutError, "stale"):
+            esp.heartbeat()
+        esp.callbacks_frozen = False
+        self.assertEqual(esp.heartbeat()["output_state_code_v2"], 0)
+        self.assertEqual(esp.heartbeat()["timestamp_s"], 21.0)
+
+    def test_virtual_thermal_trip_and_event_order(self):
+        clock = VirtualClock()
+        rd = VirtualRD6018(clock=clock)
+        esp = VirtualESPHome(clock, rd)
+        clock.advance(120)
+        rd.inject_temperature(44.9)
+        self.assertTrue(rd.output_on)
+        clock.advance(30)
+        rd.inject_temperature(45.0)
+        self.assertFalse(rd.output_on)
+        self.assertEqual(rd.protection_code, 3)
+        self.assertEqual(esp.heartbeat()["protection_code"], 3)
+        self.assertEqual([item["event"] for item in rd.trace],
+                         ["temperature_sample", "temperature_sample", "thermal_trip", "off"])
+        self.assertEqual([item["timestamp_s"] for item in rd.trace], [120, 150, 150, 150])
+        with self.assertRaises(RuntimeError):
+            rd.enable()
+        with self.assertRaises(ValueError):
+            rd.inject_temperature(float("nan"))
+
+    def test_exported_event_trace_is_reproducible_json(self):
+        import json
+        clock = VirtualClock()
+        rd = VirtualRD6018(clock=clock)
+        rd.set_programming(14.7, 2.0)
+        clock.advance(5)
+        rd.disable()
+        text = rd.export_trace_json()
+        self.assertEqual(text, rd.export_trace_json())
+        payload = json.loads(text)
+        self.assertEqual(payload["schema_version"], 1)
+        self.assertTrue(payload["synthetic"])
+        self.assertEqual([x["timestamp_s"] for x in payload["events"]], [0, 5])
+        self.assertEqual([x["event"] for x in payload["events"]], ["set", "off"])
+
+    def test_lease_expiry_records_single_off_event(self):
+        clock = VirtualClock()
+        rd = VirtualRD6018(clock=clock)
+        esp = VirtualESPHome(clock, rd)
+        esp.arm_lease()
+        clock.advance(900)
+        esp.tick()
+        esp.tick()
+        self.assertEqual([e["event"] for e in rd.trace],
+                         ["lease_armed", "lease_expired", "off"])
+        self.assertEqual(rd.trace[-1]["timestamp_s"], 900)
 
     async def test_lost_ack_after_virtual_off_remains_unverified(self):
         from application.execution_intent.models import ExecutionIntent
