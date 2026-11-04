@@ -30,11 +30,14 @@ class FakeManager:
         self.guard = FakeGuard(live)
         self.off_calls = 0
         self.fail_off = False
+        self.unconfirmed_off = False
 
     async def operator_output_off(self, entity_id=None):
         self.off_calls += 1
         if self.fail_off:
             raise RuntimeError("synthetic OFF confirmation failure")
+        if self.unconfirmed_off:
+            return False
         self.guard.live["switch"] = "off"
         return True
 
@@ -278,6 +281,69 @@ class LiveMixObserverTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(manager.guard.live["switch"], "off")
             self.assertEqual(manager.guard.live["set_voltage"], 16.55)
             self.assertEqual(manager.guard.live["set_current"], 1.0)
+
+    async def test_off_pending_survives_runtime_error_without_losing_retry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = FakeManager(live_state())
+            observer = HandsOffMixObserver(
+                FakeApp(manager), manager, state_file=f"{tmp}/observer.json", poll_s=0.01
+            )
+            observer.state = LiveMixObserverState.OFF_PENDING
+            attempts = []
+
+            async def flaky_observe():
+                attempts.append(observer.last_status)
+                if len(attempts) == 1:
+                    raise RuntimeError("transient simulated IO fault")
+                self.assertIn("OFF_PENDING runtime error", observer.last_status)
+                observer.state = LiveMixObserverState.COMPLETED
+
+            observer.observe_once = flaky_observe
+            await asyncio.wait_for(observer._run(), timeout=2.0)
+            self.assertEqual(len(attempts), 2)
+            self.assertEqual(observer.state, LiveMixObserverState.COMPLETED)
+            self.assertEqual(manager.off_calls, 0)
+
+    async def test_off_pending_cancel_records_durable_interruption(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = f"{tmp}/observer.json"
+            manager = FakeManager(live_state())
+            observer = HandsOffMixObserver(
+                FakeApp(manager), manager, state_file=path, poll_s=0.01
+            )
+            observer.state = LiveMixObserverState.OFF_PENDING
+
+            async def interrupted():
+                raise asyncio.CancelledError()
+
+            observer.observe_once = interrupted
+            with self.assertRaises(asyncio.CancelledError):
+                await observer._run()
+            self.assertTrue(observer.off_pending)
+            self.assertEqual(manager.off_calls, 0)
+            with open(path, encoding="utf-8") as stream:
+                saved = json.load(stream)
+            self.assertEqual(saved["state"], "off_pending")
+            self.assertIn("task cancelled", saved["last_status"])
+    async def test_false_off_receipt_cannot_complete_or_notify(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            live = live_state()
+            manager = FakeManager(live)
+            app = FakeApp(manager)
+            observer = HandsOffMixObserver(
+                app, manager, state_file=f"{tmp}/observer.json", poll_s=3600
+            )
+            manager.unconfirmed_off = True
+            observer.state = LiveMixObserverState.OFF_PENDING
+            result = await observer._finish_verified_off()
+            self.assertFalse(result)
+            self.assertEqual(observer.state, LiveMixObserverState.OFF_PENDING)
+            self.assertEqual(manager.guard.live["switch"], "on")
+            self.assertEqual(manager.off_calls, 1)
+            self.assertIn("confirmation unavailable", observer.last_status)
+            self.assertEqual(app.notices, [])
+            with open(observer.state_file, encoding="utf-8") as stream:
+                self.assertEqual(json.load(stream)["state"], "off_pending")
 
     async def test_unconfirmed_final_off_persists_and_retries_after_restart(self):
         with tempfile.TemporaryDirectory() as tmp:
