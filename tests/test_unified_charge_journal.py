@@ -55,6 +55,35 @@ class UnifiedJournalTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rows[0]["session_id"], "s-123")
         self.assertEqual(rows[0]["event"], "stage_transition")
 
+    async def test_legacy_cleanup_preserves_old_sensor_log_and_sessions(self):
+        from datetime import datetime, timedelta, timezone
+        db = await database.get_db()
+        old = (datetime.now(timezone.utc) - timedelta(days=365)).strftime(
+            "%Y-%m-%dT%H:%M:%S") + "Z"
+        await db.execute(
+            "INSERT INTO sensor_history (timestamp,voltage,current,power,temp_ext) "
+            "VALUES (?,?,?,?,?)", (old, 14.4, 1.2, 17.28, 25))
+        await db.execute(
+            "INSERT INTO charge_log (timestamp,message_text) VALUES (?,?)",
+            (old, "historical-charge"))
+        # Make more than 100 sessions so the historical truncation would
+        # delete the oldest one if reintroduced.
+        await db.executemany(
+             "INSERT INTO charge_sessions (start_time, battery_type, ah_capacity, current_stage, status) "
+            "VALUES (?,?,?,?,?)",
+            [(old, "EFB", 72, "MAIN", "completed")] * 105)
+        await db.commit()
+        counts = {}
+        for table in ("sensor_history", "charge_log", "charge_sessions"):
+            async with db.execute("SELECT count(*) FROM " + table) as cursor:
+                counts[table] = (await cursor.fetchone())[0]
+        await database.cleanup_old_records()
+        for table in counts:
+            async with db.execute("SELECT count(*) FROM " + table) as cursor:
+                self.assertEqual((await cursor.fetchone())[0], counts[table], table)
+        async with db.execute("SELECT min(timestamp) FROM sensor_history") as cursor:
+            self.assertEqual((await cursor.fetchone())[0], old)
+
     async def test_reject_unstructured_or_sensitive_fields(self):
         db = await database.get_db()
         for body in ({"api_token": "secret"}, {"password": "x"}, {"value": float("nan")},

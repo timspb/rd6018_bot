@@ -88,28 +88,17 @@ async def init_db() -> None:
 
 
 async def cleanup_old_records() -> None:
-    """Р С›РЎвЂЎР С‘РЎРѓРЎвЂљР С”Р В° Р В·Р В°Р С—Р С‘РЎРѓР ВµР в„– РЎРѓРЎвЂљР В°РЎР‚РЎв‚¬Р Вµ 30 Р Т‘Р Р…Р ВµР в„– (Р СР ВµРЎРѓРЎРЏРЎвЂ ) Р Т‘Р В»РЎРЏ РЎРЊР С”Р С•Р Р…Р С•Р СР С‘Р С‘ Р СР ВµРЎРѓРЎвЂљР В° Р Р…Р В° РЎРѓР ВµРЎР‚Р Р†Р ВµРЎР‚Р Вµ. Р РЋРЎР‚Р В°Р Р†Р Р…Р ВµР Р…Р С‘Р Вµ Р С—Р С• UTC."""
-    try:
-        db = await get_db()
-        cutoff_time = datetime.now(timezone.utc) - timedelta(days=30)
-        cutoff_iso = cutoff_time.strftime("%Y-%m-%dT%H:%M:%S") + "Z"
+    """Legacy startup maintenance: retain all historical charging records.
 
-        await db.execute("DELETE FROM sensor_history WHERE timestamp < ?", (cutoff_iso,))
-        await db.execute("DELETE FROM charge_log WHERE timestamp < ?", (cutoff_iso,))
+    The former 30-day deletion of sensor_history/charge_log and 100-session
+    truncation silently destroyed forensic charging history. All retained rows
+    belong to the same persistent SQLite state and must remain available for
+    replay and correlation with the append-only charge_event_journal.
 
-        # Р С›РЎРѓРЎвЂљР В°Р Р†Р В»РЎРЏР ВµР С РЎвЂљР С•Р В»РЎРЉР С”Р С• Р С—Р С•РЎРѓР В»Р ВµР Т‘Р Р…Р С‘Р Вµ 100 Р В·Р В°Р Р†Р ВµРЎР‚РЎв‚¬Р ВµР Р…Р Р…РЎвЂ№РЎвЂ¦ РЎРѓР ВµРЎРѓРЎРѓР С‘Р в„–
-        await db.execute("""
-            DELETE FROM charge_sessions
-            WHERE id NOT IN (
-                SELECT id FROM charge_sessions
-                ORDER BY id DESC LIMIT 100
-            )
-        """)
-
-        await db.commit()
-        logger.info("Database cleanup completed")
-    except Exception as ex:
-        logger.error("Database cleanup failed: %s", ex)
+    Explicit archival may be added only as a separately reviewed, lossless
+    migration. This compatibility entrypoint performs no SQL DELETE.
+    """
+    logger.info("Database cleanup skipped: charging history retention is unlimited")
 
 
 def _utc_iso() -> str:
