@@ -45,6 +45,7 @@ class VirtualRD6018:
     protection_code: int = 0
     connected: bool = True
     events: list[tuple] = field(default_factory=list)
+    next_ack_lost: bool = False
 
     def measurements(self) -> dict:
         current = self.battery.current_at(self.set_voltage_v, self.set_current_a) if self.output_on and self.connected else 0.0
@@ -116,12 +117,19 @@ class VirtualRecipePort:
         self.rd = rd
         self.execution_owner = self
 
+    def _receipt(self):
+        # The virtual action occurred, but its acknowledgment may be lost.
+        if self.rd.next_ack_lost:
+            self.rd.next_ack_lost = False
+            return SimpleNamespace(accepted=False, verified=False)
+        return SimpleNamespace(accepted=True, verified=True)
+
     async def get_all_live(self) -> dict:
         return {"switch": "on" if self.rd.output_on else "off", **self.rd.measurements()}
 
     async def apply_intent(self, intent, **kwargs):
         self.rd.set_programming(intent.requested_voltage_v, intent.requested_current_a)
-        return SimpleNamespace(accepted=True, verified=True)
+        return self._receipt()
 
     async def enable(self, intent, *, ovp_v, ocp_a, recipe_voltage_ceiling_v, **kwargs):
         if intent.requested_voltage_v > recipe_voltage_ceiling_v:
@@ -129,8 +137,8 @@ class VirtualRecipePort:
         self.rd.ovp_v, self.rd.ocp_a = ovp_v, ocp_a
         self.rd.set_programming(intent.requested_voltage_v, intent.requested_current_a)
         self.rd.enable()
-        return SimpleNamespace(accepted=True, verified=True)
+        return self._receipt()
 
     async def disable(self, intent, **kwargs):
         self.rd.disable()
-        return SimpleNamespace(accepted=True, verified=True)
+        return self._receipt()

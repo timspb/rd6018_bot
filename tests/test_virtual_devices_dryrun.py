@@ -43,6 +43,24 @@ class VirtualDeviceTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             clock.advance(-1)
 
+    async def test_lost_ack_after_virtual_off_remains_unverified(self):
+        from application.execution_intent.models import ExecutionIntent
+        from application.recipe_execution_adapter import execute_recipe_action
+        from runtime.charge.programs.recipe_dispatch import PendingAction
+        rd = VirtualRD6018()
+        port = VirtualRecipePort(rd)
+        rd.next_ack_lost = True
+        receipt = await execute_recipe_action(
+            port=port,
+            pending=PendingAction("digest", 0, "virtual-off", "off", {}),
+            identity=RecipeExecutionIdentity("sim", "trace"),
+            safety_context=SafetyContext(),
+        )
+        self.assertFalse(receipt.verified)
+        self.assertFalse(receipt.output_off)
+        self.assertFalse(rd.output_on)
+        self.assertEqual(rd.events[-1], ("off",))
+
     async def test_canonical_recipe_full_cycle_via_virtual_port(self):
         recipe = parse_recipe({"id": "virtual-cycle", "version": 1, "steps": [
             {"action": "set", "params": {"voltage_v": 14.6, "current_a": 1.0}, "until": {"after_seconds": 2}},
