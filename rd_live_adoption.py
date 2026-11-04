@@ -30,6 +30,7 @@ MIX_HARD_LIMIT_HOURS = {
 }
 MIX_FINISH_HOLD_S = 2 * 3600.0
 OBSERVER_POLL_S = 30.0
+LIVE_MIX_LINK_GRACE_S = 600.0  # 10-minute software observation grace, not firmware lease
 SETPOINT_CHANGE_TOLERANCE = 0.08
 
 
@@ -106,6 +107,7 @@ class HandsOffMixObserver:
         self.finish_hold_started_at_s: Optional[float] = None
         self.last_source_timestamp_s: Optional[float] = None
         self.last_status = ""
+        self._link_unavailable_since_s: Optional[float] = None
         self._task: Optional[asyncio.Task] = None
         self.analyzer = SignalAnalyzer()
         self._restore_interrupted()
@@ -313,6 +315,7 @@ class HandsOffMixObserver:
         self.fingerprint = fresh_fingerprint
         self.started_at_s = time.time()
         self.finish_hold_started_at_s = None
+        self._link_unavailable_since_s = None
         # This is the fresh-evidence barrier. Recorder/live samples whose source
         # heartbeat predates operator confirmation can be displayed as history but can
         # never become the first Imin/Vmax of the new authority epoch.
@@ -420,6 +423,47 @@ class HandsOffMixObserver:
             return False
         return await self._finish_verified_off()
 
+    def _link_unavailable(self, reason: str) -> None:
+        """Wait at most ten minutes for telemetry, never actuate on a gap."""
+        now = time.monotonic()
+        if self._link_unavailable_since_s is None:
+            self._link_unavailable_since_s = now
+            self._notify(
+                "📡 <b>Mix: потеря связи.</b> До 10 минут ожидаю восстановление "
+                "без изменения Output или уставок. Delta-финиш приостановлен."
+            )
+        elapsed = max(0.0, now - self._link_unavailable_since_s)
+        if elapsed >= LIVE_MIX_LINK_GRACE_S:
+            self.state = LiveMixObserverState.INTERRUPTED
+            self.finish_hold_started_at_s = None
+            self.last_status = f"link unavailable for {elapsed:.0f}s; observer interrupted"
+            self._persist()
+            self._notify(
+                "⚠️ <b>Mix: связь не восстановилась за 10 минут.</b> "
+                "Наблюдение прервано, автоматический финиш OFF не гарантируется. "
+                "Физический Output и температуру необходимо проверить."
+            )
+            return
+        self.last_status = f"communication grace {elapsed:.0f}/{LIVE_MIX_LINK_GRACE_S:.0f}s: {reason}"
+        self._persist()
+
+    def _link_recovered(self, fingerprint: LiveMixFingerprint) -> None:
+        """Reject pre-reconnect Delta and hold evidence; do not reprogram RD."""
+        self._link_unavailable_since_s = None
+        self.fingerprint = fingerprint
+        self.finish_hold_started_at_s = None
+        self.last_source_timestamp_s = time.time()
+        self.analyzer.reset_stage(
+            "Adopted Mix observer", target_voltage_v=fingerprint.set_voltage_v,
+        )
+        self.last_status = "communications restored; fresh Delta epoch restarted"
+        self._persist()
+        self._notify(
+            "📶 <b>Mix: связь восстановлена.</b> Output ON подтверждён. "
+            "Для финиша требуется новая свежая Delta и полная выдержка; "
+            "старые показания не переиспользуются."
+        )
+
     async def observe_once(self) -> None:
         if self.off_pending:
             await self._finish_verified_off()
@@ -432,8 +476,16 @@ class HandsOffMixObserver:
             self._persist()
             return
 
-        live = await self.manager.guard._raw_live()
-        if str(live.get("switch", "")).strip().lower() != "on":
+        try:
+            live = await self.manager.guard._raw_live()
+        except Exception as exc:
+            self._link_unavailable(type(exc).__name__)
+            return
+        switch_state = str(live.get("switch", "")).strip().lower()
+        if switch_state not in {"on", "off"}:
+            self._link_unavailable("Output state not freshly known")
+            return
+        if switch_state == "off":
             held = (
                 max(0.0, time.time() - self.finish_hold_started_at_s)
                 if self.finish_hold_started_at_s is not None else None
@@ -461,8 +513,15 @@ class HandsOffMixObserver:
 
         fingerprint = self.fingerprint_from_live(live)
         if fingerprint is None:
-            self.last_status = "setpoint/protection readback unavailable; no evidence accepted"
-            self._persist()
+            self._link_unavailable("setpoint/protection readback unavailable")
+            return
+        # A cached HA state may still claim ON while the ESP is offline.
+        source_timestamp = self._source_timestamp(live)
+        if source_timestamp is None or time.time() - source_timestamp > 120.0:
+            self._link_unavailable("source report unavailable or stale")
+            return
+        if self._link_unavailable_since_s is not None:
+            self._link_recovered(fingerprint)
             return
         if self.fingerprint is None or not self.fingerprint_matches(self.fingerprint, fingerprint):
             self._reset_evidence_for_new_setpoints(fingerprint)
