@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 import database
-from unified_charge_journal import append_journal, init_journal, read_journal
+from unified_charge_journal import append_journal, init_journal, read_journal, find_unmatched_command_intents
 
 
 class UnifiedJournalTests(unittest.IsolatedAsyncioTestCase):
@@ -182,12 +182,73 @@ class UnifiedJournalTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(owner.called, 2)
         rows = await read_journal(await database.get_db())
         self.assertEqual([r["event"] for r in rows],
-                         ["physical_port_operation_result", "physical_port_operation_result"])
+                         ["physical_port_operation_result", "operation_intent_before_dispatch",
+                          "physical_port_operation_result"])
         self.assertEqual([r["payload"]["operation"] for r in rows],
-                         ["request_verified_off", "program_voltage"])
+                         ["request_verified_off", "program_voltage", "program_voltage"])
+        self.assertEqual(rows[1]["payload"]["requested_value"], 14.7)
         self.assertEqual(rows[-1]["payload"]["requested_value"], 14.7)
+        self.assertEqual(rows[1]["payload"]["correlation_id"], rows[-1]["payload"]["correlation_id"])
+        self.assertTrue(rows[-1]["payload"]["preintent_recorded"])
         self.assertEqual(rows[0]["payload"]["returned_bool"], True)
 
+    async def test_normal_intent_survives_exception_with_correlated_receipt(self):
+        from application.execution_port import ExecutionPort
+        class FakeOwner:
+            async def set_voltage(self, value):
+                raise RuntimeError("synthetic voltage failure")
+        port = ExecutionPort(FakeOwner())
+        with self.assertRaisesRegex(RuntimeError, "synthetic voltage failure"):
+            await port.program_voltage(14.8)
+        events = await read_journal(await database.get_db())
+        self.assertEqual([e["event"] for e in events],
+                         ["operation_intent_before_dispatch", "physical_port_operation_result"])
+        self.assertEqual(events[0]["payload"]["correlation_id"],
+                         events[1]["payload"]["correlation_id"])
+        self.assertEqual(events[1]["payload"]["exception_type"], "RuntimeError")
+        self.assertNotIn("synthetic voltage failure", json.dumps(events))
+
+    async def test_journal_preintent_write_failure_must_not_block_normal_operation(self):
+        from unittest.mock import patch
+        from application.execution_port import ExecutionPort
+        class FakeOwner:
+            called = 0
+            async def set_voltage(self, value):
+                self.called += 1
+                return True
+        owner = FakeOwner()
+        port = ExecutionPort(owner)
+        import database as storage
+        original = storage.record_operational_event
+        async def fail_intent(*, category, **kwargs):
+            if category == "command":
+                return False
+            return await original(category=category, **kwargs)
+        with patch.object(storage, "record_operational_event", side_effect=fail_intent):
+            self.assertTrue(await port.program_voltage(14.4))
+        self.assertEqual(owner.called, 1)
+        events = await read_journal(await database.get_db())
+        self.assertEqual([e["event"] for e in events], ["physical_port_operation_result"])
+        self.assertFalse(events[0]["payload"]["preintent_recorded"])
+    async def test_unmatched_intent_is_unknown_never_a_replay_instruction(self):
+        db = await database.get_db()
+        await append_journal(db, category="command", source="execution_port",
+                             event="operation_intent_before_dispatch",
+                             payload={"operation": "program_current",
+                                      "correlation_id": "synthetic-crash"})
+        await db.commit()
+        unmatched = await find_unmatched_command_intents(db)
+        self.assertEqual(len(unmatched), 1)
+        self.assertEqual(unmatched[0]["outcome"], "unknown_requires_readback")
+        self.assertEqual(unmatched[0]["operation"], "program_current")
+        await append_journal(db, category="receipt", source="execution_port",
+                             event="physical_port_operation_result",
+                             payload={"operation": "program_current",
+                                      "correlation_id": "synthetic-crash", "returned_bool": True})
+        await db.commit()
+        self.assertEqual(await find_unmatched_command_intents(db), [])
+        with self.assertRaises(ValueError):
+            await find_unmatched_command_intents(db, limit=0)
     async def test_owner_exception_preserved_after_journal_attempt(self):
         from application.execution_port import ExecutionPort
         class FakeOwner:

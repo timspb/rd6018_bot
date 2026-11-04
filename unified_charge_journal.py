@@ -200,3 +200,42 @@ async def resolve_observed_session(db, *, payload: Mapping[str, Any],
     opened = bool(output_on and sid and (not prior_on or sid != prior_id or owner != old_owner))
     closed = bool(not output_on and prior_on and sid)
     return sid, opened, closed
+
+async def find_unmatched_command_intents(db, *, limit: int = 200) -> list[dict[str, Any]]:
+    """Read-only, bounded examination of durable intents without matching result.
+
+    An unmatched intent means UNKNOWN outcome, never permission to repeat a
+    physical command. The operation may have succeeded before process death.
+    """
+    if type(limit) is not int or not 1 <= limit <= 1000:
+        raise ValueError("invalid reconciliation limit")
+    # Select a bounded window of recent command intents. The associated receipt
+    # is correlated by an opaque operation ID, never by equal voltage/current.
+    async with db.execute(
+        "SELECT seq,session_id,observed_at_s,payload_json "
+        "FROM charge_event_journal WHERE category='command' "
+        "AND event='operation_intent_before_dispatch' "
+        "ORDER BY seq DESC LIMIT ?", (limit,)
+    ) as cursor:
+        intents = await cursor.fetchall()
+    missing: list[dict[str, Any]] = []
+    for seq, session_id, observed_at_s, payload_json in intents:
+        payload = json.loads(payload_json)
+        correlation_id = payload.get("correlation_id")
+        if not isinstance(correlation_id, str):
+            continue
+        # JSON membership avoids interpreting arbitrary reason strings as IDs.
+        async with db.execute(
+            "SELECT 1 FROM charge_event_journal WHERE category='receipt' "
+            "AND event='physical_port_operation_result' AND seq > ? "
+            "AND json_extract(payload_json,'$.correlation_id')=? LIMIT 1",
+            (seq, correlation_id),
+        ) as cursor:
+            found = await cursor.fetchone()
+        if found is None:
+            missing.append({"seq": seq, "session_id": session_id,
+                            "observed_at_s": observed_at_s,
+                            "operation": payload.get("operation"),
+                            "correlation_id": correlation_id,
+                            "outcome": "unknown_requires_readback"})
+    return missing

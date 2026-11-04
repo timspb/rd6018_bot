@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import uuid
 from functools import wraps
 from dataclasses import dataclass
 from time import time
@@ -31,7 +32,9 @@ NATIVE_OFF_EVIDENCE_POLL_INTERVAL_S = 0.20
 
 
 async def _record_port_call(port, method_name: str, args: tuple, kwargs: dict,
-                            *, result: Any = None, error: Exception | None = None) -> None:
+                            *, result: Any = None, error: Exception | None = None,
+                            correlation_id: str | None = None,
+                            preintent_recorded: bool = False) -> None:
     """Post-operation evidence only; never a pre-action authorization gate."""
     import re
     from database import record_operational_event
@@ -41,6 +44,9 @@ async def _record_port_call(port, method_name: str, args: tuple, kwargs: dict,
     session_id = getattr(audit, "session_id", None) or getattr(identity, "session_id", None)
     payload: dict[str, Any] = {"operation": method_name,
                                "outcome": "exception" if error is not None else "returned"}
+    if correlation_id is not None:
+        payload["correlation_id"] = correlation_id
+        payload["preintent_recorded"] = preintent_recorded
     if error is not None:
         payload["exception_type"] = type(error).__name__
     if isinstance(result, bool):
@@ -75,21 +81,59 @@ def _journal_unlocked_execution(method):
     return wrapped
 
 
+async def _record_port_preintent(method_name: str, args: tuple, kwargs: dict,
+                                 correlation_id: str) -> bool:
+    """Durable, post-admission intent attempt; never a new physical authorization.
+
+    Normal operations only. The emergency OFF path intentionally bypasses this
+    pre-write to keep its established latency and fail-safe availability.
+    """
+    from database import record_operational_event
+    identity = kwargs.get("identity")
+    payload: dict[str, Any] = {"operation": method_name,
+                               "correlation_id": correlation_id,
+                               "phase": "before_dispatch",
+                               "not_an_authorization": True}
+    if method_name in {"program_voltage", "program_current", "program_ovp", "program_ocp"} and args:
+        if type(args[0]) in (int, float):
+            payload["requested_value"] = args[0]
+    if method_name in {"apply_intent", "enable"} and args:
+        intent = args[0]
+        for name in ("requested_voltage_v", "requested_current_a", "source_decision_id"):
+            value = getattr(intent, name, None)
+            if type(value) in (str, int, float):
+                payload[name] = value
+    return await record_operational_event(
+        category="command", source="execution_port",
+        event="operation_intent_before_dispatch",
+        payload=payload, session_id=getattr(identity, "session_id", None),
+    )
+
+
 def _serialized_normal_execution(method):
-    """Serialize normal port work when this port has its production app lock."""
+    """Serialize and correlate normal commands under the existing owner lock."""
     @wraps(method)
     async def wrapped(self, *args, **kwargs):
-        lock = self._guard_owner_lock
-        try:
-            if lock is None:
+        async def execute_with_evidence():
+            correlation_id = uuid.uuid4().hex
+            recorded = await _record_port_preintent(method.__name__, args, kwargs,
+                                                    correlation_id)
+            try:
                 result = await method(self, *args, **kwargs)
-            else:
-                result = await lock.run(lambda: method(self, *args, **kwargs))
-        except Exception as exc:
-            await _record_port_call(self, method.__name__, args, kwargs, error=exc)
-            raise
-        await _record_port_call(self, method.__name__, args, kwargs, result=result)
-        return result
+            except Exception as exc:
+                await _record_port_call(self, method.__name__, args, kwargs,
+                                        error=exc, correlation_id=correlation_id,
+                                        preintent_recorded=recorded)
+                raise
+            await _record_port_call(self, method.__name__, args, kwargs,
+                                    result=result, correlation_id=correlation_id,
+                                    preintent_recorded=recorded)
+            return result
+
+        lock = self._guard_owner_lock
+        if lock is None:
+            return await execute_with_evidence()
+        return await lock.run(execute_with_evidence)
     return wrapped
 
 
