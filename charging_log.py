@@ -185,39 +185,13 @@ def _parse_log_line_date(line: str) -> Optional[datetime]:
 
 
 def trim_log_older_than_days(days: int = LOG_RETENTION_DAYS) -> int:
-    """
-    Удалить из charging_history.log строки старше указанного числа дней.
-    Возвращает количество удалённых строк.
-    Перед перезаписью файла хендлер логгера временно снимается и затем восстанавливается.
-    """
-    if not os.path.exists(LOG_FILE):
-        return 0
-    logger_obj = _ensure_logger()
-    _detach_log_file_handler(logger_obj)
+    """Legacy compatibility: retain all charging-history lines indefinitely.
 
-    cutoff = datetime.now() - timedelta(days=days)
-    removed = 0
-    try:
-        with open(LOG_FILE, "r", encoding="utf-8") as f:
-            lines = f.readlines()
-        kept = []
-        for line in lines:
-            dt = _parse_log_line_date(line)
-            if dt is None:
-                kept.append(line)
-                continue
-            if dt >= cutoff:
-                kept.append(line)
-            else:
-                removed += 1
-        with open(LOG_FILE, "w", encoding="utf-8") as f:
-            f.writelines(kept)
-    except Exception as e:
-        logging.getLogger("rd6018").warning("trim_log_older_than_days failed: %s", e)
-    finally:
-        _attach_log_file_handler_if_missing(logger_obj)
-    return removed
-
+    The original 30-day trimming destroyed charging evidence during startup.
+    This function intentionally does not touch the filesystem; an explicit
+    lossless archival policy is a separate operation, never an automatic purge.
+    """
+    return 0
 
 def rotate_if_needed(
     max_bytes: int = LOG_MAX_BYTES,
@@ -242,23 +216,21 @@ def rotate_if_needed(
             lines = f.readlines()
 
         preserved_lines = _extract_current_session_lines(lines) if preserve_current_session else []
-        archive = f"{LOG_FILE}.{datetime.now().strftime('%Y%m%d_%H%M%S')}.bak"
+        # Never overwrite an older archive if two rotations share one second.
+        archive_base = f"{LOG_FILE}.{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        suffix = 0
+        archive = archive_base + ".bak"
+        while os.path.lexists(archive):
+            suffix += 1
+            archive = f"{archive_base}.{suffix}.bak"
         shutil.move(LOG_FILE, archive)
 
         with open(LOG_FILE, "w", encoding="utf-8") as f:
             if preserved_lines:
                 f.writelines(preserved_lines)
 
-        archives = sorted(
-            [p for p in os.listdir(".") if p.startswith(f"{LOG_FILE}.") and p.endswith(".bak")],
-            key=lambda p: os.path.getmtime(p),
-            reverse=True,
-        )
-        for old in archives[keep_archives:]:
-            try:
-                os.remove(old)
-            except OSError:
-                pass
+        # keep_archives is retained for API compatibility, but never used
+        # to delete charging history. All prior archive files stay intact.
 
         rd_logger.info(
             "Rotated %s -> %s (preserved %d current-session lines)",

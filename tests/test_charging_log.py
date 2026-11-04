@@ -45,6 +45,43 @@ class ChargingLogTests(unittest.TestCase):
         for handler in self.original_handlers:
             self.logger.addHandler(handler)
 
+    def test_old_charging_history_lines_are_never_trimmed(self):
+        old = "[2020-01-01 00:00:00] | Idle | history line\\n"
+        current = "[2026-11-05 09:00:00] | Idle | recent line\\n"
+        self.log_path.write_text(old + current, encoding="utf-8")
+        before = self.log_path.read_bytes()
+        self.assertEqual(charging_log.trim_log_older_than_days(1), 0)
+        self.assertEqual(self.log_path.read_bytes(), before)
+
+    def test_rotation_preserves_every_archive_even_with_zero_keep(self):
+        # Rotated archives are evidence, not a limited cache.
+        original = self.log_path.with_name(self.log_path.name + ".old.bak")
+        original.write_bytes(b"previous-charge")
+        self.log_path.write_text(
+            "[2020-01-01 00:00:00] | Idle | 0 | 0 | 0 | 0 | OLDEST\\n",
+            encoding="utf-8",
+        )
+        self.assertTrue(charging_log.rotate_if_needed(
+            max_bytes=1, keep_archives=0, preserve_current_session=False
+        ))
+        self.assertEqual(original.read_bytes(), b"previous-charge")
+        first = [p for p in self.log_path.parent.glob("charging_history.log.*.bak")
+                 if p != original]
+        self.assertEqual(len(first), 1)
+        self.assertIn(b"OLDEST", first[0].read_bytes())
+        self.log_path.write_text(
+            "[2020-01-02 00:00:00] | Idle | 0 | 0 | 0 | 0 | NEWER\\n",
+            encoding="utf-8",
+        )
+        self.assertTrue(charging_log.rotate_if_needed(
+            max_bytes=1, keep_archives=0, preserve_current_session=False
+        ))
+        newer = [p for p in self.log_path.parent.glob("charging_history.log.*.bak")
+                 if p != original and p != first[0]]
+        self.assertEqual(len(newer), 1)
+        self.assertIn(b"OLDEST", first[0].read_bytes())
+        self.assertIn(b"NEWER", newer[0].read_bytes())
+
     def test_session_header_marks_current_session_start(self):
         self.log_path.write_text(
             "[2026-01-01 00:00:00] | Idle         |  0.00 |  0.00 |   0.0 |   0.00 | RESTORE | old\n",
