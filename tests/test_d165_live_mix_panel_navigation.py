@@ -63,7 +63,8 @@ class D165PanelPublishTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertTrue(await publish_live_mix_takeover_panel(app, call))
         render.assert_awaited_once_with(chat_id=33, user_id=15,
-                                        old_msg_id=None, anchor_msg_id=None)
+                                        old_msg_id=None, anchor_msg_id=None,
+                                        fresh_message=True)
 
     async def test_telegram_failure_does_not_unwind_successful_adoption(self):
         render = AsyncMock(side_effect=RuntimeError("Telegram timeout"))

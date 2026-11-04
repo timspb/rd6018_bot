@@ -34,7 +34,7 @@ class D165StartHomeTests(unittest.IsolatedAsyncioTestCase):
         install_home_command(app,render_home=render,show_charge_menu=lambda:False)
         await app.router.handlers[0](msg)
         render.assert_awaited_once_with(chat_id=22,user_id=7,
-                old_msg_id=87,anchor_msg_id=None)
+                old_msg_id=None,anchor_msg_id=None,fresh_message=True)
         app.bot.delete_message.assert_not_awaited()
         app._v3_modes_command_handler.assert_not_awaited()
         self.assertEqual(app.user_dashboard[7],87)

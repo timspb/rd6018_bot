@@ -599,6 +599,7 @@ async def publish_live_mix_takeover_panel(app: Any, call: Any) -> bool:
             user_id=call.from_user.id if call.from_user else 0,
             old_msg_id=None,
             anchor_msg_id=None,
+            fresh_message=True,
         )
         return True
     except Exception as exc:

@@ -813,6 +813,7 @@ def install_operator_graph_dashboard(app: Any) -> None:
         user_id: int,
         old_msg_id: Optional[int] = None,
         anchor_msg_id: Optional[int] = None,
+        fresh_message: bool = False,
     ) -> int:
         """Publish the ordinary dashboard without entering the charting stack.
 
@@ -864,6 +865,48 @@ def install_operator_graph_dashboard(app: Any) -> None:
             if _dark_panel_enabled()
             else _main_graph_markup(app, state, user_id, actions)
         )
+
+        if fresh_message:
+            # Explicit operator navigation must append a visible message below
+            # the current chat activity. Editing an old dashboard makes /start
+            # look unanswered and strands the newly adopted Mix panel off-screen.
+            # Publish the replacement FIRST, then retire old tracking/messages.
+            previous_graph = (
+                app.user_graph_dashboard.get(user_id)
+                if app.user_graph_chat.get(user_id) == chat_id else None
+            )
+            previous_panel = app.user_dashboard.get(user_id) or app.chat_dashboard.get(chat_id)
+            new_id = None
+            if _graph_display_allowed(app):
+                try:
+                    new_id = await publish_graph_workspace(
+                        chat_id, user_id, caption,
+                        _active_graph_panel_markup(app, state, user_id, panel_actions),
+                    )
+                except Exception as exc:
+                    app.logger.warning("fresh operator graph publish failed: %s", exc)
+            if new_id is None:
+                sent = await app.bot.send_message(
+                    chat_id, caption, reply_markup=markup,
+                    parse_mode=app.ParseMode.HTML,
+                )
+                new_id = int(sent.message_id)
+                # A text fallback has no live graph; don't leave old graph
+                # tracking bound to an image no longer advertised as current.
+                if previous_graph is not None:
+                    app.user_graph_dashboard.pop(user_id, None)
+                    app.user_graph_chat.pop(user_id, None)
+                    if app.chat_graph_dashboard.get(chat_id) == previous_graph:
+                        app.chat_graph_dashboard.pop(chat_id, None)
+                    app._graph_cache_keys.pop(user_id, None)
+                app.user_dashboard[user_id] = new_id
+                app.chat_dashboard[chat_id] = new_id
+            for stale_id in {previous_graph, previous_panel} - {None, new_id}:
+                try:
+                    await app.bot.delete_message(chat_id, int(stale_id))
+                except Exception:
+                    pass
+            return int(new_id)
 
         # Only the first dashboard path without a graph workspace publishes the
         # graph. Callback-driven charge-panel refreshes never enter the charting

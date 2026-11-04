@@ -50,12 +50,15 @@ def install_home_command(
             except Exception:
                 pass
 
-        msg_id = await render_home(
+        kwargs = dict(
             chat_id=chat_id,
             user_id=user_id,
-            old_msg_id=int(old_id) if old_id and restore_active else None,
+            old_msg_id=None,
             anchor_msg_id=None,
         )
+        if restore_active:
+            kwargs["fresh_message"] = True
+        msg_id = await render_home(**kwargs)
         if user_id:
             app.user_dashboard[user_id] = int(msg_id)
         app.chat_dashboard[chat_id] = int(msg_id)
