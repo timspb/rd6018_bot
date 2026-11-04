@@ -483,3 +483,6 @@ Exact offline staged candidate 436d6a6c1816567f093d0da54f50d70f962fc1a1 passed f
 
 ## D189 — D138 schema3 stage support, 2026-11-05
 Existing D138 rejected canonical node104_atomic_deploy schema3 manifests; fixed in the original D138 preflight while preserving all safety/venv checks. New pristine real D188 source archive passes source validation and stops correctly on missing Python 3.11 venv. Previous pytest-modified stage correctly fails exact source file-set validation. Focused Linux 39 PASS, 5 subtests; new full exact-source release still required. node104 untouched. Detailed runbook D189_D138_STAGE_INTEROPERABILITY_2026-11-05.md.
+
+### D189 full tested exact-source candidate
+Immutable code SHA fe5b2a399c9d7ca4f45eb5eea21fdf9e1bc5de75 staged via canonical builder, source-only HOME-PC WSL path /tmp/rd6018-d189-candidates/release-fe5b2a399c9d7ca4f45eb5eea21fdf9e1bc5de75-zi4k9joa. Full Linux pytest in separate disposable copy 2992 PASS, 1680 subtests PASS, 10 SKIP, 0 FAIL, exit 0. source.tar hash 461d82d155133f530038d9e1b1e071aeaa128324822b7e11d8b7aff858b1b2e4; manifest hash 58d0a3c1655abf51d760c1c3642ff17fcfc21572f92b13dad7740d30c5b2a0a8. Actual stage pristine with no generated __pycache__. Python 3.11 target venv and fresh owner-bound physical preflight remain NOT DONE; no node104 deployment.

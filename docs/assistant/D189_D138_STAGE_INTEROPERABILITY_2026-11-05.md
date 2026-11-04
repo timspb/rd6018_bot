@@ -16,3 +16,13 @@
 - D138/D142/D144/D162/D145 focused Linux: 39 passed, 5 subtests passed, with added schema3 tampering and generated cache rejection tests.
 - Earlier D188 full source suite 2989 passed and 1680 subtests applies only to its exact earlier SHA. D189 requires a newly packaged full-suite run.
 - node104 untouched; existing D166, HANDS_OFF, D061 OFF_PENDING and historical D090 all preserved. User-owned remote Git remains unavailable for push due to invalid HOME-PC credentials.
+
+## D189 exact-source release acceptance — closed on 2026-11-05
+- Exact code/test/runbook commit: fe5b2a399c9d7ca4f45eb5eea21fdf9e1bc5de75.
+- User-owned clean feature branch exported as local Git bundle and independently cloned in HOME-PC WSL. Existing node104_atomic_deploy.py stage created immutable source-only release at /tmp/rd6018-d189-candidates/release-fe5b2a399c9d7ca4f45eb5eea21fdf9e1bc5de75-zi4k9joa.
+- Verified source.tar SHA256 461d82d155133f530038d9e1b1e071aeaa128324822b7e11d8b7aff858b1b2e4.
+- Verified RELEASE_MANIFEST.json SHA256 58d0a3c1655abf51d760c1c3642ff17fcfc21572f92b13dad7740d30c5b2a0a8, with STAGED_OK present.
+- Entire Linux pytest suite was run FROM a separate disposable copy /tmp/rd6018-d189-test-copy, **not** within the installation stage: 2992 PASS, 10 SKIPPED, 5 WARNINGS, 1680 subtests PASS, 0 FAIL/ERROR, exit code 0, 151.38 seconds. Log /tmp/rd6018-d189-full-test.log.
+- Confirmed the installation stage still contains no generated __pycache__ directories after testing, unlike disposable test copy. Historical D188 test-modified stage is not a deployable candidate.
+- This is source-only acceptance. D138 will still reject the unaugmented stage for missing a Python 3.11 target venv; no full D138/D142 physical preflight has been claimed. Before node104 activation, construct exact venv, verify current D166 preimage with fresh measurements and existing D090-locked successor owner.
+- This runbook update is docs-only after the exact SHA; it does not change which source archive passed full tests. Original dirty main preserved and HOME-PC GitHub remote authentication is still invalid.
