@@ -7,9 +7,39 @@ combined proof, and returns evidence, never authorization to start a cutover.
 from __future__ import annotations
 
 from pathlib import Path
+import time
 
 import node104_d090_transaction as d090
 from tools.d142_readonly_prestop import assess
+
+
+def await_candidate_polling(service, source_sha: str, *,
+                            timeout_s: float = 150.0, poll_s: float = 3.0,
+                            clock=None, sleep=None) -> bool:
+    """Bounded positive service check, never substitute elapsed time for polling.
+
+    The first POST_START physical OFF proof has already run. Startup may defer
+    Telegram setMyCommands after a network timeout; check the same systemd
+    invocation until real polling starts or fail on PID change/restart.
+    """
+    clock = clock or time.monotonic
+    sleep = sleep or time.sleep
+    started_pid = service.main_pid()
+    if started_pid <= 0 or timeout_s < 0 or poll_s <= 0:
+        return False
+    deadline = clock() + timeout_s
+    while True:
+        if not service.active() or service.main_pid() != started_pid:
+            return False
+        if service._run("systemctl", "show", d090.release.SERVICE,
+                        "-p", "NRestarts", "--value") != "0":
+            return False
+        if service._stable_process(source_sha):
+            return True
+        remaining = deadline - clock()
+        if remaining <= 0:
+            return False
+        sleep(min(poll_s, remaining))
 
 
 def prepare_only(owner: d090.D090Transaction, *, stage: Path,
@@ -120,7 +150,7 @@ def execute_under_owner(owner: d090.D090Transaction, *, stage: Path,
             evidence=fresh_proof, expected_before=before,
             expected_candidate=wanted,
             legacy_journal_sha256=d090.digest(owner.journal),
-            candidate_stable=lambda: owner.service._stable_process(owner.pinned.source_sha),
+            candidate_stable=lambda: await_candidate_polling(owner.service, owner.pinned.source_sha),
             restored_stable=lambda: owner.service._stable_process(owner.pinned.old_source_sha),
             release_identity=identity, failpoint=failpoint,
             transaction_slot=transaction_slot)
