@@ -77,6 +77,55 @@ class StartupRecoveryTests(unittest.TestCase):
             recover_diagnostics.assert_awaited_once_with(app)
         self.assertEqual(events, ["mix", "live", "observer"])
 
+    def test_startup_outcome_written_to_unified_journal(self):
+        from application.execution_port import get_or_create_execution_port
+        app = types.SimpleNamespace()
+        coordinator = StartupRecovery(app, _Managed(), _Managed(), _Managed())
+        events = []
+
+        async def record(**kwargs):
+            events.append(kwargs)
+            return True
+
+        with mock.patch("database.record_operational_event", new=record), \
+             mock.patch("runtime.startup_recovery.recover_diagnostic_persistence",
+                        new=mock.AsyncMock()):
+            self.assertTrue(asyncio.run(coordinator.recover_managed_startup_authority()))
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["category"], "lifecycle")
+        self.assertEqual(events[0]["source"], "startup_recovery")
+        self.assertEqual(events[0]["event"], "managed_startup_recovery_outcome")
+        self.assertEqual(events[0]["payload"], {
+            "outcome": "completed", "owner": "managed_startup"
+        })
+
+    def test_blocked_owner_records_reason_without_running_later_owners(self):
+        mix = _Managed(False)
+        live = _Managed(True)
+        coordinator = StartupRecovery(types.SimpleNamespace(), mix, live)
+        events = []
+
+        async def record(**kwargs):
+            events.append(kwargs)
+            return True
+
+        with mock.patch("database.record_operational_event", new=record):
+            self.assertFalse(asyncio.run(coordinator.recover_managed_startup_authority()))
+        self.assertEqual(live.calls, 0)
+        self.assertEqual(events[0]["payload"], {
+            "outcome": "blocked", "owner": "managed_mix"
+        })
+
+    def test_journal_failure_does_not_change_startup_result(self):
+        app = types.SimpleNamespace()
+        coordinator = StartupRecovery(app, _Managed(), _Managed())
+        async def failed_record(**_):
+            raise OSError("simulated SQLite outage")
+        with mock.patch("database.record_operational_event", new=failed_record), \
+             mock.patch("runtime.startup_recovery.recover_diagnostic_persistence",
+                        new=mock.AsyncMock()):
+            self.assertTrue(asyncio.run(coordinator.recover_managed_startup_authority()))
+
     def test_failed_ownership_recovery_short_circuits(self):
         mix = _Managed(False)
         live = _Managed(True)

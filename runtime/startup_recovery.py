@@ -52,21 +52,43 @@ class StartupRecovery:
         self.live_observer = live_observer
         self.last_guard_assessment = None
 
+    async def _journal_managed_recovery(self, *, outcome: str, owner: str) -> None:
+        """Best-effort outcome evidence; never changes physical recovery authority."""
+        try:
+            from database import record_operational_event
+            recorded = await record_operational_event(
+                category="lifecycle",
+                source="startup_recovery",
+                event="managed_startup_recovery_outcome",
+                payload={"outcome": outcome, "owner": owner},
+            )
+            if not recorded:
+                logger.warning("Managed startup recovery journal unavailable: %s/%s",
+                               outcome, owner)
+        except Exception:
+            logger.exception("Managed startup recovery journal append failed: %s/%s",
+                             outcome, owner)
+
     async def recover_managed_startup_authority(self) -> bool:
         if not get_or_create_execution_port(self.app).session_recovery_guard.may_run_automatic_control():
             logger.warning("Managed startup recovery blocked: session recovery guard")
+            await self._journal_managed_recovery(outcome="blocked", owner="session_recovery_guard")
             return False
         if not await self.managed_mix.recover_startup():
             logger.warning("Managed startup recovery blocked: managed_mix")
+            await self._journal_managed_recovery(outcome="blocked", owner="managed_mix")
             return False
         if not await self.managed_live.recover_startup():
             logger.warning("Managed startup recovery blocked: managed_live")
+            await self._journal_managed_recovery(outcome="blocked", owner="managed_live")
             return False
         if self.live_observer is not None and not await self.live_observer.recover_startup():
             logger.warning("Managed startup recovery blocked: live_observer")
+            await self._journal_managed_recovery(outcome="blocked", owner="live_observer")
             return False
         await recover_diagnostic_persistence(self.app)
         logger.info("Managed startup recovery completed")
+        await self._journal_managed_recovery(outcome="completed", owner="managed_startup")
         return True
 
     @_serialized_deferred_restore
