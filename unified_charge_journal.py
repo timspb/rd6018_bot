@@ -1,4 +1,4 @@
-﻿"""Canonical append-only charge evidence table in the existing SQLite database.
+"""Canonical append-only charge evidence table in the existing SQLite database.
 
 One ordered event stream, no second service, no implicit actuation. Payload keys
 are explicit allowlists at ingestion boundaries. Historical tables remain intact.
@@ -239,3 +239,54 @@ async def find_unmatched_command_intents(db, *, limit: int = 200) -> list[dict[s
                             "correlation_id": correlation_id,
                             "outcome": "unknown_requires_readback"})
     return missing
+
+async def inspect_journal_coverage(db, *, now_s: float | None = None,
+                                   telemetry_max_age_s: float = 120.0,
+                                   event_window: int = 500) -> dict[str, Any]:
+    """Read-only evidence-coverage diagnostics, never a safety/actuation gate.
+
+    Detects missed telemetry, unpaired normal commands, and post-result records
+    explicitly marked as lacking a durable preintent. It does not guarantee
+    completeness of paths which were never instrumented.
+    """
+    instant = time.time() if now_s is None else float(now_s)
+    if not math.isfinite(instant) or instant < 0 or not math.isfinite(telemetry_max_age_s) or telemetry_max_age_s <= 0:
+        raise ValueError("invalid coverage timestamps")
+    if type(event_window) is not int or not 1 <= event_window <= 1000:
+        raise ValueError("invalid coverage event window")
+    async with db.execute("SELECT count(*),max(seq) FROM charge_event_journal") as cursor:
+        total, last_seq = await cursor.fetchone()
+    async with db.execute(
+        "SELECT seq,recorded_at_s,payload_json FROM charge_event_journal "
+        "WHERE category='measurement' AND event='telemetry_sample' "
+        "ORDER BY seq DESC LIMIT 1"
+    ) as cursor:
+        row = await cursor.fetchone()
+    telemetry_age = None if row is None else max(0.0, instant - float(row[1]))
+    recent = await read_journal(db, after_seq=max(0, int(last_seq or 0)-event_window),
+                                limit=event_window)
+    emergency_post_only = {"request_verified_off", "disable"}
+    without_preintent = sum(1 for item in recent
+                            if item["event"] == "physical_port_operation_result"
+                            and item["payload"].get("preintent_recorded") is False
+                            and item["payload"].get("operation") not in emergency_post_only)
+    unmatched = await find_unmatched_command_intents(db, limit=event_window)
+    problems = []
+    if row is None:
+        problems.append("no_telemetry_samples")
+    elif telemetry_age is not None and telemetry_age > telemetry_max_age_s:
+        problems.append("telemetry_stale")
+    if without_preintent:
+        problems.append("receipts_missing_preintent")
+    if unmatched:
+        problems.append("unmatched_precommand_intents")
+    return {
+        "schema_version": 1, "source": "charge_event_journal", "read_only": True,
+        "total_events": int(total), "last_seq": int(last_seq or 0),
+        "latest_telemetry_seq": int(row[0]) if row is not None else None,
+        "telemetry_age_s": telemetry_age,
+        "receipts_missing_preintent_in_window": without_preintent,
+        "unmatched_intents_in_window": len(unmatched),
+        "problems": problems,
+        "coverage_proven_complete": False,
+    }

@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 import database
-from unified_charge_journal import append_journal, init_journal, read_journal, find_unmatched_command_intents
+from unified_charge_journal import append_journal, init_journal, read_journal, find_unmatched_command_intents, inspect_journal_coverage
 
 
 class UnifiedJournalTests(unittest.IsolatedAsyncioTestCase):
@@ -249,6 +249,36 @@ class UnifiedJournalTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await find_unmatched_command_intents(db), [])
         with self.assertRaises(ValueError):
             await find_unmatched_command_intents(db, limit=0)
+    async def test_coverage_detects_missing_stale_and_unpaired_events(self):
+        db = await database.get_db()
+        empty = await inspect_journal_coverage(db, now_s=300)
+        self.assertIn("no_telemetry_samples", empty["problems"])
+        await database.add_record(14.3, 1.0, 14.3, 29.)
+        state = await inspect_journal_coverage(db)
+        self.assertEqual(state["problems"], [])
+        self.assertFalse(state["coverage_proven_complete"])
+        aged = await inspect_journal_coverage(db, now_s=state["telemetry_age_s"] + 2e10)
+        self.assertIn("telemetry_stale", aged["problems"])
+        await append_journal(db, category="command", source="execution_port",
+                             event="operation_intent_before_dispatch",
+                             payload={"operation": "program_voltage",
+                                      "correlation_id": "missing-receipt"})
+        await append_journal(db, category="receipt", source="execution_port",
+                             event="physical_port_operation_result",
+                             payload={"operation": "program_current",
+                                      "preintent_recorded": False})
+        await db.commit()
+        await append_journal(db, category="receipt", source="execution_port",
+                             event="physical_port_operation_result",
+                             payload={"operation": "request_verified_off",
+                                      "preintent_recorded": False})
+        await db.commit()
+        alert = await inspect_journal_coverage(db)
+        self.assertIn("unmatched_precommand_intents", alert["problems"])
+        self.assertIn("receipts_missing_preintent", alert["problems"])
+        self.assertEqual(alert["unmatched_intents_in_window"], 1)
+        with self.assertRaises(ValueError):
+            await inspect_journal_coverage(db, event_window=0)
     async def test_owner_exception_preserved_after_journal_attempt(self):
         from application.execution_port import ExecutionPort
         class FakeOwner:
