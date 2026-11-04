@@ -24,3 +24,13 @@ D202 is SOURCE ONLY; installed node104 D201 still has the prior log trim and arc
 
 ## Follow-up
 Protect charging_history.log and archive files on subsequent deployments, and compare new operational events with the canonical SQLite journal. Missing real events should be repaired at existing write boundaries, not fabricated retrospectively.
+
+## D202 complete exact-source Linux acceptance
+- Tested immutable code commit 9242ac228f3074bb3e24d9f5736e7e47d972a06c.
+- Exported the clean user-owned feature branch through a Git bundle and independently cloned it in HOME-PC WSL. The existing node104_atomic_deploy.py stage generated source-only artifact in /tmp/rd6018-d202-stage/release-9242ac228f3074bb3e24d9f5736e7e47d972a06c-0nqf_ne7.
+- source.tar SHA256 735fcb5f6b0de817625ea05d6db3d820c5bc663460eb2e408b5e845ee1b944b6.
+- RELEASE_MANIFEST.json SHA256 1c1ab8c73cee3fce41b6cd39fc63ff900d577933ec70f1799de50cad9cf42db8; STAGED_OK marker present.
+- Full Linux pytest suite run from a separate disposable test copy, NOT the immutable stage: 3031 PASS, 1680 subtests PASS, 10 SKIPPED, 5 WARNINGS, 0 failures, exit=0, 148.56 seconds. Log /tmp/rd6018-d202-full-test.log.
+- No generated __pycache__ directories in the source-only installation stage after tests.
+- This proves source-only acceptance; it is NOT the installed production code. node104 remains D201 COMMITTED on source edc3ff84e0bdafcd3a6f9becd0bd9da7a33729db, with limited root free space of about 389 MiB. Further deployment requires capacity review, isolated Python3.11 target venv, exact profile, fresh D137/D138/D142/physical D091 and original D090-locked successor owner.
+- No retroactive backfill or synthetic charge events. Historical archives deleted by older code cannot be asserted recovered by this source fix.
