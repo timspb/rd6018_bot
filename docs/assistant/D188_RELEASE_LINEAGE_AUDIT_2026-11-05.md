@@ -20,3 +20,12 @@ GitHub remote user-owned timspb/rd6018_bot; earlier attempted push failed becaus
 
 ## Next
 Prepare new exact release profile and stage through existing owner and an unoccupied successor slot, preserving all state data and requiring fresh physical OFF evidence, app+venv preimage and pinned candidate. Historical D145 entrypoint is hard-pinned to obsolete D146 SHA and cannot be reused unchanged. No node104 write, release install, hardware command, or manual D061 state cleanup performed.
+
+## D188 sealed full exact-source acceptance
+- Committed D188 tool/test/runbook source HEAD: 436d6a6c1816567f093d0da54f50d70f962fc1a1.
+- Created standalone Git bundle from clean user-owned local worktree, cloned in WSL and staged with the existing tools/node104_atomic_deploy.py, with full manifest/content verification. Release path: /tmp/rd6018-d188-source-candidates/release-436d6a6c1816567f093d0da54f50d70f962fc1a1-_f3osu07 (HOME-PC WSL ONLY).
+- source.tar SHA-256 a47fba595a166e62347d7ba00cad6b7629002c8d9f063d67695637951035eb7b.
+- RELEASE_MANIFEST.json SHA-256 e50907e1645395fa2e796168f4a488f838d60b3a7498765f0ea37f5b645d1da7.
+- Whole Linux test suite FROM UNPACKED CANDIDATE: 2989 PASS, 10 SKIP, 5 warnings, 1680 subtests PASS, 0 errors, exit=0 in 149.55 seconds. Log /tmp/rd6018-d188-complete-test.log.
+- This certifies the exact 436d6a6 candidate and does NOT constitute production activation or approval to edit D090/D061 state. The runbook/checkpoint update is made after this commit; do not mislabel the later docs-only HEAD as fully tested until repackaged.
+- User-owned remote feature branch publication was attempted earlier and failed because HOME-PC GitHub credentials are invalid; remote main and other branches were not changed.

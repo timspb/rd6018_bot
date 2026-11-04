@@ -477,3 +477,6 @@ Read-only: D144, D162, D166 all COMMITTED with exact installed identity, chained
 
 ## D188 — read-only D166 lineage audit (2026-11-05)
 Created tools/d188_release_lineage_audit.py and tests. In-memory read-only production execution: D090 historical STARTED unchanged, D144/D162/D166 COMMITTED identities pass, D166 app 1415 expected objects exact plus 104 bytecode-cache objects; venv 10191 exact. Live inventory hashes app=5443bda628a040f1bb382700ca9fa33cc4b3c56af94f3f660edf159b567f1288, venv=538ce4cf227a7ca41164a99a563a6ac12faf4b69a36fb2219d569dda3f0200b4. Linux tests 47 PASS, 15 subtests. No node104 installation/commands, D061 state untouched; these hashes must be refreshed at cutover. Detailed runbook: docs/assistant/D188_RELEASE_LINEAGE_AUDIT_2026-11-05.md.
+
+### D188 full-source release acceptance
+Exact offline staged candidate 436d6a6c1816567f093d0da54f50d70f962fc1a1 passed full Linux suite 2989 PASS, 1680 subtests PASS, 10 SKIP, zero FAIL, log /tmp/rd6018-d188-complete-test.log. Source archive SHA256 a47fba595a166e62347d7ba00cad6b7629002c8d9f063d67695637951035eb7b; release manifest e50907e1645395fa2e796168f4a488f838d60b3a7498765f0ea37f5b645d1da7. Stage is HOME-PC WSL only, not node104. New docs commit does not retroactively change this candidate. GitHub publication remains blocked by invalid HOME-PC credentials; never claim remote main updated.
