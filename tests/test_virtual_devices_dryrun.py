@@ -10,7 +10,7 @@ from application.recipe_existing_session import advance_in_existing_session
 from application.recipe_session_lifecycle import RecipeSession
 from runtime.charge.programs.recipe_schema import parse_recipe
 from runtime.charge.virtual_devices import (
-    VirtualBattery, VirtualClock, VirtualESPHome, VirtualRD6018, VirtualRecipePort,
+    VirtualBattery, VirtualClock, VirtualESPHome, VirtualModbus, VirtualHA, VirtualRD6018, VirtualRecipePort,
 )
 
 
@@ -79,6 +79,40 @@ class VirtualDeviceTests(unittest.IsolatedAsyncioTestCase):
             rd.enable()
         with self.assertRaises(ValueError):
             rd.inject_temperature(float("nan"))
+
+    def test_modbus_age_and_transport_failure_remain_separate(self):
+        clock = VirtualClock()
+        rd = VirtualRD6018(clock=clock)
+        modbus = VirtualModbus(clock, rd)
+        self.assertEqual(modbus.poll()["output_state_code_v2"], 1)
+        modbus.connected = False
+        clock.advance(19)
+        self.assertEqual(modbus.last_known()["output_state_code_v2"], 1)
+        with self.assertRaises(ConnectionError):
+            modbus.poll()
+        clock.advance(2)
+        with self.assertRaises(TimeoutError):
+            modbus.last_known()
+        self.assertTrue(rd.output_on)  # Telemetry loss alone is not an OFF command.
+
+    def test_fresh_HA_and_native_output_disagreement_is_detectable(self):
+        clock = VirtualClock()
+        rd = VirtualRD6018(clock=clock)
+        ha = VirtualHA(clock, rd)
+        esp = VirtualESPHome(clock, rd)
+        self.assertTrue(ha.compare_native(esp.heartbeat()) if ha.poll() else False)
+        clock.advance(2)
+        ha.forced_output_state = 0
+        ha.poll()
+        self.assertFalse(ha.compare_native(esp.heartbeat()))
+        self.assertTrue(rd.output_on)
+        ha.frozen = True
+        clock.advance(21)
+        with self.assertRaises(TimeoutError):
+            ha.poll()
+        ha.frozen = False
+        ha.forced_output_state = None
+        self.assertEqual(ha.poll()["output_state_code_v2"], 1)
 
     def test_exported_event_trace_is_reproducible_json(self):
         import json

@@ -155,6 +155,71 @@ class VirtualESPHome:
             self.lease_armed_until_s = None
 
 
+@dataclass
+class VirtualModbus:
+    """Simulated register snapshot with independent transport/freshness failure."""
+    clock: VirtualClock
+    rd: VirtualRD6018
+    connected: bool = True
+    _last: dict | None = None
+
+    def poll(self) -> dict:
+        if not self.connected:
+            raise ConnectionError("simulated Modbus connection lost")
+        self._last = {"timestamp_s": self.clock.seconds,
+                      "output_state_code_v2": int(self.rd.output_on),
+                      "protection_code": self.rd.protection_code,
+                      "voltage": self.rd.measurements()["voltage"],
+                      "current": self.rd.measurements()["current"]}
+        return dict(self._last)
+
+    def last_known(self, max_age_s: float = 20.0) -> dict:
+        if self._last is None:
+            raise ConnectionError("no Modbus register sample")
+        age = self.clock.seconds - self._last["timestamp_s"]
+        if age < 0 or age > max_age_s:
+            raise TimeoutError("simulated Modbus sample stale")
+        return dict(self._last)
+
+
+@dataclass
+class VirtualHA:
+    """Independently delayed HA view; never treated as authoritative alone."""
+    clock: VirtualClock
+    rd: VirtualRD6018
+    connected: bool = True
+    frozen: bool = False
+    forced_output_state: int | None = None
+    _last: dict | None = None
+
+    def poll(self) -> dict:
+        if not self.connected:
+            raise ConnectionError("simulated HA REST unavailable")
+        if self.frozen:
+            return self.last_known()
+        state = int(self.rd.output_on) if self.forced_output_state is None else self.forced_output_state
+        if state not in (0, 1):
+            raise ValueError("invalid virtual HA output-state code")
+        self._last = {"timestamp_s": self.clock.seconds,
+                      "output_state_code_v2": state,
+                      "voltage": self.rd.measurements()["voltage"],
+                      "current": self.rd.measurements()["current"]}
+        return dict(self._last)
+
+    def last_known(self, max_age_s: float = 20.0) -> dict:
+        if self._last is None:
+            raise ConnectionError("no virtual HA snapshot")
+        age = self.clock.seconds - self._last["timestamp_s"]
+        if age < 0 or age > max_age_s:
+            raise TimeoutError("simulated HA state stale")
+        return dict(self._last)
+
+    def compare_native(self, native: dict) -> bool:
+        """Comparison only: disagreement never creates an OFF or ON command."""
+        ha = self.last_known()
+        return ha["output_state_code_v2"] == native["output_state_code_v2"]
+
+
 class VirtualRecipePort:
     """Existing recipe adapter contract, backed exclusively by in-memory objects."""
     guarded_restore_activated_off = False
