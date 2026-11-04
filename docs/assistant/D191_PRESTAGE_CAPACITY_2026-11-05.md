@@ -27,3 +27,12 @@ Added three regressions to tests/test_d140_disk_guard.py covering insufficient c
 
 ## Next operational action
 Before shipping candidate, secure adequate free space and validate target venv via existing production_venv_builder in an isolated controlled staging location, not in live venv. Then re-run D137, full D138, D140, D142 fresh physical OFF checks under existing D090 locked successor owner. Do not clear historical D061 off_pending or rewrite D090.
+
+## D191 immutable full-source acceptance — completed 2026-11-05
+- Exact test-covered Git source: 4e7f65bd025f4857708cc2af7d4875655cd1c0b2.
+- Existing canonical stage created from clean Git bundle clone in HOME-PC WSL: /tmp/rd6018-d191-candidates/release-4e7f65bd025f4857708cc2af7d4875655cd1c0b2-27ummek1.
+- Verified source.tar SHA256 2461f4392d6e997f6bd36d01adefdb0e49aba9e0513be5f0e5ec64012650cdaf.
+- Verified RELEASE_MANIFEST.json SHA256 7112e65f38855bf288cfc325838611688ddbe7656531a072b94f30a0e660e158, and STAGED_OK marker present.
+- Full Linux suite run from isolated COPY of source tree (/tmp/rd6018-d191-test-copy), leaving original stage pristine with no generated __pycache__: 2998 PASSED, 10 SKIPPED, 5 WARNINGS, 1680 SUBTESTS PASSED, 0 FAILED, process exit 0, 148.38 seconds. Exact log /tmp/rd6018-d191-full-test.log.
+- This is SOURCE_ONLY acceptance for 4e7f65b, NOT a production install, not a prepared Python 3.11 target environment, and not a source update to the earlier D190 profile whose SHA still points to fe5b2a3. Any future D191 production release profile must be regenerated to match this new SHA.
+- Production root storage capacity projection remains negative before target staging, so do not start transactional copy on node104. Do not delete old rollback snapshots or charge journal.
