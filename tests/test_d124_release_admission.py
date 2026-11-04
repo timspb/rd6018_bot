@@ -21,6 +21,17 @@ class D124AdmissionTests(unittest.TestCase):
         self.assertTrue(a.requires_targeted_control_validation)
         self.assertFalse(a.requires_repeat_all_physical_cases)
 
+    def test_startup_recovery_and_successor_cli_are_control_relevant(self):
+        paths=["runtime/startup_recovery.py",
+               "tools/node104_d194_successor_entrypoint.py"]
+        a=classify(paths)
+        self.assertEqual(a.classification, "python_control_change")
+        self.assertEqual(set(a.changed_control_paths), set(paths))
+        self.assertTrue(a.requires_targeted_control_validation)
+        self.assertTrue(a.requires_fresh_native_off)
+        self.assertTrue(a.requires_d090_rollback)
+        self.assertFalse(a.requires_repeat_all_physical_cases)
+
     def test_firmware_change_requires_hardware_validation(self):
         a=classify(["esphome/rd6018.yaml"])
         self.assertEqual(a.classification,"firmware_physical_change")
