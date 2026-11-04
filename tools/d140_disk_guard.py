@@ -70,3 +70,47 @@ def require_capacity(root: Path, candidate: Path, *, disk_usage=None) -> dict[st
             f"free={evidence['observed_free_bytes']} required={evidence['minimum_free_bytes']}"
         )
     return evidence
+
+
+def project_successor_capacity(root: Path, *, disk_usage=None,
+                               stage_multiplier: int = 1,
+                               candidate_multiplier: int = 1) -> dict[str, int | bool | str]:
+    """Advisory pre-staging estimate using existing D140 allocation/reserve policy.
+
+    No candidate is created and no activation is authorized. A future Python
+    environment may differ in size: this is intentionally not the final guard.
+    """
+    if (root.is_symlink() or not root.is_dir()
+            or any(not (root / part).is_dir() or (root / part).is_symlink()
+                   for part in ("app", "venv"))
+            or stage_multiplier < 1 or candidate_multiplier < 1):
+        raise CapacityBlocked("unsafe projection inputs")
+    if any((root / part).stat().st_dev != root.stat().st_dev
+           for part in ("app", "venv")):
+        raise CapacityBlocked("installed components must be on target filesystem")
+    app = allocated_bytes(root / "app")
+    venv = allocated_bytes(root / "venv")
+    total = app + venv
+    if disk_usage is None:
+        stats = os.statvfs(root)
+        free = stats.f_bavail * stats.f_frsize
+    else:
+        free = int(disk_usage(root).free)
+    stage_cost = total * stage_multiplier
+    candidate_cost = total * candidate_multiplier
+    required_at_stop = total + RESERVE_BYTES + OVERHEAD_BYTES
+    projected_free = free - stage_cost - candidate_cost
+    return {
+        "schema": "D140_PRESTAGE_ESTIMATE_V1",
+        "read_only": True,
+        "activation_authorized": False,
+        "observed_free_bytes": free,
+        "current_app_allocated_bytes": app,
+        "current_venv_allocated_bytes": venv,
+        "estimated_stage_bytes": stage_cost,
+        "estimated_candidate_bytes": candidate_cost,
+        "required_free_before_backup_bytes": required_at_stop,
+        "projected_free_before_backup_bytes": projected_free,
+        "projected_margin_bytes": projected_free - required_at_stop,
+        "estimated_capacity_pass": projected_free >= required_at_stop,
+    }
