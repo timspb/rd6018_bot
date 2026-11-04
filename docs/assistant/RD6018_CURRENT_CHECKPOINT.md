@@ -510,3 +510,6 @@ Via the original D090 lock/D144 successor, source D191 4e7f65bd025f4857708cc2af7
 
 ## D196 - startup recovery unified journal coverage
 Pinned node104 read-only: active D191 / D194 COMMITTED, PID 209663, hands_off, D061 completed. Unified journal 36 rows all telemetry_sample; sensor_history 81574, recovery_trace_points 7356, immutable UPDATE/DELETE triggers intact, disk free 427835392 bytes. Source-only D196 adds best-effort lifecycle/startup_recovery/managed_startup_recovery_outcome for success and block paths with no changes to safety ownership. Linux focused tests 45 PASS, 6 subtests. Not deployed; no historical synthetic events. See docs/assistant/D196_UNIFIED_JOURNAL_STARTUP_RECOVERY_2026-11-05.md.
+
+### D196 Linux profile reproducibility correction
+Initial 794d5a2 full Linux suite 3004 pass and five D194 profile-digest failures. Git text=auto normalized D193 profile CRLF to LF, changing SHA256 from historical deployed 4d103125... to ddfba426.... Added .gitattributes -text for this one immutable D193 profile, preserving exact 4392-byte deployed profile and the existing strict D194 hash verification. Focused Linux regressions 41 pass/6 subtests; full exact-source rerun pending. No node104 action.

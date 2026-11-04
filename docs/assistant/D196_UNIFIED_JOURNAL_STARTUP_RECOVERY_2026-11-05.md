@@ -17,3 +17,10 @@
 - A new full exact Git source suite and separate existing owner-bound successor transaction are prerequisites for a future D196 deployment.
 - Do not delete historical stage trees or D194 rollback, modify D061/D090, or forge retroactive journal events.
 - Local GitHub credentials remain invalid from prior attempts; no remote publication asserted.
+
+## D196 clean Linux archive test / D194 profile byte determinism
+- First full Linux run from immutable Git source 794d5a2702a4a606dd67e86ea3e431df783b4360: 3004 PASSED, 1680 subtests PASS, 10 SKIP, 5 FAIL, 5 warnings. All five failures were pre-existing D194 pinned profile byte-sha checks. There were no D196 new-journal failures.
+- Root cause: repository-wide Git text=auto normalizes checked-in D193 profile JSON CRLF to LF. The actual Windows profile uploaded under D194 had CRLF and SHA256 4d103125e79ad356c1a07ed4c18a9801cd6ed765d753dd868b09e064ee833201, which the frozen D194 controller correctly pins. Fresh Linux source checkout returned LF SHA256 ddfba4265fa98c328696f33a6fe552ddb95ab830edda342269a9d00a4aaf321f. This was a source portability error, not authority or service failure.
+- Fix: specific .gitattributes line for docs/operations/evidence/D193_D166_TO_D191_PROFILE_DRAFT.json uses -text to preserve exact original CRLF bytes in Git. No general disabling of integrity checks or change to the installed D194 controller SHA.
+- Verified indexed Git blob, Windows worktree and WSL copy are all exactly SHA256 4d103125e79ad356c1a07ed4c18a9801cd6ed765d753dd868b09e064ee833201; length 4392 bytes. Focused Linux D194/D190/startup/journal regressions: 41 PASSED, 6 subtests PASSED.
+- A new full-source archive and full-suite run are necessary for the corrected Git commit. The earlier failed source-only D196 stage remains rejected.

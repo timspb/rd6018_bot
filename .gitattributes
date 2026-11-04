@@ -1,2 +1,3 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+docs/operations/evidence/D193_D166_TO_D191_PROFILE_DRAFT.json -text
