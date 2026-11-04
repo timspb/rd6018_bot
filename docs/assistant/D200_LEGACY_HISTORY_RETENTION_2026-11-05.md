@@ -13,3 +13,12 @@ D199 remains the active production release; D200 is source-only. The D200 change
 
 ## Tests
 Focused Linux tests for unified journal, startup recovery and D199 successor: 39 PASS and 6 subtests PASS. Full exact-source suite to be sealed on the precise committed SHA.
+
+## D200 exact-source full acceptance
+- Exact committed source SHA: edc3ff84e0bdafcd3a6f9becd0bd9da7a33729db.
+- Clean WSL clone from local feature Git bundle; existing tools/node104_atomic_deploy.py staged pristine source-only release at /tmp/rd6018-d200-stage/release-edc3ff84e0bdafcd3a6f9becd0bd9da7a33729db-6tht0w40.
+- source.tar SHA256 0fd09eebcc023dec59a43422e688ad988cf40c627d17c2d0e3109c9b8550539c.
+- RELEASE_MANIFEST.json SHA256 7a07f93b97fd2369a8c6b08c28790cc76f0bc6e00e87cb5ee4836d09f78dd663, STAGED_OK present.
+- Full Linux pytest on a separate disposable test copy: **3021 PASS, 1680 subtests PASS, 10 SKIP, 5 warnings, 0 failure**, process exit code 0, 148.74 seconds. Log /tmp/rd6018-d200-full-test.log. The installation stage remains distinct from the test copy.
+- This confirms exact source code only. There is NO D200 installation on node104. Existing D199 production source remains 2699cdac2dd4894d5432ed055f4bc879094b905f with the old 30-day legacy retention code. Future D200 deployment needs a new pinned successor profile, adequate free disk space, D138/D142, fresh independent OFF and D090-locked state-preserving transition.
+- The preceding D199 production acceptance and 30-day historical deletion findings remain documented in D199_PRODUCTION_D197_CUTOVER_2026-11-05.md and this D200 runbook. No retrospective restoration of deleted records was claimed.
