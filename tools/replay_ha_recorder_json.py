@@ -15,10 +15,12 @@ def main():
     parser.add_argument('--end',required=True,help='ISO timestamp including timezone')
     parser.add_argument('--step',type=int,default=30)
     parser.add_argument('--exploratory',action='store_true',help='allow stale state carry-forward for research only')
+    parser.add_argument('--full-updates',action='store_true',help='parse full Recorder last_updated,last_changed,state tuples')
     args=parser.parse_args()
     raw=json.loads(args.export_json.read_text(encoding='utf-8'))
     result=compare_recorder_history(raw,start_iso=args.start,end_iso=args.end,
-                                    step_s=args.step,exploratory=args.exploratory)
+                                    step_s=args.step,exploratory=args.exploratory,
+                                    detail='full_updates' if args.full_updates else 'state_change')
     if result['comparison'] is not None:
         # Do not flood output with every timeline event unless explicitly added later.
         comparison=result['comparison']

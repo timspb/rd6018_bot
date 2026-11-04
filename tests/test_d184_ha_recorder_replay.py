@@ -37,6 +37,28 @@ class RecorderReplayTests(unittest.TestCase):
         replay=import_recorder_history(data,start_iso=stamp(0),end_iso=stamp(150),step_s=30,exploratory=True)
         self.assertTrue(all(s['at_s'] not in (60,90) for s in replay['samples']))
 
+    def test_full_updates_allow_contiguous_on_prefix_and_reject_gap(self):
+        dataset=history()
+        updates={key:[[row[0],row[0],row[1]] for row in values] for key,values in dataset.items()}
+        # Full Recorder emits repeated heartbeats for unchanged source registers.
+        for key in ('regulation_code','output_state_code_v2'):
+            first=updates[key][0]
+            updates[key]=[[stamp(t),stamp(t),first[2]] for t in range(0,180,10)]
+            if key=='output_state_code_v2':
+                updates[key].append([stamp(180),stamp(180),0.0])
+        strict=compare_recorder_history(updates,start_iso=stamp(0),end_iso=stamp(210),
+                                        detail='full_updates')
+        self.assertEqual(strict['sample_count'],6)
+        self.assertEqual(strict['freshness_admissible_samples'],6)
+        self.assertTrue(strict['comparison_is_HA_recorded_update_evidence'])
+        self.assertIsNotNone(strict['comparison'])
+        self.assertFalse(strict['hardware_freshness_independently_verified'])
+        updates['regulation_code']=updates['regulation_code'][:2]
+        gaps=compare_recorder_history(updates,start_iso=stamp(0),end_iso=stamp(210),
+                                      detail='full_updates')
+        self.assertIsNone(gaps['comparison'])
+        self.assertFalse(gaps['comparison_is_HA_recorded_update_evidence'])
+
     def test_validation_bounded_and_timezone_aware(self):
         with self.assertRaises(ValueError):
             import_recorder_history(history(),start_iso='2026-11-04T10:00:00',end_iso=stamp(60))
