@@ -134,7 +134,7 @@ async def add_record(v: float, i: float, p: float, t: float, *, context: dict | 
                        "battery_voltage_v", "output_on", "is_cc", "is_cv",
                        "mode_source", "control_owner", "stage", "ah",
                        "ovp_triggered", "ocp_triggered", "temp_internal_c",
-                       "input_voltage_v", "source_age_s"}
+                       "input_voltage_v", "source_age_s", "source_evidence"}
             if context is not None and (not isinstance(context, dict) or set(context) - allowed):
                 raise ValueError("unsupported telemetry journal context")
             payload = {"voltage_v": v, "current_a": i, "power_w": p,

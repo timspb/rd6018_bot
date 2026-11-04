@@ -130,6 +130,16 @@ async def append_observed_changes(db, *, current: Mapping[str, Any],
     if previous_row is None:
         return
     previous = json.loads(previous_row[0])
+    old_evidence = previous.get("source_evidence")
+    new_evidence = current.get("source_evidence")
+    if isinstance(old_evidence, Mapping) and isinstance(new_evidence, Mapping):
+        from runtime.charge.telemetry_source_evidence import source_transitions
+        for transition in source_transitions(old_evidence, new_evidence):
+            await append_journal(
+                db, category="fault", source="telemetry_source_health",
+                event="source_health_changed", observed_at_s=observed_at_s,
+                session_id=session_id, payload=transition,
+            )
     for key, (category, event) in OBSERVED_CHANGES.items():
         before = previous.get(key)
         after = current.get(key)

@@ -2426,6 +2426,14 @@ async def data_logger() -> None:
         try:
             live = await hass.get_all_live()
         except Exception as ex:
+            from database import record_operational_event
+            await record_operational_event(
+                category="fault", source="data_logger_get_all_live",
+                event="telemetry_poll_failed",
+                payload={"exception_type": type(ex).__name__,
+                         "transport_error": bool(_is_physical_transport_error(ex)),
+                         "failure_streak_before": link_failure_streak},
+            )
             if _is_physical_transport_error(ex):
                 link_failure_streak += 1
                 charge_controller._was_unavailable = True
@@ -2448,6 +2456,13 @@ async def data_logger() -> None:
             await asyncio.sleep(30)
             continue
 
+        from database import record_operational_event
+        if link_failure_streak:
+            await record_operational_event(
+                category="lifecycle", source="data_logger_get_all_live",
+                event="telemetry_poll_recovered",
+                payload={"prior_transport_failure_streak": link_failure_streak},
+            )
         last_ha_ok_time = time.time()
         link_failure_streak = 0
         link_lost_alert_sent = False
@@ -2574,7 +2589,9 @@ async def data_logger() -> None:
                     await _hard_stop_charge()
                     _clear_manual_off()
             
+            from runtime.charge.telemetry_source_evidence import summarize_sources
             await add_record(battery_v, i, p, t, context={
+                "source_evidence": summarize_sources(live),
                 "output_voltage_v": output_v,
                 "battery_voltage_v": battery_v,
                 "set_voltage_v": set_v,

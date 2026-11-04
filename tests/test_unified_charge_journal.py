@@ -338,6 +338,27 @@ class UnifiedJournalTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(rows)
         self.assertEqual({e["session_id"] for e in rows}, {"canonical-session-1"})
 
+    async def test_source_health_transition_written_with_measurement(self):
+        from runtime.charge.telemetry_source_evidence import summarize_sources
+        from datetime import datetime, timezone, timedelta
+        now = datetime.now(timezone.utc)
+        def evidence(age):
+            stamp = (now - timedelta(seconds=age)).isoformat()
+            live = {"_meta": {"output_state_code_v2": {
+                "status": "ok", "last_reported": stamp}},
+                "output_state_code_v2": 1}
+            return summarize_sources(live, now_epoch_s=now.timestamp())
+        await database.add_record(14.2, 1.0, 14.2, 25.0,
+                                  context={"source_evidence": evidence(55)})
+        await database.add_record(14.2, 1.0, 14.2, 25.0,
+                                  context={"source_evidence": evidence(1)})
+        rows = await read_journal(await database.get_db())
+        changes = [item for item in rows if item["event"] == "source_health_changed"]
+        self.assertEqual(len(changes), 1)
+        self.assertEqual(changes[0]["payload"]["source_key"], "output_state_code_v2")
+        self.assertEqual(changes[0]["payload"]["before"], "stale_or_invalid")
+        self.assertEqual(changes[0]["payload"]["after"], "fresh")
+        self.assertEqual(rows[-1]["event"], "telemetry_sample")
     async def test_source_and_category_validation(self):
         db = await database.get_db()
         with self.assertRaises(ValueError):
