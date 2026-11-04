@@ -115,6 +115,80 @@ class D138CandidateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"byte/mode mismatch"):
             self.run_preflight()
 
+    def test_canonical_stage_schema3_is_accepted_with_exact_archive_and_marker(self):
+        import hashlib
+        manifest_path = self.stage / "RELEASE_MANIFEST.json"
+        entry = json.loads(manifest_path.read_text())["manifest_entries"][0]
+        archive_path = self.stage / "source.tar"
+        archive_path.write_bytes(b"synthetic git archive")
+        payload = {
+            "schema": 3, "node": "node104", "service": "rd6018-bot",
+            "source_sha": SOURCE, "files": [entry],
+            "archive_sha256": hashlib.sha256(archive_path.read_bytes()).hexdigest()
+        }
+        manifest_path.write_text(json.dumps(payload))
+        (self.stage / "STAGED_OK").write_text(json.dumps({
+            "tree_verified": True,
+            "manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+        }))
+        result = self.run_preflight()
+        self.assertEqual(result["source_files"], 1)
+        self.assertEqual(result["source_archive_sha256"], payload["archive_sha256"])
+        self.assertFalse(result["admitted_for_activation"])
+        # Neither a matching schema nor a staged marker authorizes activation.
+        archive_path.write_bytes(b"tampered")
+        with self.assertRaisesRegex(ValueError, "archive/marker digest mismatch"):
+            self.run_preflight()
+
+    def test_schema3_marker_and_manifest_tamper_fail_closed(self):
+        import hashlib
+        f = self.stage / "RELEASE_MANIFEST.json"
+        entry = json.loads(f.read_text())["manifest_entries"][0]
+        archive = self.stage / "source.tar"
+        archive.write_bytes(b"test-archive")
+        f.write_text(json.dumps({
+            "schema": 3, "node": "node104", "service": "rd6018-bot",
+            "source_sha": SOURCE, "files": [entry],
+            "archive_sha256": hashlib.sha256(archive.read_bytes()).hexdigest()
+        }))
+        marker_file = self.stage / "STAGED_OK"
+        marker_file.write_text(json.dumps({
+            "tree_verified": True,
+            "manifest_sha256": "0" * 64,
+        }))
+        with self.assertRaisesRegex(ValueError, "archive/marker digest mismatch"):
+            self.run_preflight()
+        marker_file.write_text(json.dumps({
+            "tree_verified": True,
+            "manifest_sha256": hashlib.sha256(f.read_bytes()).hexdigest(),
+        }))
+        (self.stage / "tree" / "bot.py").write_text("changed")
+        with self.assertRaisesRegex(ValueError, "byte/mode mismatch"):
+            self.run_preflight()
+
+    def test_schema3_test_generated_cache_prevents_release_install(self):
+        # Full pytest can create bytecode caches in a staged source tree.
+        # A passing test run must not turn that modified tree into a release.
+        import hashlib
+        f = self.stage / "RELEASE_MANIFEST.json"
+        entry = json.loads(f.read_text())["manifest_entries"][0]
+        archive = self.stage / "source.tar"
+        archive.write_bytes(b"test-archive")
+        f.write_text(json.dumps({
+            "schema": 3, "node": "node104", "service": "rd6018-bot",
+            "source_sha": SOURCE, "files": [entry],
+            "archive_sha256": hashlib.sha256(archive.read_bytes()).hexdigest()
+        }))
+        (self.stage / "STAGED_OK").write_text(json.dumps({
+            "tree_verified": True,
+            "manifest_sha256": hashlib.sha256(f.read_bytes()).hexdigest()
+        }))
+        cache = self.stage / "tree" / "__pycache__"
+        cache.mkdir()
+        (cache / "bot.cpython-311.pyc").write_bytes(b"generated")
+        with self.assertRaisesRegex(ValueError, "candidate source file set mismatch"):
+            self.run_preflight()
+
     def test_missing_venv_fails_closed(self):
         (self.stage/"venv"/"bin"/"python").unlink()
         with self.assertRaisesRegex(ValueError,"environment incomplete"):

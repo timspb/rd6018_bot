@@ -31,21 +31,55 @@ def inspect_candidate(*, root: Path, stage: Path, pid: int,
     if actual_preimage["preimage_sha256"] != preimage_sha256:
         raise ValueError("installed composite preimage drift")
     manifest_path = stage / "RELEASE_MANIFEST.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if (manifest.get("schema") != "D138_STAGED_SOURCE_V1"
-            or manifest.get("source_sha") != source_sha
-            or type(manifest.get("manifest_entries")) is not list
-            or manifest.get("files") != len(manifest["manifest_entries"])):
+    if manifest_path.is_symlink() or not manifest_path.is_file():
+        raise ValueError("source candidate manifest missing or unsafe")
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("source candidate manifest invalid") from exc
+    if type(manifest) is not dict or manifest.get("source_sha") != source_sha:
+        raise ValueError("source candidate manifest invalid")
+    if manifest.get("schema") == "D138_STAGED_SOURCE_V1":
+        # Preserve the historical D138 wire format and its existing pins.
+        entries = manifest.get("manifest_entries")
+        if (type(entries) is not list or manifest.get("files") != len(entries)
+                or type(manifest.get("source_archive_sha256")) is not str):
+            raise ValueError("source candidate manifest invalid")
+        archive_sha = manifest["source_archive_sha256"]
+    elif manifest.get("schema") == 3:
+        # The current source-only packager uses schema 3: files is an array.
+        # Verify its existing release manifest and stage marker, not a
+        # translation that silently manufactures D138 trust evidence.
+        from tools.node104_atomic_deploy import sha256 as archive_digest
+        if (manifest.get("node") != "node104" or manifest.get("service") != "rd6018-bot"
+                or type(manifest.get("files")) is not list):
+            raise ValueError("source candidate manifest invalid")
+        entries = manifest["files"]
+        archive_sha = manifest.get("archive_sha256")
+        if type(archive_sha) is not str or len(archive_sha) != 64:
+            raise ValueError("source archive digest invalid")
+        marker_path, archive_path = stage / "STAGED_OK", stage / "source.tar"
+        if any(x.is_symlink() or not x.is_file() for x in (marker_path, archive_path)):
+            raise ValueError("source archive/marker missing or unsafe")
+        try:
+            marker = json.loads(marker_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError("source stage marker invalid") from exc
+        if (type(marker) is not dict or marker.get("tree_verified") is not True
+                or marker.get("manifest_sha256") != sha256(manifest_path)
+                or archive_digest(archive_path) != archive_sha):
+            raise ValueError("source archive/marker digest mismatch")
+    else:
         raise ValueError("source candidate manifest invalid")
     tree = stage / "tree"
     if tree.is_symlink() or not tree.is_dir():
         raise ValueError("candidate source tree invalid")
     expected = set()
-    for item in manifest["manifest_entries"]:
+    for item in entries:
         if not isinstance(item, dict) or set(item) != {"path", "sha256", "size", "mode"}:
             raise ValueError("source inventory schema invalid")
         p = PurePosixPath(item["path"])
-        if p.is_absolute() or ".." in p.parts or not p.parts:
+        if p.is_absolute() or ".." in p.parts or not p.parts or "\\" in item["path"]:
             raise ValueError("unsafe candidate path")
         relative = p.as_posix()
         if relative in expected:
@@ -84,7 +118,7 @@ def inspect_candidate(*, root: Path, stage: Path, pid: int,
     payload = {
         "schema": "D138_CANDIDATE_PREPARED_V1", "status": "SOURCE_AND_VENV_PREPARED_NOT_ACTIVATED",
         "source_sha": source_sha, "observed_preimage_sha256": preimage_sha256,
-        "source_archive_sha256": manifest["source_archive_sha256"],
+        "source_archive_sha256": archive_sha,
         "source_manifest_sha256": sha256(manifest_path),
         "source_files": len(expected), "venv": venv_record,
         "legacy_d090_untouched": True, "admitted_for_activation": False

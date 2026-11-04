@@ -480,3 +480,6 @@ Created tools/d188_release_lineage_audit.py and tests. In-memory read-only produ
 
 ### D188 full-source release acceptance
 Exact offline staged candidate 436d6a6c1816567f093d0da54f50d70f962fc1a1 passed full Linux suite 2989 PASS, 1680 subtests PASS, 10 SKIP, zero FAIL, log /tmp/rd6018-d188-complete-test.log. Source archive SHA256 a47fba595a166e62347d7ba00cad6b7629002c8d9f063d67695637951035eb7b; release manifest e50907e1645395fa2e796168f4a488f838d60b3a7498765f0ea37f5b645d1da7. Stage is HOME-PC WSL only, not node104. New docs commit does not retroactively change this candidate. GitHub publication remains blocked by invalid HOME-PC credentials; never claim remote main updated.
+
+## D189 — D138 schema3 stage support, 2026-11-05
+Existing D138 rejected canonical node104_atomic_deploy schema3 manifests; fixed in the original D138 preflight while preserving all safety/venv checks. New pristine real D188 source archive passes source validation and stops correctly on missing Python 3.11 venv. Previous pytest-modified stage correctly fails exact source file-set validation. Focused Linux 39 PASS, 5 subtests; new full exact-source release still required. node104 untouched. Detailed runbook D189_D138_STAGE_INTEROPERABILITY_2026-11-05.md.
