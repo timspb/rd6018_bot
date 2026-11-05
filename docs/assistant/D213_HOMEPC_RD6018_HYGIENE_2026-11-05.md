@@ -30,3 +30,6 @@ In E:\\CODEX\\RD6018_V3_SAFE_ACCEPTANCE_LUNA_EVIDENCE, removed 20 old release ar
 
 ## Future maintenance
 Before removing any remaining WSL test files, ensure no active process/cwd/file descriptor or linked Git worktree uses them. Do not destroy dirty main or integration workspace to achieve an artificial 'everything clean'. Github synchronization remains unconfirmed; no push was attempted, especially not to external upstream repos. node104 continues its independent charging session: this HOME-PC cleanup made no remote call to change it.
+
+## Final independent audit
+After deleting temporary cleanup scripts, E: free space was **140909260800 bytes**, up from initial **140041814016 bytes**: measured gain **867446784 bytes** (~827 MiB). The original two main worktrees remain intact; feature branch was clean at verification, main still had its exact previous three modified files plus one untracked mix-authority JSON, and the integration worktree retained one previously untracked Stage4 result. Exactly five RD6018-named root directories remain: rd6018_bot, rd6018_bot_pr44, rd6018_bot_v3_integration, rd6018_dryrun_virtual and the private evidence vault. The two off-host node104 snapshot archives remain present.
