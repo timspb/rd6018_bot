@@ -21,3 +21,14 @@ A prior authenticated read-only observation in this turn confirmed node104 D203 
 
 ## Next
 Keep a read-only watch of current, voltage, temperature, stage, protections and telemetry freshness; alert on anomalies and source-unavailable conditions but do not change Output or setpoints without fresh explicit authority. Ensure future deployment of these UI changes is under existing D090-locked state-preserving successor with independent physical OFF and full rollback. Preserve current charge data and backups. Continue runbook/checkpoint on each meaningful step; local GitHub remote remains unauthenticated.
+
+## Exact D204 full Linux source acceptance
+- Immutable code/test/runbook commit under test: babee0981ca0fbd588440eb1796c3216d46fe437.
+- Clean user-owned Git bundle cloned under /tmp/rd6018-d204-clean-repo in HOME-PC WSL; existing canonical stage is /tmp/rd6018-d204-stage/release-babee0981ca0fbd588440eb1796c3216d46fe437-tqy2lwcq.
+- source.tar SHA256 9692e260c977d1f289f3b32bbee18e795cd9e868c83710ce0064da30252d561c.
+- RELEASE_MANIFEST.json SHA256 38aaa76642765a44e6db0b0f98a14ad7ae7e20c1d84a45b8bbc27102006ae59c.
+- STAGED_OK exists, zero generated __pycache__ in original stage. Whole test suite ran on a disposable COPY of the tree.
+- Exact-source full Linux pytest: 3049 PASS, 1680 subtests PASS, 10 SKIP, 5 WARNINGS, zero FAIL/ERROR, exit 0 in 148.58 seconds. Log /tmp/rd6018-d204-full-test.log.
+- Source-only accepted, NOT installed on charging node104. Live D203 source 9242ac228f3074bb3e24d9f5736e7e47d972a06c remains running with pb_managed battery charging. No service restart or physical action for visual changes.
+- The START panel and Imin icon corrections are not yet live in Telegram. The 30-minute read-only sensor-history tool does not substitute for independent HA/ESP physical readback or full assessment of a damaged battery. A later HOME-PC detailed live query was blocked by tool security; no new independent charge trend was claimed.
+- Safe future release must use existing D090 owner, full rollback, fresh physical OFF, D137/D138/D140/D142, never stop active charging for a cosmetic fix.
