@@ -1,0 +1,11 @@
+﻿# D206 Read-only monitoring of active EFB 65Ah charge (2026-11-05)
+
+User requested observation only. Existing SSH host key and known_hosts pins used. No charging controls, service actions, physical output/setpoint changes, firmware or SQL writes.
+
+Current live release D203 COMMITTED, service PID 211939 with NRestarts=0, mode pb_managed. HA independently read Output ON, 14.83V, 0.27A, battery 14.83V, protection=0, regulation=0, Modbus age about 1.67s. Reported set voltage 14.82V; current limit 1.28A following automatically logged MAIN Guard reduction at local 13:44:58. Temperature observed from historical bot telemetry 23-24 C, not independent battery cell measurement.
+
+Session Main Charge: current 1.86A near local 13:13:44; 0.61A at 13:17:25, 0.41A at 13:22:09, 0.31A at 13:32:08 and 0.27A at 13:46:32. Last SQLite sample ~13:48:39 local: 14.83V, 0.27A, 24C, 4.09W. Last ~31-minute/60-sample window current 0.61 -> 0.27A; last ~15.5-min/30-sample window 0.31 -> 0.27A, temperature maximum 24 C. Signal minimum changes are observational and do not prove battery fitness or completed stage.
+
+Single unified journal at observation: 798 measurement telemetry samples, 68 shadow traces; command intents and receipts by operation 70 execute_controller_actions plus one apply_current_with_ocp, one enable and one execute_main_current_guard_reduction (73 paired intents/receipts). Correlation check found zero unmatched intent IDs, zero explicit missing-preintent receipts, zero error results by checked fields. No fault/protection categories were recorded. The bot system journal showed Telegram message edit warnings at ~13:13 and no detected physical-protection events in the queried window.
+
+Disk warning: / root 97% used, approximately 295 MiB available. Watch free space and journal growth. Do not delete any charge data or rollback while charging. Current downward taper and stable 24C external temperature are favorable observations, not evidence of safe chemistry in a damaged battery. Continue read-only checks of Output, I/V/T, Modbus/ESP freshness, protection, current slope and event correlation; notify user promptly about abnormalities. No autonomous schedule was created in this turn.

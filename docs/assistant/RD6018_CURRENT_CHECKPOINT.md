@@ -546,3 +546,6 @@ User reported complete panel left above 3 Telegram messages after charge START a
 
 ### D204 exact offline release acceptance
 Tested code SHA babee0981ca0fbd588440eb1796c3216d46fe437. Source-only stage /tmp/rd6018-d204-stage/release-babee0981ca0fbd588440eb1796c3216d46fe437-tqy2lwcq (HOME-PC WSL), source.tar SHA256 9692e260c977d1f289f3b32bbee18e795cd9e868c83710ce0064da30252d561c, manifest SHA256 38aaa76642765a44e6db0b0f98a14ad7ae7e20c1d84a45b8bbc27102006ae59c. Full Linux pytest on disposable source copy 3049 PASS/1680 subtests, 10 SKIP, 0 FAIL, exit 0, original stage pristine. NOT deployed: node104 currently charging with D203 code in pb_managed. No physical Output or service action.
+
+## D206 read-only damaged EFB65 charge observation
+D203 active PID 211939, zero restarts, pb_managed. Latest observed HA Output ON 14.83V/0.27A, battery 14.83V, protection/regulation 0, Modbus fresh. Main Charge started ~13:13 local; current declined 1.86A to 0.27A by ~13:48, external temp 23-24C. MAIN Guard automatically reduced current limit/OCP to 1.28A at 13:44:58. SQLite unified journal 798 measurement, 68 trace and 73 paired command/receipt events, zero unmatched or error outcomes among checked fields. Disk 97% used (~295 MiB free). No charger control or setpoint changes. Details in docs/assistant/D206_CHARGE_MONITOR_READONLY_2026-11-05.md.
