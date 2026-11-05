@@ -1,0 +1,42 @@
+{
+  "changed_paths": [
+    ".gitattributes",
+    "charging_log.py",
+    "docs/assistant/D200_LEGACY_HISTORY_RETENTION_2026-11-05.md",
+    "docs/assistant/D201_PRODUCTION_HISTORY_RETENTION_2026-11-05.md",
+    "docs/assistant/D202_CHARGING_HISTORY_TEXT_RETENTION_2026-11-05.md",
+    "docs/assistant/RD6018_CURRENT_CHECKPOINT.md",
+    "docs/operations/evidence/D201_D199_TO_D200_PROFILE_DRAFT.json",
+    "tests/test_charging_log.py",
+    "tests/test_d201_successor_entrypoint.py",
+    "tools/node104_d201_successor_entrypoint.py"
+  ],
+  "mode": "python_control_change",
+  "pin": {
+    "edge_lease_ttl_s": 900,
+    "edge_renewal_s": 300,
+    "expected_quarantine": "clear",
+    "expected_session": "retired",
+    "expected_state": "preserve state",
+    "external_voltage_observer": "HA102 + native ESP128 SensorState; independent processes",
+    "firmware": "2.3-ha-canonical",
+    "firmware_digest": null,
+    "hostname": "rd6018-bot",
+    "machine_id": "d2a570f751e14d8cbc654b5c4559ce24",
+    "node": "node104",
+    "old_source_sha": "edc3ff84e0bdafcd3a6f9becd0bd9da7a33729db",
+    "physical_acceptance": "OPEN: exact Python/firmware D061-D065 contract",
+    "python": "3.11",
+    "root": "/opt/services/rd6018-bot",
+    "schema": 1,
+    "service": "rd6018-bot.service",
+    "service_environment_sha256": "374d4b0decee7d04d0f4358bdcb30a58737c5edd2d3f743cc65d10e56dabc6b3",
+    "source_archive_sha256": "735fcb5f6b0de817625ea05d6db3d820c5bc663460eb2e408b5e845ee1b944b6",
+    "source_sha": "9242ac228f3074bb3e24d9f5736e7e47d972a06c",
+    "staging_manifest_sha256": "1c1ab8c73cee3fce41b6cd39fc63ff900d577933ec70f1799de50cad9cf42db8",
+    "systemd_unit_sha256": "74146a925d8c80a6a240f78877e76e060e674f6928f748db43891e7ff1b0e068"
+  },
+  "preimage_inventory_sha256": "c9438ea4190cee1c11966548994c83facb2f058914db98118d03ac2226179927",
+  "proof_collector_sha256": "1127e9e3ba52a43ca97ddd8501ea4ac9a52887e708d725fd1299fd22d15a2398",
+  "schema": 2
+}
