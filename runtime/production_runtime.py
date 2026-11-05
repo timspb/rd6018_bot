@@ -2948,6 +2948,33 @@ async def data_logger() -> None:
                                         outcome.reason, outcome.off_confirmed,
                                         outcome.diagnostic,
                                     )
+                                    # The physical OFF/quarantine happened before
+                                    # this branch. Never leave the operator only a
+                                    # systemd warning while Telegram still displays
+                                    # the last saved AUTO MAIN charge stage.
+                                    if (outcome.hardware_write_invoked or outcome.off_confirmed
+                                            or _runtime_execution_port().session_recovery_guard.quarantined):
+                                        from application.main_guard_alerts import (
+                                            format_main_guard_containment_alert,
+                                            main_guard_incident_payload,
+                                        )
+                                        _charge_notify(
+                                            format_main_guard_containment_alert(outcome),
+                                            critical=True,
+                                        )
+                                        try:
+                                            from database import record_operational_event
+                                            await record_operational_event(
+                                                category="fault",
+                                                source="main_guard",
+                                                event="guard_containment",
+                                                payload=main_guard_incident_payload(outcome),
+                                            )
+                                        except Exception as journal_exc:
+                                            logger.warning(
+                                                "MAIN Guard containment journal unavailable: %s",
+                                                type(journal_exc).__name__,
+                                            )
                     actions = (await run_charge_session_tick(
                         charge_controller,
                         battery_v, i, temp_ext, is_cv, ah, output_switch,

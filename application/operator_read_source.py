@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+from dataclasses import replace
 from typing import Any, Mapping
 
 from operator_hmi import (
@@ -30,8 +31,51 @@ class OperatorReadSource:
         rows = await self._app.hass.get_entities_status()
         return tuple(dict(row) for row in rows)
 
+    def quarantine_reason(self) -> str | None:
+        """Read the current safety interlock, never construct or rearm it."""
+        guard = self.get("session_recovery_guard")
+        if guard is None:
+            guard = getattr(self.get("execution_port"), "session_recovery_guard", None)
+        if not getattr(guard, "quarantined", False):
+            return None
+        state = getattr(guard, "state", None)
+        return str(getattr(state, "reason", "") or "unknown")
+
     def hmi_state(self, live: Mapping[str, Any]) -> Any:
-        return build_operator_hmi_state(self._app, live)
+        state = build_operator_hmi_state(self._app, live)
+        reason = self.quarantine_reason()
+        if reason is None:
+            return state
+        # An active *saved* controller session is not active charging while
+        # the durable D084 guard blocks all automatic controller ticks.
+        # Retain the observed Output truth; never infer an OFF from the guard.
+        output_off_proven = (
+            not state.output_on and
+            self.freshness(live, ("switch", "current")) and
+            str(live.get("current", "")).strip() not in ("", "unknown", "unavailable")
+            and self._current_near_zero(live.get("current"))
+        )
+        return replace(
+            state,
+            process_state=HmiProcessState.CONTAINMENT,
+            authority=HmiAuthority.CONTAINMENT,
+            title=("RD6018 · ЗАРЯД ОСТАНОВЛЕН · D084"
+                   if output_off_proven else "RD6018 · КАРАНТИН D084 · проверьте Output"),
+            regulator="—",
+            progress="Автовозобновление зарядки заблокировано. Требуется разбор причины.",
+            safety=("D084: MAIN Guard — подтверждение Iset/OCP не получено"
+                    if "main_guard_current_ocp_transaction_unconfirmed" in reason
+                    else "D084: защитный карантин контроллера"),
+            attention="alarm",
+            stage_status="⚠️ Карантин D084 — Imin не означает завершение заряда",
+        )
+
+    @staticmethod
+    def _current_near_zero(value: Any) -> bool:
+        try:
+            return not isinstance(value, bool) and abs(float(value)) <= 0.05
+        except (TypeError, ValueError):
+            return False
 
     def get(self, name: str, default: Any = None) -> Any:
         return getattr(self._app, name, default)

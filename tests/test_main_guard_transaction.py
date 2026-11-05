@@ -2,6 +2,7 @@
 import asyncio
 from dataclasses import replace
 import unittest
+from unittest.mock import patch
 
 from application.execution_port import ExecutionPort
 from application.guard_execution_owner_lock import GuardExecutionOwnerLock
@@ -35,12 +36,16 @@ class FakeOwner:
         self.events.append(("set_current", round(value, 3)))
         if self.mirror:
             self.live["set_current_readback_v2"] = value
+            self.live["_meta"]["set_current_readback_v2"][
+                "subscription_timestamp_monotonic"] += 1.0
         return True
 
     async def set_ocp(self, value):
         self.events.append(("set_ocp", round(value, 3)))
         if self.mirror:
             self.live["ocp_readback_v2"] = value
+            self.live["_meta"]["ocp_readback_v2"][
+                "subscription_timestamp_monotonic"] += 1.0
         return True
 
     async def turn_off(self):
@@ -72,6 +77,10 @@ class MainGuardTransactionTests(unittest.IsolatedAsyncioTestCase):
         self.fail_commit = False
         self.lock = GuardExecutionOwnerLock()
         self.port.bind_guard_owner_lock(self.lock)
+        self._deadline_patch = patch(
+            "application.main_guard_transaction.POSTWRITE_CONVERGENCE_S", 0.6)
+        self._deadline_patch.start()
+        self.addAsyncCleanup(self._deadline_patch.stop)
 
     async def save(self, snapshot):
         self.snapshots.append(snapshot)
@@ -205,12 +214,49 @@ class MainGuardTransactionTests(unittest.IsolatedAsyncioTestCase):
             async def publish():
                 await asyncio.sleep(0.3)
                 self.owner.live["ocp_readback_v2"] = value
+                self.owner.live["_meta"]["ocp_readback_v2"][
+                    "subscription_timestamp_monotonic"] += 1.0
             asyncio.create_task(publish())
         self.owner.set_ocp = delayed_callback
         result = await self.transact()
         self.assertTrue(result.verified)
         self.assertEqual(self.owner.live["ocp_readback_v2"], target["value"])
         self.assertEqual(self.owner.events, [("set_current", 5.0), ("set_ocp", 5.1)])
+
+    async def test_matching_values_without_new_native_callback_fail_closed(self):
+        original = self.owner.set_ocp
+
+        async def synthetic_value_without_new_callback(value):
+            # Test a stale Native OCP timestamp with a value that happens to
+            # match the target. Ordinary age-only admission is insufficient.
+            await original(value)
+            self.owner.live["_meta"]["ocp_readback_v2"][
+                "subscription_timestamp_monotonic"] = 100.0
+
+        self.owner.set_ocp = synthetic_value_without_new_callback
+        result = await self.transact()
+        self.assertFalse(result.verified)
+        self.assertTrue(result.off_confirmed)
+        self.assertIn("callbacks_not_advanced", result.reason)
+        self.assertEqual(self.owner.events[-1], ("OFF",))
+
+    async def test_late_real_native_callback_can_converge_without_loosening_ocp_tolerance(self):
+        self._deadline_patch.stop()
+        self._deadline_patch = patch(
+            "application.main_guard_transaction.POSTWRITE_CONVERGENCE_S", 1.5)
+        self._deadline_patch.start()
+        async def delayed_ocp(value):
+            self.owner.events.append(("set_ocp", round(value, 3)))
+            async def publish():
+                await asyncio.sleep(0.8)
+                self.owner.live["ocp_readback_v2"] = value
+                self.owner.live["_meta"]["ocp_readback_v2"][
+                    "subscription_timestamp_monotonic"] += 1.0
+            asyncio.create_task(publish())
+        self.owner.set_ocp = delayed_ocp
+        result = await self.transact()
+        self.assertTrue(result.verified)
+        self.assertEqual(self.owner.events[-1], ("set_ocp", 5.1))
 
     async def test_unconfirmed_setter_fail_closed_and_no_commit(self):
         self.owner.mirror = False

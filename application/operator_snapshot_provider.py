@@ -226,7 +226,11 @@ class OperatorSnapshotProvider:
         fresh = self._source.freshness(live, ("switch", "battery_voltage", "current", "protection_code", "regulation_code"))
         state = self._state(hmi, live, fresh)
         stage = str(getattr(self._source.controller(), "current_stage", "") or "")
-        if not stage:
+        if self._source.quarantine_reason() is not None:
+            # The durable safety state takes precedence over the last saved
+            # charge stage. Do not claim AUTO MAIN is still running.
+            stage = str(getattr(hmi, "title", "КАРАНТИН D084")).removeprefix("RD6018 · ")
+        elif not stage:
             stage = str(getattr(hmi, "title", "IDLE") or "IDLE")
         faults = self._faults(live, hmi)
         diagnostics = self._diagnostics(live, faults=faults)

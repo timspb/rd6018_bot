@@ -72,6 +72,61 @@ class OperatorSnapshotProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state.authority.value, "manual")
         self.assertEqual(state.psu_temp_c, 33.0)
         self.assertEqual(state.progress, "")
+    async def test_durable_d084_quarantine_overrides_active_stale_main_session(self):
+        from application.session_recovery_guard import (
+            RecoveryGuardState, SessionRecoveryGuard,
+        )
+        data = live(
+            switch="off", battery_voltage=13.54, current=0.0,
+            is_cv="on", is_cc="off",
+        )
+        app = _App(data)
+        app.charge_controller = type("Controller", (), {
+            "is_active": True,
+            "current_stage": "Main Charge",
+            "battery_type": "EFB",
+            "ah_capacity": 65,
+            "ui_support_snapshot": lambda self: {
+                "runtime_evidence_available": True,
+                "metrics": {"current_min_a": 0.25},
+            },
+        })()
+        app.session_recovery_guard = SessionRecoveryGuard(
+            initial_state=RecoveryGuardState(
+                True, "main_guard_current_ocp_transaction_unconfirmed:OCP_readback_mismatch"
+            )
+        )
+        source = OperatorReadSource(app)
+        provider = OperatorSnapshotProvider(source)
+        snapshot = await provider.get_operator_snapshot()
+        state = provider.hmi_state_from_snapshot(snapshot)
+        actions = await provider.get_operator_actions(snapshot=snapshot)
+        self.assertEqual(snapshot.state, "FAULT")
+        self.assertIn("D084", state.title)
+        self.assertIn("ОСТАНОВЛЕН", state.title)
+        self.assertIn("Iset/OCP", state.safety)
+        self.assertNotIn("Imin 0.25", state.stage_status)
+        self.assertFalse(state.output_on)
+        self.assertFalse(snapshot.snapshot.safety.allowed)
+        actions_set = {x.action.value for x in actions.available_actions}
+        self.assertNotIn("start_charge", actions_set)
+        self.assertNotIn("resume_charge", actions_set)
+        self.assertNotIn("pause_charge", actions_set)
+
+    async def test_quarantined_but_output_on_is_not_falsely_called_off(self):
+        from application.session_recovery_guard import (
+            RecoveryGuardState, SessionRecoveryGuard,
+        )
+        app = _App(live(switch="on", current=0.7))
+        app.session_recovery_guard = SessionRecoveryGuard(
+            initial_state=RecoveryGuardState(True, "unknown_protection_disagreement")
+        )
+        snapshot = await OperatorSnapshotProvider(OperatorReadSource(app)).get_operator_snapshot()
+        hmi = OperatorSnapshotProvider.hmi_state_from_snapshot(snapshot)
+        self.assertEqual(snapshot.state, "FAULT")
+        self.assertTrue(hmi.output_on)
+        self.assertIn("проверьте Output", hmi.title)
+
     async def test_idle_snapshot_is_read_only_and_maps_actions(self):
         provider = OperatorSnapshotProvider(OperatorReadSource(_App(live())))
         snapshot = await provider.get_operator_snapshot()

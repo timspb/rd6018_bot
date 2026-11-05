@@ -18,7 +18,7 @@ SaveSnapshot = Callable[[dict[str, Any]], Awaitable[None]]
 Now = Callable[[], float]
 MAX_READBACK_AGE_S = 10.0
 # ESP Native setter completion may precede its independent sensor callback.
-POSTWRITE_CONVERGENCE_S = 5.0
+POSTWRITE_CONVERGENCE_S = 18.0
 POSTWRITE_POLL_S = 0.25
 
 
@@ -90,6 +90,32 @@ def _positive_on_snapshot(live: Mapping[str, Any]) -> tuple[float, float, float]
     if actual_i is None or actual_i < 0 or programmed_i is None or programmed_ocp is None:
         raise MainGuardExecutionFault("canonical_readback_unavailable")
     return actual_i, programmed_i, programmed_ocp
+
+
+def _postwrite_native_setpoint_callbacks_advanced(
+    before: Mapping[str, Any], after: Mapping[str, Any],
+) -> bool:
+    """Require independent new Iset/OCP callbacks, not still-fresh old values.
+
+    A pre-write Native sample can remain under the ordinary 10-second age
+    limit after a successful setter. It is not the acknowledgement of that
+    setter. If provenance timestamps are missing, fail closed.
+    """
+    pre = before.get("_meta")
+    post = after.get("_meta")
+    if not isinstance(pre, Mapping) or not isinstance(post, Mapping):
+        return False
+    for key in ("set_current_readback_v2", "ocp_readback_v2"):
+        old, new = pre.get(key), post.get(key)
+        if not isinstance(old, Mapping) or not isinstance(new, Mapping):
+            return False
+        old_at = old.get("subscription_timestamp_monotonic")
+        new_at = new.get("subscription_timestamp_monotonic")
+        if (type(old_at) not in (int, float) or type(new_at) not in (int, float)
+                or not math.isfinite(old_at) or not math.isfinite(new_at)
+                or new_at <= old_at):
+            return False
+    return True
 
 
 async def execute_main_guard_reduction(
@@ -194,12 +220,22 @@ async def execute_main_guard_reduction(
                 if not isinstance(after, Mapping):
                     raise MainGuardExecutionFault("postflight_unavailable")
                 measured, actual_i, actual_ocp = _positive_on_snapshot(after)
-                if (abs(actual_i - current_target) <= READBACK_TOLERANCE_A
+                callbacks_advanced = _postwrite_native_setpoint_callbacks_advanced(
+                    before, after
+                )
+                if (callbacks_advanced
+                        and abs(actual_i - current_target) <= READBACK_TOLERANCE_A
                         and abs(actual_ocp - ocp_target) <= READBACK_TOLERANCE_A):
                     break
                 if asyncio.get_running_loop().time() >= deadline:
                     break
                 await asyncio.sleep(POSTWRITE_POLL_S)
+            if (not callbacks_advanced
+                    and abs(actual_i - current_target) <= READBACK_TOLERANCE_A
+                    and abs(actual_ocp - ocp_target) <= READBACK_TOLERANCE_A):
+                raise MainGuardExecutionFault(
+                    "postflight_native_setpoint_callbacks_not_advanced"
+                )
             postflight_now = float(now())
             updated = guard.commit(
                 proposal_id=proposal.proposal_id, now_s=postflight_now,
