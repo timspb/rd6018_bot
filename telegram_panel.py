@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 from collections import defaultdict
 from typing import Any, Awaitable, Callable, Dict, Optional
@@ -58,6 +59,10 @@ _TERMINAL_CALLBACKS = {
 
 # Navigation/detail/program callbacks are an operator workspace. Do NOT append a
 # dashboard after every click. The panel returns only when the workflow terminates.
+# Successful program START must publish a genuinely new L2 message below
+# the workflow; edit_message_* does not move an older panel in Telegram.
+_FRESH_START_CALLBACKS = {"v2_battery_start", "v2_quick_start", "v2_mix_start"}
+
 _WORKSPACE_CALLBACKS = {
     CHARGE_CALLBACK_DATA,
     BATTERIES_CALLBACK_DATA,
@@ -174,8 +179,9 @@ class TerminalPanelManager:
         user_id: int = 0,
         *,
         preserve_message_id: Optional[int] = None,
+        force_new: bool = False,
     ) -> int:
-        """Publish a fresh dashboard at the bottom and retire the previous panel."""
+        """Publish a terminal panel; START must create a new bottom message."""
         chat_id = int(chat_id)
         user_id = int(user_id or 0)
         async with self._locks[chat_id]:
@@ -185,7 +191,7 @@ class TerminalPanelManager:
                 or self.app.chat_dashboard.get(chat_id)
             )
             refresh = getattr(self.app, "_refresh_operator_panel", None)
-            if previous is not None and refresh is not None:
+            if previous is not None and refresh is not None and not force_new:
                 refreshed_id = await refresh(chat_id, user_id, int(previous))
                 if refreshed_id is not None:
                     panel_id = int(refreshed_id)
@@ -194,12 +200,15 @@ class TerminalPanelManager:
                     if user_id:
                         self.app.user_dashboard[user_id] = panel_id
                     return panel_id
-            new_id = await self.app._build_and_send_dashboard(
-                chat_id=chat_id,
-                user_id=user_id,
-                old_msg_id=None,
-                anchor_msg_id=None,
-            )
+            builder = self.app._build_and_send_dashboard
+            kwargs = dict(chat_id=chat_id, user_id=user_id,
+                          old_msg_id=None, anchor_msg_id=None)
+            # The current production dashboard may reuse the tracked old
+            # message even when old_msg_id is None. Its explicit fresh_message
+            # contract forces a Telegram send instead of an edit.
+            if force_new and "fresh_message" in inspect.signature(builder).parameters:
+                kwargs["fresh_message"] = True
+            new_id = await builder(**kwargs)
             new_id = int(new_id)
             self._panel_by_chat[chat_id] = new_id
             self.app.chat_dashboard[chat_id] = new_id
@@ -276,7 +285,9 @@ class TerminalPanelManager:
 
             if data in _TERMINAL_CALLBACKS:
                 self.leave_workspace(chat_id)
-                await self.ensure_last(chat_id, user_id)
+                await self.ensure_last(
+                    chat_id, user_id, force_new=data in _FRESH_START_CALLBACKS
+                )
                 return
 
             if _is_workspace_callback(data):

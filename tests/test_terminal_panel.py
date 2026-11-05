@@ -45,6 +45,7 @@ class FakeApp:
         self.next_panel = 100
         self.render_calls = []
         self.refresh_calls = []
+        self.fresh_calls = []
         self.notifications = []
         self.scheduled = []
 
@@ -54,8 +55,11 @@ class FakeApp:
         user_id,
         old_msg_id=None,
         anchor_msg_id=None,
+        fresh_message=False,
     ):
         self.render_calls.append((chat_id, user_id, old_msg_id, anchor_msg_id))
+        if fresh_message:
+            self.fresh_calls.append((chat_id, user_id))
         self.next_panel += 1
         panel_id = self.next_panel
         self.user_dashboard[user_id] = panel_id
@@ -97,6 +101,25 @@ class TerminalPanelTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(app.render_calls, [])
         self.assertEqual(app.bot.deleted, [])
 
+    async def test_program_start_publishes_new_bottom_panel_not_edit_old(self):
+        app = FakeApp()
+        manager = TerminalPanelManager(app)
+        manager.adopt(10, 20, 77)
+        new_id = await manager.ensure_last(10, 20, force_new=True)
+        self.assertEqual(new_id, 101)
+        self.assertEqual(app.fresh_calls, [(10, 20)])
+        self.assertEqual(app.refresh_calls, [])
+        self.assertEqual(app.bot.deleted, [(10, 77)])
+        self.assertEqual(manager.panel_id(10), 101)
+
+    def test_all_program_start_callbacks_force_fresh_publication(self):
+        from telegram_panel import _FRESH_START_CALLBACKS
+        self.assertEqual(
+            _FRESH_START_CALLBACKS,
+            {"v2_battery_start", "v2_quick_start", "v2_mix_start"},
+        )
+        self.assertTrue(_FRESH_START_CALLBACKS <= _TERMINAL_CALLBACKS)
+
     async def test_workspace_source_can_be_preserved_above_fresh_terminal_panel(self):
         app = FakeApp()
         manager = TerminalPanelManager(app)
@@ -107,6 +130,43 @@ class TerminalPanelTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(new_id, 77)
         self.assertEqual(app.bot.deleted, [])
         self.assertEqual(manager.panel_id(10), 77)
+
+    async def test_battery_start_callback_appends_panel_below_workflow(self):
+        from unittest.mock import Mock
+        from aiogram.types import CallbackQuery
+        app = FakeApp()
+        manager = TerminalPanelManager(app)
+        manager.adopt(10, 20, 77)
+        manager.enter_workspace(10)
+        callback = Mock(spec=CallbackQuery)
+        from types import SimpleNamespace
+        callback.message = SimpleNamespace(chat=SimpleNamespace(id=10))
+        callback.from_user = SimpleNamespace(id=20)
+        callback.data = "v2_battery_start"
+        await manager.after_event(callback)
+        self.assertFalse(manager.in_workspace(10))
+        self.assertEqual(manager.panel_id(10), 101)
+        self.assertEqual(app.fresh_calls, [(10, 20)])
+        self.assertEqual(app.refresh_calls, [])
+        self.assertEqual(app.bot.deleted, [(10, 77)])
+
+    async def test_nonstart_terminal_callback_keeps_refresh_compatibility(self):
+        from unittest.mock import Mock
+        from aiogram.types import CallbackQuery
+        app = FakeApp()
+        manager = TerminalPanelManager(app)
+        manager.adopt(10, 20, 77)
+        manager.enter_workspace(10)
+        callback = Mock(spec=CallbackQuery)
+        from types import SimpleNamespace
+        callback.message = SimpleNamespace(chat=SimpleNamespace(id=10))
+        callback.from_user = SimpleNamespace(id=20)
+        callback.data = "operator_done"
+        await manager.after_event(callback)
+        self.assertFalse(manager.in_workspace(10))
+        self.assertEqual(manager.panel_id(10), 77)
+        self.assertEqual(app.refresh_calls, [(10, 20, 77)])
+        self.assertEqual(app.fresh_calls, [])
 
     def test_program_live_mix_and_operator_submenus_are_workspace(self):
         for callback in (

@@ -501,8 +501,26 @@ class OperatorHmiTests(unittest.TestCase):
         app._format_stage_progress_line = lambda live: "<b>Обычный заряд</b>"
         state = build_operator_hmi_state(app, live())
         text = render_operator_panel(state)
-        self.assertIn("✅ Imin 0.22 A · ⏱ 2ч 02м", text)
+        self.assertIn("📉 Imin 0.22 A (наблюд.) · ⏱ 2ч 02м", text)
         self.assertIn("🎯 16.54 V · 1.01 A", text)
+
+    def test_cv_current_below_point_two_is_observed_minimum_not_finish(self):
+        controller = types.SimpleNamespace(
+            is_active=True,
+            current_stage="Mix Mode",
+            battery_type="Ca/Ca",
+            ah_capacity=72,
+            ui_support_snapshot=lambda: {
+                "metrics": {"current_min_a": 0.18, "seconds_since_current_min": 20},
+                "finish_hold_started_at": None,
+                "runtime_evidence_available": True,
+            },
+        )
+        app = FakeApp(observer=None, hands_off=False, controller_active=True)
+        app.charge_controller = controller
+        text = render_operator_panel(build_operator_hmi_state(app, live()))
+        self.assertIn("📉 Imin 0.18 A (наблюд.)", text)
+        self.assertNotIn("✅ Imin", text)
 
     def test_imin_timer_uses_current_minimum_start_time_for_fresh_display(self):
         controller = types.SimpleNamespace(
@@ -524,7 +542,7 @@ class OperatorHmiTests(unittest.TestCase):
         app.charge_controller = controller
         with patch("operator_hmi.time.time", return_value=10000):
             text = render_operator_panel(build_operator_hmi_state(app, live()))
-        self.assertIn("✅ Imin 0.22 A · ⏱ 2ч 02м", text)
+        self.assertIn("📉 Imin 0.22 A (наблюд.) · ⏱ 2ч 02м", text)
 
     def test_cv_missing_minimum_with_valid_runtime_evidence_is_not_yet_reached(self):
         controller = types.SimpleNamespace(
