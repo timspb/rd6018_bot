@@ -24,3 +24,14 @@ The running D203 remains unchanged. D137 preimage returned a blocker because the
 
 ## Evidence and continuation
 Historical D208 and D207 runbooks cover the exact serial and HA/SQLite observations. This change does not reconstruct old journal events, and does not restart the charge. Continue read-only review of Native callback provenance, register quantization and post-write timing. Keep the original dirty main checkout and all durable rollback snapshots intact. GitHub remote remains unsynchronized after the prior invalid HOME-PC credential.
+
+## D209 complete exact-source Linux acceptance
+- Exact code SHA: 601f119bbcfc0e431fa3667b71d241c42f2c1239.
+- Clean source cloned from user-owned local Git bundle in WSL /tmp/rd6018-d209-clean-repo.
+- Existing tools/node104_atomic_deploy.py source-only stage: /tmp/rd6018-d209-stage/release-601f119bbcfc0e431fa3667b71d241c42f2c1239-gm65f4m_.
+- source.tar SHA256 6e505a850ee0607e3df8488d070d6ef04c1ddd33aeb8b475b1db0c0c8099b81d.
+- RELEASE_MANIFEST.json SHA256 dd485dc3333f6ee47a6aa6807145812c0b75e05368cb071ee2057d0735889c6c. STAGED_OK present and zero generated __pycache__ in the pristine source stage.
+- Full Linux suite on separate disposable tree copy: 3058 PASSED, 1680 subtests PASSED, 10 SKIPPED, 5 WARNINGS, 0 FAILED/ERROR, exit 0 in 152.37 seconds. Exact log /tmp/rd6018-d209-full-test.log.
+- This is an exact source-only PASS, not a production D209 deployment. D084 still blocks D137 current-production preimage, which rejected retired-session/verified-OFF identity. The existing D203 service is not restarted or cleared. No charging hardware commands.
+- Immediate Telegram incident message was separately and successfully sent from the existing bot after authenticating current D084 and fresh HA Output OFF/0V/0A, without rearming or changing the charger. Future D209 message path itself remains pending live deployment.
+- To install safely, first resolve D084 through the normal explicit owner/recovery process and preserve full charge history and rollback; next require independent OFF/D137/D138/D140/D142 and the single D090-locked successor path. Do not rewrite the current D084 guard, disable fail-closed checks or manually make the D137 preimage pass.
