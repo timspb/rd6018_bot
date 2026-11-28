@@ -8623,3 +8623,8 @@ Verified via GitHub PR registry and fresh remote refs: **121 → 13 branches; 10
 ## 2026-11-29 - PR consolidation, first tranche
 
 Baseline 9b5a3bf4; 13 remote refs, nine open PRs. PR #59 historical node101 audit preserved separately in docs/assistant/NODE101_LEGACY_ERADICATION_20261010.md; node104 remains sole production target. PR #183 all five non-document paths byte-identical to slot28; B1052 historical evidence already in both ledgers. #185 and #187 differences retain later additive Native/START admission fixes; #188 differences retain later D084 read-only clearance. #179 contains a real missing OFF confirmation check and retry-loop regression; retain pending source correction and emulator acceptance. #137, #180, #182 remain under review. No runtime, firmware or physical changes.
+
+
+## 2026-11-29 - D176 regression restored during branch consolidation
+
+PR #179 selective restoration: strict True OFF confirmation and existing OFF_PENDING retry loop; no OVP/OCP dependency restored. Two regression cases restored. Independent Windows fake-only tests: 52 PASS, 3 subtests PASS (live adoption, verified OFF, managed MIX adoption/hardening, adopted MIX observe/off); diff check PASS. No deployment or physical acceptance. Branch #179 superseded by this correction. Full emulator acceptance remains mandatory before installation.
