@@ -1,0 +1,59 @@
+# Тип транспорта
+# Transport type
+type: esphome
+connection:
+  # Адрес ESPHome API
+  # ESPHome API address
+  host: ""
+  # Порт ESPHome native API, TCP
+  # ESPHome native API port, TCP
+  port: 0
+  # API использует Noise-шифрование
+  # API uses Noise encryption
+  encrypted: true
+  # Имя переменной окружения с ключом шифрования
+  # Environment variable containing the encryption key
+  key_env: ESPHOME_API_KEY
+
+# Имена объектов ESPHome; при изменении прошивки обновляется только этот mapping
+# ESPHome object names; firmware changes update only this mapping
+entities:
+  control_output: output
+  control_voltage: output_voltage
+  control_current: output_current
+  voltage: output_voltage
+  current: output_current
+  temperature: temperature
+  temp_int: temperature_internal_v2
+  temp_ext: temperature_external_v2
+  power: output_power_v2
+  protection_code: protection_status_code
+  regulation_code: regulation_mode_code
+  switch: output
+  take_ok: take_ok_v2
+  take_out: take_out_v2
+  boot_power: boot_power_v2
+  battery_voltage: battery_voltage
+  output_state: output_state_code_v2
+  output_command_status: rd6018_output_command_status
+  configured_voltage: set_voltage_readback_v2
+  configured_current: set_current_readback_v2
+  ovp: ovp_readback_v2
+  ocp: ocp_readback_v2
+  autonomous_mode: safety_autonomous_mode
+
+# Native ESPHome safety-lease objects. These are not HA entity IDs.
+edge_entities:
+  edge_lease_renew: safety_lease_renew
+  edge_lease_disarm: safety_lease_disarm
+  edge_lease_release_to_hands_off: safety_lease_release_to_hands_off
+  edge_lease_adopt_live_output: safety_lease_adopt_live_output
+  edge_autonomous_enter: safety_enter_autonomous
+  edge_autonomous_exit: safety_exit_autonomous
+  edge_lease_armed: safety_lease_armed
+  edge_lease_tripped: safety_lease_tripped
+  edge_boot_quarantine: safety_boot_quarantine
+  edge_lease_generation: safety_lease_generation
+  edge_modbus_age: safety_modbus_age
+  edge_lease_remaining: safety_lease_remaining
+  edge_lease_ttl: safety_lease_ttl
