@@ -18,3 +18,5 @@
 При появлении реального случая использовать этот справочник и историю в cases/. Актуальные случаи — CURRENT_CHECKPOINT.md. Для дифференциальной диагностики см. PRACTICAL_DIAGNOSTIC_DECISIONS.md. Не менять RD6018, не включать оборудование, не назначать специальные опыты.
 
 Критерии продолжения и прекращения MAIN/MIX/восстановления: PRACTICAL_CHARGE_ENDPOINTS.md. Различать PROFILE_COMPLETE, TARGET_UNESTABLISHED, DATA_INVALID, LIMIT_STOP, SAFETY_STOP; это описательные статусы, не изменение кода.
+
+Выбор восстановительного воздействия и границы переноса малых токов/импульсов: PRACTICAL_RECOVERY_METHODS.md.

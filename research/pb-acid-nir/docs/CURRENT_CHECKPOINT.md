@@ -1,7 +1,7 @@
 # CURRENT_CHECKPOINT — актуальное состояние
 29.11.2026. CURRENT_STAGE: D11_PRACTICAL_MAINTENANCE.
 CURRENT_LIBRARY: KNOWLEDGE_START.md.
-CURRENT_PRACTICAL: PRACTICAL_CHARGE_DECISIONS.md; PRACTICAL_DIAGNOSTIC_DECISIONS.md; PRACTICAL_CHARGE_ENDPOINTS.md.
+CURRENT_PRACTICAL: PRACTICAL_CHARGE_DECISIONS.md; PRACTICAL_DIAGNOSTIC_DECISIONS.md; PRACTICAL_CHARGE_ENDPOINTS.md; PRACTICAL_RECOVERY_METHODS.md.
 ACTIVE_CASE: CASE-002 — локальная карточка текущего наблюдения, результат UNKNOWN; следующие данные от владельца. CASE-001 исторический.
 NEXT_ACTION: при реальном случае анализ данных и решение по PRACTICAL_WORKFLOW.md; иначе адресный поиск практически полезных источников. При отсутствии полезного нового вопроса не создавать отчёт ради отчёта. P4/P5 не являются обязательной программой.
 Оборудование: RD6018; Кулон-820 ручной, не интегрирован, прошивка не уточнена; БВ-600 перспективный. Точная модель Leoch 72Ah не установлена. Никаких физических действий или изменений кода без отдельной задачи.

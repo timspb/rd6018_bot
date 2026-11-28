@@ -14,8 +14,8 @@
     },
     {
       "path": "docs/01_SOURCES.md",
-      "bytes": 37173,
-      "sha256": "fb0a432862a36e703242bb26fbdedcba5d721c8c7583303bc591e73d12464279"
+      "bytes": 38282,
+      "sha256": "5f3761d48832f0cf6ddc7cb686e77bee4794f99959cf82c41917f9523c68cb58"
     },
     {
       "path": "docs/02_EXPERIMENTS.md",
@@ -74,8 +74,8 @@
     },
     {
       "path": "docs/13_R10_DESULFATION.md",
-      "bytes": 9321,
-      "sha256": "a23ac98e9c707de6b95ac1538a781f6cfbd92555f02cb78abec48575b5fc0d2a"
+      "bytes": 10897,
+      "sha256": "34c4bbb1244101f6a5e182ca3f09739ac01c4460d6448d4d76847deadc438fb1"
     },
     {
       "path": "docs/14_R11_CAPACITY_PEUKERT.md",
@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 21378,
-      "sha256": "ed993802c42a7f370af104425c8a8704af83bc758c59546ad3da4415e8b541b1"
+      "bytes": 22327,
+      "sha256": "cba2595aed6642c042addda0204cb7e5337cef60700a190e9c74c37b7dcb37c5"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -329,8 +329,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 2097,
-      "sha256": "5fa4703252f44e7b43288fe2540953aa73a8e36faf6289ddda672cd1901803bf"
+      "bytes": 2128,
+      "sha256": "759d5f5df0453fdd450d6e50984c2aef6242902608db66063139bc954173b85e"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -359,8 +359,8 @@
     },
     {
       "path": "docs/KNOWLEDGE_START.md",
-      "bytes": 5484,
-      "sha256": "fa696a63df13b76fbbedc5147e0124cf9f59f2f3cb80a9abc209d47db0cc6008"
+      "bytes": 5921,
+      "sha256": "a4691f6c3df1944ab6f4e759a5840c4de6a349ec5681c49a96d656ad3c815841"
     },
     {
       "path": "docs/KNOWLEDGE_SUPPLEMENT.md",
@@ -374,18 +374,28 @@
     },
     {
       "path": "docs/PRACTICAL_CHARGE_DECISIONS.md",
-      "bytes": 7367,
-      "sha256": "c285ac49ece29ed3e68eaabe33a64ff6e267978f11a2f3729acfdcc359a2b549"
+      "bytes": 7547,
+      "sha256": "fc25e3514542092e488832e7522a130795576e2301e3a038261aad262b4dc6b9"
     },
     {
       "path": "docs/PRACTICAL_CHARGE_ENDPOINTS.md",
-      "bytes": 11062,
-      "sha256": "aee20882c2a7bb82edca89765bc1b5bddf54ba616a646f23c377d8532d7aad4f"
+      "bytes": 11525,
+      "sha256": "c2b17f519915985d94e1c42f274c75c49d28e23be58e185210b24bc099b9009c"
     },
     {
       "path": "docs/PRACTICAL_DIAGNOSTIC_DECISIONS.md",
       "bytes": 8008,
       "sha256": "d6fd2c94c6605b301bd5e3785e3d98a9e453030ec598cc7dc3181ddd443d439f"
+    },
+    {
+      "path": "docs/PRACTICAL_RECOVERY_METHODS.md",
+      "bytes": 10372,
+      "sha256": "552227c8d3613c6957387241f777f906521f8ccdfdfd7c464558c9a0c7412e94"
+    },
+    {
+      "path": "docs/PRACTICAL_SHI_2013.md",
+      "bytes": 5634,
+      "sha256": "4965196de91d3d4d5c656fcec8eaddc48db2e9c57f1f8ce4258b1f90b2cfdbea"
     },
     {
       "path": "docs/PRACTICAL_WORKFLOW.md",
