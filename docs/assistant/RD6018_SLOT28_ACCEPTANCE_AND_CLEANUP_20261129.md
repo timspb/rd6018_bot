@@ -27,3 +27,7 @@
 
 ## Next work
 Continue independently with the remaining P3/P8 physical/architecture checklist under the canonical program; evaluate sustained MAIN and MIX separately. Before any new release, require exact full dryrun, source-paired D145 stage, fresh OFF proof, preserved rollback and live post-deployment Native verification.
+
+## 2026-11-29 — cleanup completed and remote source published
+
+node104: D144 historical slots 22–26 and inactive staging/candidates archived to HOME-PC with verified SHA-256, then removed from node104. Immediate rollback slots 27/28, D090/D144 transaction journals, production app/venv/state/.env and firmware retained. Free disk increased from 734 MiB to about 3.7 GiB; bot.service remained active with MainPID 455198 and NRestarts=0. HOME-PC: 770 dirty WIP files preserved in stash and independent tracked/untracked archives; active checkout clean on slot28 source. 2437 old log files (~1.14 GB) moved into SHA-verified compressed archive; caches and redundant staged-source copies removed. Canonical archive index: E:/CODEX/rd6018_dryrun_20261128/HOUSEKEEPING_INDEX_20261129.md. Exact local source published on GitHub branch `feat/rd6018-slot28-physical-acceptance-20261129` at 7848a66c, without changing main or PR #182. This cleanup does not advance outstanding P3/P8 acceptance.
