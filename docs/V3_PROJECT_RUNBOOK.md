@@ -8618,3 +8618,8 @@ node104: D144 historical slots 22–26 and inactive staging/candidates archived 
 ## 2026-11-29 — GitHub branches normalized
 
 Verified via GitHub PR registry and fresh remote refs: **121 → 13 branches; 108 removed**. Remaining: `main`, separate NIR, accepted slot28 release branch, nine open PR heads and the required intermediate base for PR #183. Closed/merged obsolete branch labels deleted; the distinct `docs/task-completion-20261126` guidance was integrated into active `AGENTS.md` before removing that branch. Exact audit: `docs/assistant/RD6018_GITHUB_BRANCH_CLEANUP_20261129.md`. No open PR or node104 runtime changes.
+
+
+## 2026-11-29 - PR consolidation, first tranche
+
+Baseline 9b5a3bf4; 13 remote refs, nine open PRs. PR #59 historical node101 audit preserved separately in docs/assistant/NODE101_LEGACY_ERADICATION_20261010.md; node104 remains sole production target. PR #183 all five non-document paths byte-identical to slot28; B1052 historical evidence already in both ledgers. #185 and #187 differences retain later additive Native/START admission fixes; #188 differences retain later D084 read-only clearance. #179 contains a real missing OFF confirmation check and retry-loop regression; retain pending source correction and emulator acceptance. #137, #180, #182 remain under review. No runtime, firmware or physical changes.
