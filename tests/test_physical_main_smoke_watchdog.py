@@ -48,6 +48,7 @@ class StopOnlyWatchdogTests(unittest.IsolatedAsyncioTestCase):
             result = await run_monitor(stop=stop)
         self.assertEqual(result, ("finished", False))
 
+    @unittest.skipUnless(os.name == "posix", "POSIX pipe select")
     async def test_real_pipe_parent_eof_wakes_watcher(self):
         r, w = os.pipe()
         os.close(w)
@@ -71,6 +72,7 @@ class StopOnlyWatchdogTests(unittest.IsolatedAsyncioTestCase):
                 "0::/system.slice/rd6018-main-smoke-stop.service\n")
             _require_independent_cgroup(54321, proc_root=root)
 
+    @unittest.skipUnless(os.name == "posix", "POSIX pipe select")
     async def test_real_pipe_expiry_is_bounded(self):
         r, w = os.pipe()
         try:

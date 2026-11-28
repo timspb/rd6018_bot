@@ -58,18 +58,23 @@ async def run_one_client(
     initial = await asyncio.wait_for(stop(), timeout=ARM_TIMEOUT_S)
     if not _verified(initial):
         raise RuntimeError("initial independent OFF not proven")
-    writer.write(b"READY\n")
-    await writer.drain()
+    # Once READY can reach the owner, every exit must attempt independent OFF,
+    # including a connection reset during READY delivery or during the hold.
     try:
+        writer.write(b"READY\n")
+        await writer.drain()
         line = await asyncio.wait_for(reader.readline(), timeout=HOLD_DEADLINE_S)
         reason = "finished" if line == b"FINISHED\n" else (
             "owner_lost" if line == b"" else "invalid_signal")
     except asyncio.TimeoutError:
         reason = "deadline"
-    final = await asyncio.wait_for(stop(), timeout=ARM_TIMEOUT_S)
+    except ConnectionError:
+        reason = "owner_lost"
+    finally:
+        final = await asyncio.wait_for(stop(), timeout=ARM_TIMEOUT_S)
     ok = _verified(final)
-    writer.write(("STOP_RESULT " + reason + " " + str(int(ok)) + "\n").encode())
     try:
+        writer.write(("STOP_RESULT " + reason + " " + str(int(ok)) + "\n").encode())
         await writer.drain()
     except ConnectionError:
         pass

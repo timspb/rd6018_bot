@@ -66,9 +66,9 @@ class RestoreOnlyProofTests(unittest.TestCase):
         original_iterdir = Path.iterdir
         original_read_bytes = Path.read_bytes
         def iterdir(p):
-            return iter([Path("/proc/42")]) if str(p)=="/proc" else original_iterdir(p)
+            return iter([Path("/proc/42")]) if p == Path("/proc") else original_iterdir(p)
         def read_bytes(p):
-            if str(p)=="/proc/42/cmdline":
+            if p == Path("/proc/42/cmdline"):
                 return str(owner.root / "app/bot.py").encode() + b"\x00"
             return original_read_bytes(p)
         with patch.object(Path,"iterdir",iterdir), patch.object(Path,"read_bytes",read_bytes):

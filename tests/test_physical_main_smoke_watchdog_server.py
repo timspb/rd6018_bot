@@ -2,13 +2,15 @@ RD6018_TEST_TIER = "software"
 RD6018_TEST_PLATFORM = "posix"
 
 import asyncio
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from tools.physical_main_smoke_watchdog_server import run_one_client
+if os.name == "posix":
+    from tools.physical_main_smoke_watchdog_server import run_one_client
 
 
 def proof(ok=True):
@@ -16,9 +18,11 @@ def proof(ok=True):
                            protection_normal=ok, lease_disarmed=ok)
 
 
+@unittest.skipUnless(os.name == "posix", "POSIX AF_UNIX watchdog server")
 class DetachedOneShotTests(unittest.IsolatedAsyncioTestCase):
     async def case(self, payload, *, timeout=0.1, stop=None):
         events = []
+        completed = asyncio.Event()
         stop = stop or AsyncMock(return_value=proof())
         async def handler(reader, writer):
             try:
@@ -28,7 +32,12 @@ class DetachedOneShotTests(unittest.IsolatedAsyncioTestCase):
                 events.append(("ERROR", type(exc).__name__))
             finally:
                 writer.close()
-                await writer.wait_closed()
+                try:
+                    await writer.wait_closed()
+                except ConnectionError:
+                    pass
+                finally:
+                    completed.set()
 
         with tempfile.TemporaryDirectory() as tmp:
             path = str(Path(tmp) / "smoke.sock")
@@ -48,11 +57,22 @@ class DetachedOneShotTests(unittest.IsolatedAsyncioTestCase):
                     if payload is not None:
                         writer.close()
                     await writer.wait_closed()
-                    await asyncio.sleep(0)
+                    await asyncio.wait_for(completed.wait(), 2)
             finally:
                 server.close()
                 await server.wait_closed()
         return ready, result, events, stop
+
+    async def test_reset_during_ready_still_requests_off(self):
+        reader = asyncio.StreamReader()
+        reader.feed_data(b"ARM\n")
+        writer = SimpleNamespace(write=lambda data: None,
+                                 drain=AsyncMock(side_effect=ConnectionResetError))
+        stop = AsyncMock(return_value=proof())
+        result = await run_one_client(reader, writer, stop=stop,
+                                      credentials=lambda w: (123, 456, 789))
+        self.assertEqual(result, ("owner_lost", True))
+        self.assertEqual(stop.await_count, 2)
 
     async def test_normal_finish_proves_off_twice(self):
         ready, result, events, stop = await self.case(b"FINISHED\n")

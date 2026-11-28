@@ -8638,3 +8638,8 @@ Restored 2.3-ha-canonical project identity, minimum/default ESPHome 2026.9.1, Na
 ## 2026-11-29 - historical branch ancestry consolidation
 
 Reviewed #180 MAIN Imin hold (signal analyzer, trace and stability tests identical; runtime owner extraction preserved), #182 modularization source (891/926 PR paths identical; 35 differ through later source/contract/document revisions). B1051 evidence restored. Merge 0a4ede35 preserves both complete historical PR tips and prior main ancestry in the active slot28-derived candidate using an explicit current-tree resolution; tree e9ac0032 unchanged. This is history consolidation, not replay of old patches or a production release. Canonical execution plan P9 explicitly holds final main merge until P3/P8; main remains unchanged. NIR independent. Full isolated regression started; no result claimed here. Exact installed source ed0317a4 remains unchanged.
+
+
+## 2026-11-29 - consolidated regression repair
+
+PR #189 initial CI: ESPHome and Linux 3.12 PASS, Linux 3.10/3.11 failed owner-death watchdog fixture (1 failure each). Windows isolated discovery: 4222 tests, 6 errors, 183 skipped; actual Python 3.14. Corrected Windows Path fixture, marked real POSIX pipe/AF_UNIX cases platform-specific, synchronized watchdog test with handler completion, ensured independent final OFF attempt after READY even on transport reset, added reset regression. Targeted Windows 28 PASS, 8 platform skips, 14 subtests; WSL 3.12 36 PASS, 14 subtests, includes all virtual stack tests and POSIX cases. No hardware operations, no lease or owner changes. Full CI rerun required.
