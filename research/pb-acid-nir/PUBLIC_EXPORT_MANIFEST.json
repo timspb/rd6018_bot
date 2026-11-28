@@ -14,8 +14,8 @@
     },
     {
       "path": "docs/01_SOURCES.md",
-      "bytes": 40381,
-      "sha256": "6d239905d0f6656b44add792591a2c7da2519edf82e0f70cf055072ce774ab38"
+      "bytes": 41090,
+      "sha256": "9181d3a5cc89b5e5a843904c4e27d4334cd358200269b0ee9031b05b9dc75339"
     },
     {
       "path": "docs/02_EXPERIMENTS.md",
@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 24407,
-      "sha256": "145c55d8ac540962ac23e76f471794c55a7288d07e3ff4af8d6c155178bb4181"
+      "bytes": 24745,
+      "sha256": "19e7dc3cbe8d0773f03fbc9a76c3876282170426cf4c8e5218d06fccb3cae45e"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -374,8 +374,8 @@
     },
     {
       "path": "docs/PRACTICAL_CHARGE_DECISIONS.md",
-      "bytes": 7713,
-      "sha256": "c25e5bc04449c4cc793a34e2903bb8a7b002e4b2f3a9379fe23a983aa0c9751e"
+      "bytes": 11479,
+      "sha256": "c9f86664d95f1693b1d8af7b3ce3ddac30d7218329fd3e013c2cf30c95e11bc2"
     },
     {
       "path": "docs/PRACTICAL_CHARGE_ENDPOINTS.md",
