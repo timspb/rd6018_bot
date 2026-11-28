@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 24745,
-      "sha256": "19e7dc3cbe8d0773f03fbc9a76c3876282170426cf4c8e5218d06fccb3cae45e"
+      "bytes": 25056,
+      "sha256": "51a6cbb1e0000ebe56c65cf2a08a3652e190612c4b9de68fc3a6f08107c89069"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -359,8 +359,8 @@
     },
     {
       "path": "docs/KNOWLEDGE_START.md",
-      "bytes": 6815,
-      "sha256": "088620afbfe4ffb3144377b19c8d534240bbad6b9768266f06fdbca87e2ffefb"
+      "bytes": 7067,
+      "sha256": "990053e53c3d348c038e94b9a0e0c9527451384aa037910c4dda878bd2825257"
     },
     {
       "path": "docs/KNOWLEDGE_SUPPLEMENT.md",
@@ -409,13 +409,18 @@
     },
     {
       "path": "docs/PRACTICAL_SHI_2013.md",
-      "bytes": 5795,
-      "sha256": "da2e35d917e04b0ddeb56fd4266e035bbaf1ffcad658315ddcfd6fc9dca8e1e0"
+      "bytes": 6108,
+      "sha256": "bf38f3e6325114d9c998fa0a105919c87dab8d19878c27938bb060a083623d01"
+    },
+    {
+      "path": "docs/PRACTICAL_SHI_MODEL.md",
+      "bytes": 8418,
+      "sha256": "d71b34086b36ceb59203b927453fa44cbc20f1d46e1f8c28aedd2f77dfd1b687"
     },
     {
       "path": "docs/PRACTICAL_WOODBRIDGE.md",
-      "bytes": 8189,
-      "sha256": "15093c34b1090d75c44d135ba6341cfe6ec060d1bfc7d67f3d2cc716beb29a61"
+      "bytes": 8412,
+      "sha256": "1ae76ec7e479067ff124022bee4d0b1cc1160d6d0c42eaf9761971710f8f8e54"
     },
     {
       "path": "docs/PRACTICAL_WORKFLOW.md",
