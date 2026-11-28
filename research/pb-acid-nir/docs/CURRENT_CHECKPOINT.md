@@ -1,4 +1,7 @@
 # CURRENT_CHECKPOINT
+
+АКТУАЛЬНЫЙ ПРИОРИТЕТ D11: PRACTICAL_WORKFLOW.md. Прикладное обслуживание имеющихся АКБ, кейсы и адресное пополнение знаний. Самостоятельная программа P4/P5 больше не является задачей; архивные планы и 62/88 — историческая оценка доказательности, не показатель достижения прикладной цели. Физических действий без отдельной задачи не выполнять.
+
 CURRENT_LIBRARY: KNOWLEDGE_START.md — authoritative compact navigation; historical notes below, not current counts.
 CURRENT_STAGE: R20 PARTIAL / S5 — C01–C192/H01–H93; report 60_S5_P3_TRANSIENT_DIAGNOSTICS.md. RESEARCH_ACCEPTANCE.md 62/88.
 R19 REPORT: 22_R19_RECOVERY_DURABILITY.md. Two 40-cycle follow-ups found (Karami 2009 inverse charge, metric/n/EOL unclear; Lee 2023 extracted 2V cells, 89% rated at cycle40 with porosity loss); one non-monotonic 10-week four-Gel series without controls; Shi/Ferone/Rahn 2012/2013 one sulfated cell +41% after 313h but 64% nominal and 3 other cells dehydrated; PNNL 2022 aging benchmark 18–28 months/289–728 EFC. R18 erratum documents the missed Karami 40-cycle section.
