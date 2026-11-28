@@ -144,3 +144,5 @@ D11 (29.11.2026, решение владельца) — прикладное н�
 29.11.2026 — D11: functional assessment guide PRACTICAL_OUTCOME_ASSESSMENT.md; verified VARTA HTML about separate Start-Stop functions and handheld tester limitations, cross-linked previously recorded ET-B02 and reference capacity protocol. No new battery data, no physical tests or code changes. Previous GitHub/local manifests both 144 entries, hashes match.
 
 29.11.2026 — D11: Вудбридж, подтверждена библиография 1935, историческая выдержка, патент, границы математической эвристики и форумной трактовки CV. Полный оригинал не получен, W04 только поисковый фрагмент. PRACTICAL_WOODBRIDGE.md. Без новых уставок.
+
+29.11.2026 — D11: изучены главы5–6 Shi по архивному оригиналу, визуально таблицы6.1/6.2/6.5; разнесены эксперимент, модель и инженерные выводы, отмечено расхождение текста и табл.6.5. PRACTICAL_CHARGE_OBSERVABILITY.md. Без новых C/H/S, оборудования и уставок.
