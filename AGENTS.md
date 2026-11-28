@@ -235,3 +235,15 @@ The owner-approved HOME-PC batch `rd6018-mod-p0p9-batch-luna-20261118-01` is doc
 - AI можно отключить `RD6018_MODULE_AI=0` с последующим обычным перезапуском. Когда `integrations/ai` физически отсутствует в новой сборке, основное приложение обязано стартовать без него, не регистрируя AI routes/Telegram commands и не вызывая AI из зарядной политики. Удаление файлов действующего процесса, hot-unload и прямые действия менеджера по оборудованию запрещены.
 - Перед приёмкой нового необязательного модуля: source/fake enabled/disabled/physically-missing tests, shutdown, зависимости на уровне явных интерфейсов, UI отсутствие при disable и Guard/ExecutionPort regression. Полный релиз/бенч node104 остаётся отдельным P3/P8 HOLD.
 - Единственный актуальный P0–P9 чеклист содержит 104 пункта, 99 отмечены после source/fake B1040. Канонический блок синхронизирован в execution plan, master plan, handoff canon, runbook и current checkpoint. Принятая политика R16: OVP/OCP 1/2 — диагностические, 3/unknown nonzero fail-closed.
+
+## Autonomous task completion
+
+These rules apply to both the ChatGPT operator and Codex workers, within the existing user-authorized scope, canon, tool policy, and safety requirements.
+
+- For an implementation request, inspect the actual state, perform the next useful authorized action, verify the result, and update the relevant runbook/checkpoint. A status report, plan, launched process, or one passing test is not completion.
+- Continue within the assigned scope while a feasible action advances the requested outcome. Do not stop merely to ask whether to perform the next routine, reversible step. Keep updates concise, not the work.
+- Diagnose the exact cause of an error using the current environment, documented interfaces and evidence. Respect tool denials and explicit approval boundaries; do not invent blockers or bypass them. Continue independent authorized work when appropriate.
+- Reuse the existing owners and interfaces, avoid unnecessary layers or repeated proofs, and run tests that protect changed behavior and meaningful regressions. Do not weaken existing safeguards or confuse source acceptance with live deployment.
+- Stop at actual completion, a genuine blocker, a decision requiring user authority, or a verified handoff to an existing executor. For Wake Bridge work, verify the real launch, release the chat, then accept the actual report on completion and continue with the next useful authorized task. Do not duplicate running jobs or poll indefinitely.
+
+For RD6018, prioritize the current modularization checkpoint and meaningful ownership extraction. No task-completion instruction permits physical actuator changes, node104 deployment, weakening charge protections, or claiming physical acceptance without the canonical evidence and authorization.
