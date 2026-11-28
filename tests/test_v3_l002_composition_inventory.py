@@ -39,6 +39,7 @@ OWNERSHIP_AND_RUNTIME_COMPONENTS = {
 }
 
 PHYSICAL_VALIDATION_COMPONENTS = {
+    "install_main_smoke",
     "install_physical_test_control",
     "install_physical_test_control_d062",
     "install_physical_test_control_d062_delta",

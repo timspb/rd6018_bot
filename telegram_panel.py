@@ -23,6 +23,21 @@ class PanelLastMiddleware(BaseMiddleware):
         self.manager = manager
 
     async def _restore_panel(self, event: TelegramObject) -> None:
+        # A rejected callback must not publish the operator panel afterwards.
+        # Route-level chat ACL and post-handler presentation share the same
+        # canonical predicate; presentation is not an ACL bypass.
+        message = event.message if isinstance(event, CallbackQuery) else event
+        chat = getattr(message, "chat", None)
+        chat_id = getattr(chat, "id", None)
+        allowed = getattr(getattr(self.manager, "app", None), "_is_chat_allowed", None)
+        if chat_id is not None:
+            if not callable(allowed):
+                return
+            try:
+                if not allowed(int(chat_id)):
+                    return
+            except (TypeError, ValueError):
+                return
         try:
             await self.manager.after_event(event)
         except Exception as exc:

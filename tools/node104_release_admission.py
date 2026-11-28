@@ -11,6 +11,7 @@ from pathlib import PurePosixPath
 CONTROL_PREFIXES = (
     "runtime/charge/", "runtime/physical/", "runtime/safety/",
     "runtime_safety", "managed_runtime_safety.py", "application/safe_output_coordinator.py", "edge_safety_lease",
+    "physical_test_control_main_smoke.py", "tools/physical_main_smoke_",
     "application/execution_port.py", "application/controller_action_execution.py",
     "application/controller_session_retirement.py",
     "application/charge_stage_tick.py", "application/charge_session_tick.py",

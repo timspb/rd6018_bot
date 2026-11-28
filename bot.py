@@ -39,6 +39,7 @@ from physical_test_control import install_physical_test_control
 from physical_test_control_d062 import install_physical_test_control_d062
 from physical_test_control_d062_delta import install_physical_test_control_d062_delta
 from physical_test_control_diagnostic import install_physical_test_control_diagnostic
+from physical_test_control_main_smoke import install_main_smoke
 from physical_test_control_pb_mode import install_physical_test_control_pb_mode
 from physical_test_control_programmed_readback import (
     install_physical_test_control_programmed_readback,
@@ -186,6 +187,7 @@ class ProductionComposition:
         # reduction; the restart gate is bounded by an automatic 20 s cleanup if SIGKILL does
         # not arrive. No arbitrary actuator parameters are accepted from the client.
         install_physical_test_control_diagnostic(app, _physical_test_control)
+        install_main_smoke(app, _physical_test_control)
         # The semantic L2/L3 operator station is the final presentation layer. It is installed
         # after ownership and live-session wrappers so the panel describes their effective
         # semantics rather than leaking the underlying composition/debug UI. Managed Stop is
