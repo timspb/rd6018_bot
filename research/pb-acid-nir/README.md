@@ -1,9 +1,7 @@
-# Pb-Research — independent lead-acid research
+# Pb-Research — practical lead-acid battery library (D11)
 
-This branch stores a research-only documentation snapshot (2026-11-28), not a charger profile, production release, deployment or physical acceptance.
+Purpose: evidence-informed maintenance and recovery of actual batteries, not a mandatory laboratory research program. Start with docs/KNOWLEDGE_START.md, docs/CURRENT_CHECKPOINT.md, docs/PRACTICAL_WORKFLOW.md and docs/PRACTICAL_CHARGE_DECISIONS.md.
 
-Read docs/00_CANON.md, docs/HANDOFF_NEW_CHAT.md, docs/RUNBOOK.md, docs/OPERATOR_METHODS.md, docs/ROADMAP.md and reports R01–R20. R20 is PARTIAL; do not infer hardware approval.
+Historical scientific evidence and limits remain in the numbered reports and RESEARCH_ACCEPTANCE.md. No production changes, physical acceptance or authorization implied.
 
-Excluded: secret files, session files, Telegram raw caches/media, local cases, local Python environments and third-party PDF originals. Research citations use links/DOIs. Evidence statuses including PARTIAL are preserved. Some offline checks require separately obtained source PDFs.
-
-Local paths replaced with placeholders <RESEARCH_ROOT> and <LOCAL_SECRETS_FILE>; they are not executable defaults. No connection to RD6018/ESP/HA and no production merge implied.
+Excluded: raw sources, Telegram cache/media, local cases, sessions/secrets, archives, Python environments and derived SQLite. Local paths are placeholders.

@@ -1,11 +1,11 @@
 {
-  "date": "2026-11-28",
+  "date": "2026-11-29",
   "branch": "research/pb-acid-nir",
   "files": [
     {
       "path": "README.md",
-      "bytes": 844,
-      "sha256": "924edbd595910745732fdc3299d58b0c8f6ad81dc4d5939bd074fb3c2b4f042e"
+      "bytes": 638,
+      "sha256": "a52105f8feff3735e2557a635000548ccf98014f0025023c8b47993575ab8d43"
     },
     {
       "path": "docs/00_CANON.md",
@@ -314,13 +314,13 @@
     },
     {
       "path": "docs/AGENTS.md",
-      "bytes": 5230,
-      "sha256": "43637917115ba04d969831ca77dc72ffd4acadbe73d0d8d71d741c36dafd697a"
+      "bytes": 2080,
+      "sha256": "67bcd5911edb1a6961182c5c7fed449ef9fdc9cbf01d602d9410d72ebc9b20ed"
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 19846,
-      "sha256": "3489474fcb3ff7bdafb8b5fc6b0574241dc45b6dd2b93a2bdd772405d96fa906"
+      "bytes": 20363,
+      "sha256": "ac2011d9669c2144a7202b2c2d257104b72aa922673a0f09b8753be3ca967a39"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -329,8 +329,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 39054,
-      "sha256": "70665dfc552c30e88d67a1cf08fce946d6282bb134704f68ed70e506171dd063"
+      "bytes": 2044,
+      "sha256": "ab70f690af3766abf18816faf00ead3c5157e9269bf1e8bc97cd99787aa3573d"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -344,8 +344,8 @@
     },
     {
       "path": "docs/HANDOFF_NEW_CHAT.md",
-      "bytes": 28076,
-      "sha256": "7bd472a336773f54c0bb0c2f23ec90d51dcf48829e526e846f7c4b808b274eff"
+      "bytes": 2302,
+      "sha256": "9a2f92d07c93fe114f30b827040a2a155d8cca0b299ab4357ba2bfc78565d810"
     },
     {
       "path": "docs/HYPOTHESES.md",
@@ -359,8 +359,8 @@
     },
     {
       "path": "docs/KNOWLEDGE_START.md",
-      "bytes": 8078,
-      "sha256": "b6ff6e48059e0cf92ce56775f5885c6ac52fe1bd76d1b70995b3142699459149"
+      "bytes": 5335,
+      "sha256": "e8518e915005ec4decc3c1cc326073a167ab332a12ba245c34de75ca467f690e"
     },
     {
       "path": "docs/KNOWLEDGE_SUPPLEMENT.md",
@@ -369,8 +369,8 @@
     },
     {
       "path": "docs/OPERATOR_METHODS.md",
-      "bytes": 17570,
-      "sha256": "79b18f34704c2a28b837dd16715f812ff643af86e0f8787a27505f869be102b0"
+      "bytes": 17195,
+      "sha256": "6d0ad4c12f79c2ad3053f5fb884d86958236c2da1fca801fba0004cd1ec59513"
     },
     {
       "path": "docs/PRACTICAL_CHARGE_DECISIONS.md",
@@ -384,8 +384,8 @@
     },
     {
       "path": "docs/README.md",
-      "bytes": 4403,
-      "sha256": "18f9d136b20de4f1a7e5ec79628646c066e57b02b6e5eac5df9666091dab750e"
+      "bytes": 2471,
+      "sha256": "f572c0f6957c4e0726994b8aa20f8dc177aac4d255eefebd42b7b82c453a047b"
     },
     {
       "path": "docs/RESEARCH_ACCEPTANCE.md",
@@ -394,13 +394,13 @@
     },
     {
       "path": "docs/ROADMAP.md",
-      "bytes": 13386,
-      "sha256": "ddf3e3e9d68e6e461ecfb7793529ea5f6674dc1270afcfcefd4430d4d64cf082"
+      "bytes": 3921,
+      "sha256": "3111c845a6e28eeca84ac9d74611a73e89367fc46b3d8df261c88e23e7746990"
     },
     {
       "path": "docs/RUNBOOK.md",
-      "bytes": 17112,
-      "sha256": "9bfb197c43a2a0bfe6b2de0471ee1d88fbc7b1cbe7b56ac79ecf50b105456d9c"
+      "bytes": 3349,
+      "sha256": "6f44f7e53d9e617dcb3f00d6e88ea2fb7acf78103e2f43bfa80c1b67a3793229"
     },
     {
       "path": "docs/TELEGRAM_CONNECTOR.md",
