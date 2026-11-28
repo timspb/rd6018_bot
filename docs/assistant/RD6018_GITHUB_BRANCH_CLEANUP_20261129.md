@@ -39,3 +39,8 @@ All nine open PRs (#59, #137, #179, #180, #182, #183, #185, #187, #188) and thei
 - This was branch-label cleanup only; no force-push, rewrite, merge, PR closure, service restart, firmware flash, or physical START.
 - The accepted actual production source remains `ed0317a45620ab388d84b7e8be5d8523c0555257`; the published feature branch may have subsequent documentation commits.
 - This repository audit replaces the earlier counts (121 total / 118 other branches) in the previous temporary housekeeping reports.
+
+
+## 2026-11-29 - historical branch ancestry consolidation
+
+Reviewed #180 MAIN Imin hold (signal analyzer, trace and stability tests identical; runtime owner extraction preserved), #182 modularization source (891/926 PR paths identical; 35 differ through later source/contract/document revisions). B1051 evidence restored. Merge 0a4ede35 preserves both complete historical PR tips and prior main ancestry in the active slot28-derived candidate using an explicit current-tree resolution; tree e9ac0032 unchanged. This is history consolidation, not replay of old patches or a production release. Canonical execution plan P9 explicitly holds final main merge until P3/P8; main remains unchanged. NIR independent. Full isolated regression started; no result claimed here. Exact installed source ed0317a4 remains unchanged.
