@@ -188,6 +188,22 @@ class HassClient:
             return None
         return await reader()
 
+    async def get_native_physical_current_report(self) -> Tuple[Any, Dict[str, Any]] | None:
+        """Only the direct ESP physical backend may furnish measured R11 proof."""
+        from runtime.physical.connectors.esp_direct import ESPDirectConnector
+        if not isinstance(self._physical_backend, ESPDirectConnector):
+            return None
+        reader = getattr(self._physical_backend, "get_physical_current_report", None)
+        return await reader() if callable(reader) else None
+
+    async def get_native_physical_autonomous_report(self) -> Tuple[Any, Dict[str, Any]] | None:
+        """Native edge mode is authoritative; HA REST is never a fallback."""
+        from runtime.physical.connectors.esp_direct import ESPDirectConnector
+        if not isinstance(self._physical_backend, ESPDirectConnector):
+            return None
+        reader = getattr(self._physical_backend, "get_physical_autonomous_report", None)
+        return await reader() if callable(reader) else None
+
     def get_post_on_native_phase(self, receipt: Any) -> Dict[str, Any]:
         """Return only same-ESPDirectTransport callbacks; HA has no Native proof."""
         from runtime.physical.connectors.esp_direct import ESPDirectConnector

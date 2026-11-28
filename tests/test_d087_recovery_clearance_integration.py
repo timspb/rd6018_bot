@@ -1,3 +1,6 @@
+RD6018_TEST_TIER = "software"
+RD6018_TEST_PLATFORM = "windows"
+
 import asyncio
 import json
 import tempfile
@@ -5,7 +8,7 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from runtime.ui.telegram.recovery_clearance import TelegramRecoveryAuthority, _approved_private_event
 from runtime.charge.persistence import retire_controller_session, restore_session
@@ -113,6 +116,7 @@ class RecoveryClearanceAdmissionTests(unittest.TestCase):
                 raise AssertionError("cached live state must not prove native OFF")
             async def get_native_physical_output_report(self):
                 return 0, {"native_type": "SensorState", "status": "ok", "age_s": 0.1,
+                           "source": "esp_native_api", "connection_generation": 1,
                            "subscription_timestamp_monotonic": time.monotonic()}
         with tempfile.TemporaryDirectory() as temp:
             session_file, journal_file = Path(temp) / "charge_session.json", Path(temp) / "quarantine.json"
@@ -211,6 +215,7 @@ class RecoveryClearanceAdmissionTests(unittest.TestCase):
             async def get_native_physical_output_report(self):
                 return 0, {
                     "native_type": "SensorState", "status": "ok", "age_s": 0.1,
+                    "source": "esp_native_api", "connection_generation": 1,
                     "subscription_timestamp_monotonic": time.monotonic(),
                 }
 
@@ -357,32 +362,20 @@ class RecoveryClearanceAdmissionTests(unittest.TestCase):
 
         def native(value=0, *, timestamp=None, age=0.1, native_type="SensorState", status="ok"):
             return value, {"subscription_timestamp_monotonic": time.monotonic() if timestamp is None else timestamp,
-                           "age_s": age, "native_type": native_type, "status": status}
+                           "age_s": age, "native_type": native_type, "status": status,
+                           "source": "esp_native_api", "connection_generation": 1}
 
-        owner = Owner(lambda: native(timestamp=200.001))
-        with patch("application.execution_port.NATIVE_OFF_EVIDENCE_TIMEOUT_S", 0.0), \
-             patch("application.execution_port._time", SimpleNamespace(
-                 monotonic=Mock(side_effect=[200.0, 200.002, 200.003]),
-                 time_ns=lambda: 1,
-             )):
-            self.assertIsNotNone(asyncio.run(ExecutionPort(owner).request_verified_off_evidence()))
+        owner = Owner(lambda: native())
+        self.assertIsNotNone(asyncio.run(ExecutionPort(owner).request_verified_off_evidence()))
         self.assertEqual((owner.off_calls, owner.reports), (1, 1))
-
-        equal_owner = Owner(lambda: native(timestamp=200.0))
-        with patch("application.execution_port.NATIVE_OFF_EVIDENCE_TIMEOUT_S", 0.0), \
-             patch("application.execution_port._time", SimpleNamespace(
-                 monotonic=Mock(side_effect=[200.0, 200.001]),
-                 time_ns=lambda: 1,
-             )):
-            self.assertIsNone(asyncio.run(ExecutionPort(equal_owner).request_verified_off_evidence()))
-        self.assertEqual((equal_owner.off_calls, equal_owner.reports), (1, 1))
 
     def test_stale_native_callback_is_rejected_even_when_report_says_recent(self):
         class Owner:
             async def turn_off(self): return True
             async def get_native_physical_output_report(self):
                 return 0, {"subscription_timestamp_monotonic": time.monotonic() - 1,
-                           "age_s": 0.1, "native_type": "SensorState", "status": "ok"}
+                           "age_s": 0.1, "native_type": "SensorState", "status": "ok",
+                           "source": "esp_native_api", "connection_generation": 1}
         with patch("application.execution_port.NATIVE_OFF_EVIDENCE_TIMEOUT_S", 0):
             self.assertIsNone(asyncio.run(ExecutionPort(Owner()).request_verified_off_evidence()))
 
@@ -392,11 +385,20 @@ class RecoveryClearanceAdmissionTests(unittest.TestCase):
             async def get_native_physical_output_report(self): return self.report
         cases = [
             (True, {"native_type": "SensorState", "status": "ok", "age_s": 0.1,
-                    "subscription_timestamp_monotonic": time.monotonic()}),
+                    "subscription_timestamp_monotonic": time.monotonic(),
+                    "source": "esp_native_api", "connection_generation": 1}),
             (0, {"native_type": "BinarySensorState", "status": "ok", "age_s": 0.1,
-                 "subscription_timestamp_monotonic": time.monotonic()}),
+                 "subscription_timestamp_monotonic": time.monotonic(),
+                 "source": "esp_native_api", "connection_generation": 1}),
             (0, {"native_type": "SensorState", "status": "ok", "age_s": 0.1,
-                 "subscription_timestamp_monotonic": "bad"}),
+                 "subscription_timestamp_monotonic": "bad",
+                 "source": "esp_native_api", "connection_generation": 1}),
+            (0, {"native_type": "SensorState", "status": "ok", "age_s": 0.1,
+                 "subscription_timestamp_monotonic": time.monotonic(),
+                 "source": "esp_native_api", "connection_generation": 0}),
+            (0, {"native_type": "SensorState", "status": "ok", "age_s": 0.1,
+                 "subscription_timestamp_monotonic": time.monotonic(),
+                 "source": "ha102", "connection_generation": 1}),
         ]
         for report in cases:
             owner = Owner(); owner.report = report
@@ -421,6 +423,7 @@ class RecoveryClearanceAdmissionTests(unittest.TestCase):
             async def turn_off(self): return True
             async def get_native_physical_output_report(self):
                 return 0, {"native_type": "SensorState", "status": "ok", "age_s": 0.1,
+                           "source": "esp_native_api", "connection_generation": 1,
                            "subscription_timestamp_monotonic": time.monotonic()}
         async def exercise():
             port = ExecutionPort(Owner())

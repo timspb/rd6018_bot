@@ -48,6 +48,7 @@ class _OutputOwner:
     async def get_native_physical_output_report(self):
         return 0.0, {
             "native_type": "SensorState", "status": "ok", "age_s": 0.1,
+            "source": "esp_native_api", "connection_generation": 1,
             "subscription_timestamp_monotonic": time.monotonic(),
         }
 

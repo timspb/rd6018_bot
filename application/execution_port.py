@@ -499,8 +499,17 @@ class ExecutionPort:
         # retain a bounded diagnostic reason for the operator UI; this is
         # never usable as evidence or authorization to resume charging.
         self.last_off_clearance_failure = None
+        manager = getattr(self.app, "rd_control_mode_manager", None) if self.app is not None else None
+        autonomous = getattr(manager, "edge_autonomous", None) is True
+        if autonomous:
+            # AUTONOMOUS owns the hardware keypad and R18. A clearance is only
+            # retirement of an old managed session; it MUST NOT actuate the PSU.
+            # Reconcile exact, fresh Native R18 and measured I on one generation.
+            observe_after = _time.monotonic()
+        else:
+            observe_after = None
         try:
-            off_ok = await self.request_verified_off()
+            off_ok = True if autonomous else await self.request_verified_off()
         except Exception as exc:
             reason = " ".join(str(exc).split())[:120]
             self.last_off_clearance_failure = (
@@ -513,8 +522,16 @@ class ExecutionPort:
             self.last_off_clearance_failure = "turn_off_rejected"
             _clearance_logger.warning("CLEARANCE_OFF_FAILED step=turn_off_rejected")
             return None
-        off_completed_at = _time.monotonic()
+        off_completed_at = observe_after if autonomous else _time.monotonic()
         reader = getattr(self._execution_owner, "get_native_physical_output_report", None)
+        current_reader = getattr(self._execution_owner, "get_native_physical_current_report", None)
+        mode_reader = getattr(self._execution_owner, "get_native_physical_autonomous_report", None)
+        if autonomous and not callable(mode_reader):
+            self.last_off_clearance_failure = "native_autonomous_reader_missing"
+            return None
+        if autonomous and not callable(current_reader):
+            self.last_off_clearance_failure = "native_current_reader_missing"
+            return None
         if not callable(reader):
             self.last_off_clearance_failure = "native_reader_missing"
             _clearance_logger.warning("CLEARANCE_OFF_FAILED step=native_reader_missing")
@@ -551,14 +568,109 @@ class ExecutionPort:
                     fresh_by_clock = (valid_timestamp and
                                       0 <= _time.monotonic() - timestamp_value <= 8.0)
                     valid_value = output_value == 0.0
+                    native_provenance = (
+                        meta.get("source") == "esp_native_api"
+                        and type(meta.get("connection_generation")) is int
+                        and meta["connection_generation"] > 0
+                    )
+                    current_proven = not autonomous
+                    if (autonomous and valid_value and valid_timestamp and fresh_by_clock
+                            and valid_age and native_provenance):
+                        # Measured current is read only from the same live Native
+                        # connection, never from HA, a stale number, or a V/I guess.
+                        try:
+                            current_report = await current_reader()
+                            if not (isinstance(current_report, tuple) and len(current_report) == 2):
+                                raise ValueError("native current report unavailable")
+                            current_raw, current_meta = current_report
+                            if not isinstance(current_meta, Mapping):
+                                raise ValueError("native current metadata unavailable")
+                            current = finite_number(current_raw)
+                            current_stamp = finite_number(current_meta.get("subscription_timestamp_monotonic"))
+                            current_age = finite_number(current_meta.get("age_s"))
+                            current_proven = bool(
+                                current is not None and abs(current) <= 0.05
+                                and isinstance(current_meta, Mapping)
+                                and current_meta.get("source") == "esp_native_api"
+                                and current_meta.get("native_type") == "SensorState"
+                                and str(current_meta.get("status", "")).lower() == "ok"
+                                and current_meta.get("connection_generation") == meta["connection_generation"]
+                                and current_stamp is not None
+                                and current_stamp > off_completed_at
+                                and 0 <= _time.monotonic() - current_stamp <= 8.0
+                                and current_age is not None and 0 <= current_age <= 8.0
+                            )
+                            if current_proven:
+                                mode_report = await mode_reader()
+                                if not (isinstance(mode_report, tuple) and len(mode_report) == 2
+                                        and isinstance(mode_report[1], Mapping)):
+                                    current_proven = False
+                                else:
+                                    mode_value, mode_meta = mode_report
+                                    mode_stamp = finite_number(
+                                        mode_meta.get("subscription_timestamp_monotonic"))
+                                    mode_age = finite_number(mode_meta.get("age_s"))
+                                    current_proven = bool(
+                                        mode_value is True
+                                        and mode_meta.get("source") == "esp_native_api"
+                                        and mode_meta.get("status") == "ok"
+                                        and mode_meta.get("native_type") == "BinarySensorState"
+                                        and type(mode_meta.get("connection_generation")) is int
+                                        and mode_meta["connection_generation"] == meta["connection_generation"]
+                                        and mode_stamp is not None
+                                        and mode_stamp > off_completed_at
+                                        and 0 <= _time.monotonic() - mode_stamp <= 8.0
+                                        and mode_age is not None and 0 <= mode_age <= 8.0
+                                        and getattr(manager, "edge_autonomous", None) is True
+                                    )
+                            if current_proven:
+                                # Two independently awaited Native reads are not
+                                # atomic. Re-read R18 after current to reject a
+                                # keypad ON or Native reconnect during clearance.
+                                final_report = await reader()
+                                if not (isinstance(final_report, tuple)
+                                        and len(final_report) == 2
+                                        and isinstance(final_report[1], Mapping)):
+                                    current_proven = False
+                                else:
+                                    final_value, final_meta = final_report
+                                    final_stamp = finite_number(
+                                        final_meta.get("subscription_timestamp_monotonic"))
+                                    final_age = finite_number(final_meta.get("age_s"))
+                                    current_proven = bool(
+                                        finite_number(final_value) == 0.0
+                                        and final_meta.get("source") == "esp_native_api"
+                                        and final_meta.get("status") == "ok"
+                                        and final_meta.get("native_type") == "SensorState"
+                                        and type(final_meta.get("connection_generation")) is int
+                                        and final_meta["connection_generation"] == meta["connection_generation"]
+                                        and final_stamp is not None
+                                        and final_stamp >= timestamp_value
+                                        and final_stamp > off_completed_at
+                                        and 0 <= _time.monotonic() - final_stamp <= 8.0
+                                        and final_age is not None and 0 <= final_age <= 8.0
+                                    )
+                        except Exception:
+                            current_proven = False
                     if (valid_value and valid_timestamp and fresh_by_clock and valid_age
+                            and native_provenance and current_proven
                             and meta.get("native_type") == "SensorState"
                             and str(meta.get("status", "")).lower() == "ok"):
-                        return VerifiedOffEvidence(f"execution-port-off:{_time.time_ns()}", _time.monotonic())
+                        kind = "observed" if autonomous else "off"
+                        return VerifiedOffEvidence(f"execution-port-{kind}:{_time.time_ns()}", _time.monotonic())
+                    if autonomous and not current_proven:
+                        last_reason = "autonomous_native_zero_current_unproven"
+                        if asyncio.get_running_loop().time() >= deadline:
+                            self.last_off_clearance_failure = "native_evidence_timeout:" + last_reason
+                            return None
+                        await asyncio.sleep(min(NATIVE_OFF_EVIDENCE_POLL_INTERVAL_S,
+                                                max(0.0, deadline - asyncio.get_running_loop().time())))
+                        continue
                     last_reason = (
                         "native_state_invalid" if not valid_value else
                         "no_post_off_callback" if not valid_timestamp else
                         "native_callback_stale" if not (fresh_by_clock and valid_age) else
+                        "native_provenance_invalid" if not native_provenance else
                         "native_type_or_status_invalid"
                     )
             if asyncio.get_running_loop().time() >= deadline:

@@ -38,6 +38,13 @@ class ESPDirectConnector(IndependentPhysicalConnector):
         """Expose the read-only native ESPHome SensorState output report."""
         return await self.transport.get_physical_output_report()
 
+    async def get_physical_current_report(self) -> tuple[Any, dict[str, Any]]:
+        """Expose direct Native R11 measurement; never issue an actuator call."""
+        return await self.transport.get_physical_current_report()
+
+    async def get_physical_autonomous_report(self) -> tuple[Any, dict[str, Any]]:
+        return await self.transport.get_physical_autonomous_report()
+
     def get_post_on_native_phase(self, receipt: Any) -> dict[str, Any]:
         """Read cached callbacks from this connector's existing Native client."""
         return self.transport.get_post_on_native_phase(receipt)

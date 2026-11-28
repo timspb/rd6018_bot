@@ -343,6 +343,59 @@ class ESPHomeTransport(ReadOnlyTransport):
             return None, {**meta, "status": "invalid_value", "expected_values": [0, 1]}
         return value, meta
 
+    async def get_physical_current_report(self) -> tuple[Any, dict[str, Any]]:
+        """Read R11 measured current from the direct ESP Native subscription.
+
+        HA state, programmable-current setpoint and Modbus inferred zeros
+        are never accepted as physical current proof for D084 clearance.
+        """
+        live = await self.get_live_values()
+        meta = live.get("_meta", {}).get("current", {})
+        if not isinstance(meta, dict):
+            return None, {"status": "unknown"}
+        if self._reconnecting_subscription:
+            return None, {**meta, "status": "unknown"}
+        timestamp = meta.get("subscription_timestamp_monotonic")
+        age_s = (time.monotonic() - timestamp
+                 if isinstance(timestamp, (float, int)) and not isinstance(timestamp, bool)
+                 else None)
+        value = live.get("current")
+        if (meta.get("source") != "esp_native_api"
+                or meta.get("native_type") != "SensorState"
+                or meta.get("status") != "ok"
+                or type(meta.get("connection_generation")) is not int
+                or meta["connection_generation"] != self._native_connection_generation
+                or age_s is None or not 0 <= age_s <= 8.0
+                or isinstance(value, bool)):
+            return None, {**meta, "status": "unproven"}
+        try:
+            numeric = float(value)
+        except (TypeError, ValueError, OverflowError):
+            numeric = float("nan")
+        if not math.isfinite(numeric) or numeric < 0:
+            return None, {**meta, "status": "invalid_value"}
+        return numeric, {**meta, "age_s": age_s}
+
+    async def get_physical_autonomous_report(self) -> tuple[Any, dict[str, Any]]:
+        """Read actual persistent ESP Native autonomous-mode BinarySensorState."""
+        live = await self.get_live_values()
+        meta = live.get("_meta", {}).get("autonomous_mode", {})
+        if not isinstance(meta, dict) or self._reconnecting_subscription:
+            return None, {"status": "unknown"}
+        value = live.get("autonomous_mode")
+        stamp = meta.get("subscription_timestamp_monotonic")
+        age_s = (time.monotonic() - stamp
+                 if isinstance(stamp, (int, float)) and not isinstance(stamp, bool)
+                 else None)
+        if (type(value) is not bool or meta.get("status") != "ok"
+                or meta.get("source") != "esp_native_api"
+                or meta.get("native_type") != "BinarySensorState"
+                or type(meta.get("connection_generation")) is not int
+                or meta["connection_generation"] != self._native_connection_generation
+                or age_s is None or not 0 <= age_s <= 8.0):
+            return None, {**meta, "status": "unproven"}
+        return value, {**meta, "age_s": age_s}
+
     def get_post_on_native_phase(self, receipt: OutputCommandReceipt) -> dict[str, Any]:
         """Project callback records from this transport after an accepted ON/OFF."""
         from runtime.output.command_receipt_observation import same_observation_origin

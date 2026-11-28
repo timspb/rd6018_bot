@@ -464,6 +464,18 @@ class RuntimeSafetyGuard:
             return None
         return await reader()
 
+    async def get_native_physical_current_report(self):
+        """Read-only current evidence; bypass active guard read/actuation logic."""
+        reader = getattr(self.adapter, "get_native_physical_current_report", None)
+        if not callable(reader):
+            return None
+        return await reader()
+
+    async def get_native_physical_autonomous_report(self):
+        """Read-only delegation, never an active Safety guard inspection."""
+        reader = getattr(self.adapter, "get_native_physical_autonomous_report", None)
+        return await reader() if callable(reader) else None
+
     def get_post_on_native_phase(self, receipt: OutputCommandReceipt) -> Dict[str, Any]:
         """Expose ancillary post-ON evidence from the existing physical adapter."""
         reader = getattr(self.adapter, "get_post_on_native_phase", None)

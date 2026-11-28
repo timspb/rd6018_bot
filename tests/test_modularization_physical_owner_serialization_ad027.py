@@ -251,6 +251,7 @@ class PhysicalOwnerSerializationAD027Tests(unittest.IsolatedAsyncioTestCase):
             "age_s": 0.0,
             "native_type": "SensorState",
             "status": "ok",
+            "source": "esp_native_api", "connection_generation": 1,
         }))
         _, _, port = self.compose(hass)
         hass.release_off.set()
@@ -268,6 +269,7 @@ class PhysicalOwnerSerializationAD027Tests(unittest.IsolatedAsyncioTestCase):
             "age_s": 0.0,
             "native_type": "SensorState",
             "status": "ok",
+            "source": "esp_native_api", "connection_generation": 1,
         }))
         _, _, stale_port = self.compose(stale)
         stale.release_off.set()
@@ -284,6 +286,7 @@ class PhysicalOwnerSerializationAD027Tests(unittest.IsolatedAsyncioTestCase):
             "age_s": 0.0,
             "native_type": "SensorState",
             "status": "ok",
+            "source": "esp_native_api", "connection_generation": 1,
         }))
         _, _, port = self.compose(hass)
         hass.release_off.set()

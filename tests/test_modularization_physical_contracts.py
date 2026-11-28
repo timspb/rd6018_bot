@@ -116,6 +116,7 @@ class ModularizationPhysicalContractTests(unittest.TestCase):
                 "age_s": age,
                 "native_type": native_type,
                 "status": status,
+                "source": "esp_native_api", "connection_generation": 1,
             }
 
         accepted_owner = NativeOwner(lambda: report())
