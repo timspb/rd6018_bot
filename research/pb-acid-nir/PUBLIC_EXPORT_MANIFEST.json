@@ -14,8 +14,8 @@
     },
     {
       "path": "docs/01_SOURCES.md",
-      "bytes": 39576,
-      "sha256": "1573bc8c6820282aab50aa4cad19567eb4a42d60aa1dd536e803ddbf10d4fdc8"
+      "bytes": 40381,
+      "sha256": "6d239905d0f6656b44add792591a2c7da2519edf82e0f70cf055072ce774ab38"
     },
     {
       "path": "docs/02_EXPERIMENTS.md",
@@ -269,8 +269,8 @@
     },
     {
       "path": "docs/52_S5_TELEGRAM_CYCLING_EXTENSION.md",
-      "bytes": 5615,
-      "sha256": "59fae24de23a1d951bc18b74abb5566504568e4bcc17eb4e448c0db3e32360f4"
+      "bytes": 10320,
+      "sha256": "7b0380ccd7033205a024c106c0cee994800c4df1c30def15f048303c5a094409"
     },
     {
       "path": "docs/53_S5_CYBERPAPA_BEREGOK_AUDIT.md",
@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 23881,
-      "sha256": "44d22b910f3c93fdc0ceeebe6d7e473be907a8b5e861416f0e888229093c04b2"
+      "bytes": 24407,
+      "sha256": "145c55d8ac540962ac23e76f471794c55a7288d07e3ff4af8d6c155178bb4181"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -399,8 +399,8 @@
     },
     {
       "path": "docs/PRACTICAL_OUTCOME_ASSESSMENT.md",
-      "bytes": 9179,
-      "sha256": "5b469150fd6ee79edd033546d0789a22a2419989ab830088eae1afb83d0f71c5"
+      "bytes": 9822,
+      "sha256": "0d1346dfceda7c7221943a1a5b85f19a91eb28f2f43fe8cb7c6538492470af6e"
     },
     {
       "path": "docs/PRACTICAL_RECOVERY_METHODS.md",
