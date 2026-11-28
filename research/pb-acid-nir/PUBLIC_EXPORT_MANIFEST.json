@@ -14,8 +14,8 @@
     },
     {
       "path": "docs/01_SOURCES.md",
-      "bytes": 36790,
-      "sha256": "e3606ca1c418db82dad40c51eb46b60c74721244149d2b995406028ffde5c428"
+      "bytes": 37173,
+      "sha256": "fb0a432862a36e703242bb26fbdedcba5d721c8c7583303bc591e73d12464279"
     },
     {
       "path": "docs/02_EXPERIMENTS.md",
@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 19632,
-      "sha256": "c5321d3e41f4d4b76d4e98d822bce5650e6cf31d2b53c211c9f0f3c546f2ec4f"
+      "bytes": 19846,
+      "sha256": "3489474fcb3ff7bdafb8b5fc6b0574241dc45b6dd2b93a2bdd772405d96fa906"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -329,8 +329,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 38786,
-      "sha256": "44a67819b6ebdb1ed851f08ae0812bc6e0eb8a7817eb46df37ccddec3f1ea9ca"
+      "bytes": 39054,
+      "sha256": "70665dfc552c30e88d67a1cf08fce946d6282bb134704f68ed70e506171dd063"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -359,8 +359,8 @@
     },
     {
       "path": "docs/KNOWLEDGE_START.md",
-      "bytes": 7824,
-      "sha256": "765b4cbe0d7a9b2612c712498ae09285c9f80c7f28f3b2ce267e853d8684226d"
+      "bytes": 8078,
+      "sha256": "b6ff6e48059e0cf92ce56775f5885c6ac52fe1bd76d1b70995b3142699459149"
     },
     {
       "path": "docs/KNOWLEDGE_SUPPLEMENT.md",
@@ -373,9 +373,14 @@
       "sha256": "79b18f34704c2a28b837dd16715f812ff643af86e0f8787a27505f869be102b0"
     },
     {
+      "path": "docs/PRACTICAL_CHARGE_DECISIONS.md",
+      "bytes": 7045,
+      "sha256": "bf1b97968f248da02ac31a1327bf133736aa171ab04c5d16cba24c5f50d52c70"
+    },
+    {
       "path": "docs/PRACTICAL_WORKFLOW.md",
-      "bytes": 6654,
-      "sha256": "8d1be96efeedc882420496e59ff724db92e1c127a717bdfe51a42e5c0c4416fa"
+      "bytes": 6877,
+      "sha256": "63c571fd16ce7bbacb2b90031e431a4d93c423f0864373d6fe6f0176bb879b8f"
     },
     {
       "path": "docs/README.md",

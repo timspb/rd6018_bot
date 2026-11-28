@@ -1,5 +1,7 @@
 # CURRENT_CHECKPOINT
 
+CURRENT_PRACTICAL: PRACTICAL_CHARGE_DECISIONS.md — готов справочник решений D11; активный случай не подтверждён; следующая работа по реальной АКБ или адресному вопросу.
+
 АКТУАЛЬНЫЙ ПРИОРИТЕТ D11: PRACTICAL_WORKFLOW.md. Прикладное обслуживание имеющихся АКБ, кейсы и адресное пополнение знаний. Самостоятельная программа P4/P5 больше не является задачей; архивные планы и 62/88 — историческая оценка доказательности, не показатель достижения прикладной цели. Физических действий без отдельной задачи не выполнять.
 
 CURRENT_LIBRARY: KNOWLEDGE_START.md — authoritative compact navigation; historical notes below, not current counts.
