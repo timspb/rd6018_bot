@@ -20,3 +20,5 @@
 Критерии продолжения и прекращения MAIN/MIX/восстановления: PRACTICAL_CHARGE_ENDPOINTS.md. Различать PROFILE_COMPLETE, TARGET_UNESTABLISHED, DATA_INVALID, LIMIT_STOP, SAFETY_STOP; это описательные статусы, не изменение кода.
 
 Выбор восстановительного воздействия и границы переноса малых токов/импульсов: PRACTICAL_RECOVERY_METHODS.md.
+
+Оценка функциональной пригодности и эффекта восстановления раздельно: PRACTICAL_OUTCOME_ASSESSMENT.md.

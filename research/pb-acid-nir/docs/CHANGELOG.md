@@ -140,3 +140,7 @@ D11 (29.11.2026, решение владельца) — прикладное н�
 29.11.2026 — D11: получен PDF Shi 2013 от владельца, проверены таблица4.1/рис.4.4–4.7, уточнены пределы переноса, источник и hash. HOME-PC оригинал архивирован, SHA256 совпадает с вложением. C/H/S без изменения, без оборудования.
 
 29.11.2026 — D11: целевой обзор форума Электротранспорт, первичные сообщения Branimir 2018–2020, малые AGM 7Ah и S80; контрпримеры, метрол. ограничения и карта тем. PRACTICAL_ELECTROTRANSPORT.md. C/H/S и оборудование не изменены.
+
+29.11.2026 — D11: functional assessment guide PRACTICAL_OUTCOME_ASSESSMENT.md; verified VARTA HTML about separate Start-Stop functions and handheld tester limitations, cross-linked previously recorded ET-B02 and reference capacity protocol. No new battery data, no physical tests or code changes. Previous GitHub/local manifests both 144 entries, hashes match.
+
+29.11.2026 — D11: Вудбридж, подтверждена библиография 1935, историческая выдержка, патент, границы математической эвристики и форумной трактовки CV. Полный оригинал не получен, W04 только поисковый фрагмент. PRACTICAL_WOODBRIDGE.md. Без новых уставок.

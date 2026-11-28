@@ -183,3 +183,7 @@ D11 29.11.2026: Shi 2013, dissertation https://www.me.psu.edu/mrl/theses/YingShi
 Shi 2013 — полная диссертация предоставлена владельцем 29.11.2026, SHA256 d561d91922f7d0fbb7cce53e1e69bf705da6b2db8b5d17448ed952eb3318cc62, 126 страниц; визуально проверена глава 4 (таблица 4.1, рис.4.4–4.7). См. PRACTICAL_SHI_2013.md. Локальный архив sources/S5/Shi_2013_dissertation.pdf, SHA256 совпадает с вложением.
 
 Электротранспорт — раздел https://electrotransport.ru/index.php?board=73.0, Branimir https://electrotransport.ru/index.php?topic=60312.0; целевой обзор первичных постов 29.11.2026, см. PRACTICAL_ELECTROTRANSPORT.md. FORUM_OBSERVATION, без raw и вложений; не независимые научные исследования.
+
+D11 29.11.2026 — VARTA/Clarios, manufacturer HTML: https://www.varta-automotive.com/en/knowledge/articles/article-details/testing-the-battery---step-by-step ; https://www.varta-automotive.com/en/knowledge/articles/article-details/interpretation-of-battery-tests ; https://www.varta-automotive.com/en-gb/knowledge/articles/article-details/how-to-use-handheld-battery-tester . Sections on Start-Stop, test settings, estimated CCA vs laboratory measurement. No independent KW208 validation. PRACTICAL_OUTCOME_ASSESSMENT.md.
+
+Woodbridge J.L. 1935, Storage Battery Charging, Trans AIEE 54(5) 516–525; библиография подтверждена, оригинал пока недоступен. Историческая выдержка Commercial Radio 1935 и патент US4045721A, современная критика и форумная терминология — PRACTICAL_WOODBRIDGE.md.
