@@ -687,7 +687,7 @@ class ESPHomeTransport(ReadOnlyTransport):
                 "source_key": "output_state_code_v2" if source == "output_state" else source,
             }
             selected_meta = reads.get(source, (None, {}))[1]
-            for key in ("entity_type", "key", "device_id"):
+            for key in ("entity_type", "key", "device_id", "connection_generation"):
                 if key in selected_meta:
                     report[key] = selected_meta[key]
             if isinstance(updated, (int, float)) and not isinstance(updated, bool):

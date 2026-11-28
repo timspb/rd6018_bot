@@ -546,6 +546,33 @@ class ESPHomeTransportSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(_FakeClient.instances[0].button_commands, [])
         await transport.close()
 
+    async def test_physical_reports_preserve_native_generation_and_callback_time(self):
+        config = _config()
+        config.entities["autonomous_mode"] = "safety_autonomous_mode"
+        transport = ESPHomeTransport(config, RDConfig(60.0, 18.0, 1000.0))
+        try:
+            await transport._ensure_state_subscription()
+            mode = BinarySensorInfo(30, "safety_autonomous_mode")
+            transport.entities = (*transport.entities, mode)
+            transport._entities_by_key[30] = [mode]
+            transport._on_state(BinarySensorState(30, True))
+            generation = transport._native_connection_generation
+            for reader, expected, identity in (
+                (transport.get_physical_output_report, 0.0, ("SensorInfo", 3)),
+                (transport.get_physical_current_report, 0.0, ("SensorInfo", 2)),
+                (transport.get_physical_autonomous_report, True, ("BinarySensorInfo", 30)),
+            ):
+                value, meta = await reader()
+                self.assertEqual(value, expected)
+                self.assertEqual(meta["status"], "ok")
+                self.assertEqual(meta["connection_generation"], generation)
+                self.assertEqual(meta["subscription_timestamp_monotonic"],
+                                 transport._state_updated_at[identity])
+            live = await transport.get_live_values()
+            self.assertEqual(live["_meta"]["output_state_code_v2"]["connection_generation"], generation)
+        finally:
+            await transport.close()
+
     async def test_physical_output_report_fails_closed_for_unknown_stale_and_wrong_type(self):
         transport = ESPHomeTransport(_config(), RDConfig(60.0, 18.0, 1000.0))
         _FakeClient.emit_initial = False
@@ -610,7 +637,7 @@ class ESPHomeTransportSubscriptionTests(unittest.IsolatedAsyncioTestCase):
     async def test_native_autonomous_buttons_use_explicit_recipe_and_buttoninfo(self):
         from pathlib import Path
         import yaml
-        recipe = yaml.safe_load(Path("config/physical/esp128.yaml").read_text())
+        recipe = yaml.safe_load(Path("config/physical/esp128.yaml").read_text(encoding="utf-8"))
         self.assertEqual(recipe["edge_entities"]["edge_autonomous_enter"], "safety_enter_autonomous")
         self.assertEqual(recipe["edge_entities"]["edge_autonomous_exit"], "safety_exit_autonomous")
         config = _config()
