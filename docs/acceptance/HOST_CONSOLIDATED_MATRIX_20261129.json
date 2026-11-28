@@ -12,25 +12,25 @@
       "modbus_reads": 230,
       "modbus_writes": 2,
       "post_injection_off_writes": 0,
-      "python_source": "da11da15"
+      "python_source": "7fd02942"
     },
     {
       "scenario": "composition",
       "status": "PASS",
       "r18_final": 0,
-      "modbus_reads": 106,
+      "modbus_reads": 105,
       "modbus_writes": 1,
       "post_injection_off_writes": 0,
-      "python_source": "da11da15"
+      "python_source": "7fd02942"
     },
     {
       "scenario": "baseline",
       "status": "PASS",
       "r18_final": 1,
-      "modbus_reads": 56,
+      "modbus_reads": 55,
       "modbus_writes": 2,
       "post_injection_off_writes": 0,
-      "python_source": "da11da15"
+      "python_source": "7fd02942"
     },
     {
       "scenario": "r16_ovp_observe",
@@ -39,16 +39,16 @@
       "modbus_reads": 54,
       "modbus_writes": 2,
       "post_injection_off_writes": 0,
-      "python_source": "da11da15"
+      "python_source": "7fd02942"
     },
     {
       "scenario": "r16_ocp_observe",
       "status": "PASS",
       "r18_final": 1,
-      "modbus_reads": 57,
-      "modbus_writes": 1,
+      "modbus_reads": 56,
+      "modbus_writes": 2,
       "post_injection_off_writes": 0,
-      "python_source": "da11da15"
+      "python_source": "7fd02942"
     },
     {
       "scenario": "r16_trip",
@@ -57,34 +57,34 @@
       "modbus_reads": 54,
       "modbus_writes": 4,
       "post_injection_off_writes": 2,
-      "python_source": "da11da15"
+      "python_source": "7fd02942"
     },
     {
       "scenario": "r16_unknown",
       "status": "PASS",
       "r18_final": 0,
-      "modbus_reads": 53,
-      "modbus_writes": 4,
-      "post_injection_off_writes": 2,
-      "python_source": "da11da15"
+      "modbus_reads": 56,
+      "modbus_writes": 2,
+      "post_injection_off_writes": 1,
+      "python_source": "7fd02942"
     },
     {
       "scenario": "temperature_trip",
       "status": "PASS",
       "r18_final": 0,
-      "modbus_reads": 55,
-      "modbus_writes": 3,
-      "post_injection_off_writes": 1,
-      "python_source": "da11da15"
+      "modbus_reads": 52,
+      "modbus_writes": 4,
+      "post_injection_off_writes": 2,
+      "python_source": "7fd02942"
     },
     {
       "scenario": "d084_integration",
       "status": "PASS",
       "r18_final": 0,
-      "modbus_reads": 57,
+      "modbus_reads": 55,
       "modbus_writes": 1,
       "post_injection_off_writes": 0,
-      "python_source": "7fd02942 production Python equivalent"
+      "python_source": "7fd02942"
     },
     {
       "scenario": "d084_output_on",
@@ -93,66 +93,67 @@
       "modbus_reads": 77,
       "modbus_writes": 1,
       "post_injection_off_writes": 0,
-      "python_source": "7fd02942 production Python equivalent"
+      "python_source": "7fd02942"
     },
     {
       "scenario": "d084_nonzero_current",
       "status": "PASS",
       "r18_final": 0,
-      "modbus_reads": 77,
+      "modbus_reads": 76,
       "modbus_writes": 2,
       "post_injection_off_writes": 0,
-      "python_source": "7fd02942 production Python equivalent"
+      "python_source": "7fd02942"
     },
     {
       "scenario": "d084_mode_false",
       "status": "PASS",
       "r18_final": 0,
-      "modbus_reads": 75,
-      "modbus_writes": 2,
+      "modbus_reads": 76,
+      "modbus_writes": 1,
       "post_injection_off_writes": 0,
-      "python_source": "7fd02942 production Python equivalent"
+      "python_source": "7fd02942"
     },
     {
       "scenario": "autonomous_reboot",
       "status": "PASS",
       "r18_final": 1,
-      "modbus_reads": 88,
-      "modbus_writes": 1,
+      "modbus_reads": 87,
+      "modbus_writes": 2,
       "post_injection_off_writes": 0,
-      "python_source": "7fd02942 production Python equivalent"
+      "python_source": "7fd02942"
     },
     {
       "scenario": "lifecycle",
       "status": "PASS",
       "r18_final": 0,
-      "modbus_reads": 122,
-      "modbus_writes": 1,
+      "modbus_reads": 124,
+      "modbus_writes": 2,
       "post_injection_off_writes": 0,
-      "python_source": "7fd02942 production Python equivalent"
+      "python_source": "7fd02942"
     },
     {
       "scenario": "lease_expiry",
       "status": "PASS",
       "r18_final": 0,
-      "modbus_reads": 935,
-      "modbus_writes": 4,
-      "post_injection_off_writes": 3,
-      "python_source": "7fd02942 production Python equivalent",
-      "virtual_lease_elapsed_at_first_off_ms": 906194.1
+      "modbus_reads": 932,
+      "modbus_writes": 5,
+      "post_injection_off_writes": 4,
+      "python_source": "7fd02942",
+      "virtual_lease_elapsed_at_first_off_ms": 905022.7
     },
     {
       "scenario": "lease_renewal",
       "status": "PASS",
       "r18_final": 0,
-      "modbus_reads": 1246,
-      "modbus_writes": 5,
+      "modbus_reads": 1244,
+      "modbus_writes": 6,
       "post_injection_off_writes": 4,
-      "python_source": "7fd02942 production Python equivalent",
-      "virtual_lease_elapsed_at_first_off_ms": 1358155.4,
-      "virtual_elapsed_since_second_renew_ms": 905015.4
+      "python_source": "7fd02942",
+      "virtual_lease_elapsed_at_first_off_ms": 1354618.6,
+      "virtual_elapsed_since_second_renew_ms": 901509.0
     }
   ],
   "physical_release": "OPEN",
-  "note": "First eight scenarios precede Python Native generation metadata fix; exact current candidate rerun of composition/lifecycle and all scenarios required for unified provenance. Bash wrapper trailing CR returned 1 after all scenario commands completed; individual reports verified."
+  "note": "Unified 16-scenario run exit 0. Firmware inputs unchanged from da11da15; sandbox production Python matches 7fd02942. Test fixture difference only; CI covers exact repository tests. No physical MCU or electrical acceptance.",
+  "python_source": "7fd02942"
 }

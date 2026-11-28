@@ -9166,3 +9166,8 @@ Host C++ at da11da15: managed_lifecycle, composition, baseline, R16=1/2 diagnost
 ## 2026-11-29 - Host matrix 16/16 and remaining release boundary
 
 Validated 16 individual Host reports in docs/acceptance/HOST_CONSOLIDATED_MATRIX_20261129.json. Same ESPHome 2026.9.1 Host binary throughout. First eight scenarios executed before Native generation projection correction; last eight after correction (7fd02942). D084 positive/three negatives PASS, autonomous reboot and lifecycle PASS. Lease first OFF at 906194.1 ms scaled Host time; after second renew 905015.4 ms, total 1358155.4 ms. Existing 900000 ms firmware TTL unchanged. This is combined software evidence, not a single exact-candidate matrix nor physical MCU proof. CI at 7fd02942 all four jobs PASS. Wrapper returned 1 due to trailing CR after all individual scenarios succeeded; report validation confirmed each. Next exact-candidate unified run and physical gate review; no production changes.
+
+
+## 2026-11-29 - unified software acceptance complete
+
+Exact production Python equivalent to 7fd02942 and unchanged ESP firmware inputs from da11da15: all 16 Host C++ cases rerun sequentially, UNIFIED_HOST_MATRIX_PASS, exit 0. Byte comparison of tracked non-document files found only test_esp_home_transport.py fixture difference in Host sandbox; exact repository tests covered by CI. PTY removed. Updated HOST_CONSOLIDATED_MATRIX_20261129.json. CI at 99557c33 all four checks PASS. No additional repeat of the same offline matrix is required absent source changes. Next prepare source-paired release locally, then separately authorized physical acceptance; no deployment or OTA based on this software evidence.

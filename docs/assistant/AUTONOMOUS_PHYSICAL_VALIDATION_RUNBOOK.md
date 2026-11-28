@@ -151,9 +151,7 @@ canonical register-18 OFF evidence before the next phase.
 Precondition: AUTONOMOUS true, canonical Output OFF, clean/unarmed managed
 lease, Protection=0.
 
-Perform an ESP-only reboot/power-cycle using the already-approved bench method.
-Do not reboot/power-cycle RD6018 itself unless ESP cannot be isolated; a whole
-PSU power-cycle is a different experiment and must be labelled as such.
+The integrated ESP and RD6018 share power on the actual bench (owner clarification). A physical power interruption is therefore a joint PSU/ESP power-cycle, not an ESP-only power-cycle. Record the RD Boot Power setting and actual R18 before and after common power restoration. An ESP-only software restart is a separate optional experiment, not a substitute for joint power restoration. Do not change Boot Power or power-cycle without a separately approved safe scenario.
 
 After the edge is reachable again, PASS requires:
 
