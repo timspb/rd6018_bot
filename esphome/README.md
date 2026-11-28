@@ -236,13 +236,13 @@ The script:
 
 1. requires a local `secrets.yaml`;
 2. creates/reuses `esphome/.venv`;
-3. installs exactly ESPHome `2026.8.2`;
+3. installs exactly ESPHome `2026.9.1`;
 4. runs `esphome config esphome/rd6018.yaml`;
 5. compiles the target;
 6. copies the OTA image to:
 
 ```text
-esphome/dist/rd6018-controller-v2.bin
+esphome/dist/rd6018-controller-2.3-ha-canonical.bin
 ```
 
 7. prints its SHA-256 when `sha256sum` or `shasum` is available.
@@ -358,7 +358,7 @@ If a production binary was already built locally:
 ```sh
 esphome upload /config/esphome/rd6018.yaml \
   --device <ESP-IP> \
-  --file /path/to/rd6018-controller-v2.bin
+  --file /path/to/rd6018-controller-2.3-ha-canonical.bin
 ```
 
 `--file` uploads that exact binary instead of the most recent local build.
@@ -604,3 +604,9 @@ If the new firmware is unsuitable:
 
 Do not use rollback as a reason to bypass managed boot quarantine, verified-OFF
 requirements, explicit AUTONOMOUS authority, or intrinsic protection.
+
+## Current 2.3 source correspondence (2026-11-29)
+
+For HA Device Builder, the complete source is rd6018.yaml, all four referenced packages, and components/rd6018_output_owner (Python and C++). Copying only the legacy five YAML files is insufficient. Preserve HA-local secrets and unrelated devices. Validate and compile the complete candidate before any OTA; do not install CI dummy-credential binaries. Native identity alone does not prove command ABI or physical acceptance. Historical 2.2 records above are not current release instructions.
+
+Stage the nine source files with `python tools/rd6018_ha23_release.py stage --target <new-directory>`; compare a source mirror with `python tools/rd6018_ha23_release.py verify --target <mirror-directory>`. The helper does not install or authorize OTA. Use the existing HA102 Device Builder source synchronization and Validate/Compile procedure recorded in the current checkpoint (AD051-R3), preserving local secrets and unrelated devices. No hash lock or second physical owner.

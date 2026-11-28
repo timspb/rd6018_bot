@@ -8628,3 +8628,8 @@ Baseline 9b5a3bf4; 13 remote refs, nine open PRs. PR #59 historical node101 audi
 ## 2026-11-29 - D176 regression restored during branch consolidation
 
 PR #179 selective restoration: strict True OFF confirmation and existing OFF_PENDING retry loop; no OVP/OCP dependency restored. Two regression cases restored. Independent Windows fake-only tests: 52 PASS, 3 subtests PASS (live adoption, verified OFF, managed MIX adoption/hardening, adopted MIX observe/off); diff check PASS. No deployment or physical acceptance. Branch #179 superseded by this correction. Full emulator acceptance remains mandatory before installation.
+
+
+## 2026-11-29 - D111 source reconciliation and offline firmware build
+
+Restored 2.3-ha-canonical project identity, minimum/default ESPHome 2026.9.1, Native release text sensor, CI-only image naming and LF shell checkout. Existing AD051 C++ OutputOwner, four safety/telemetry packages and OTA authentication retained. Windows contract tests 51 PASS +18 subtests; additional source bundle/owner/identity checks 41 PASS +18 subtests (overlapping suites). WSL ESPHome 2026.9.1 Validate PASS; full dummy-credential ESP8266 compile PASS, RAM 42020/81920, flash 482141/1023984. No HA102 write or OTA. D111 staging helper copies nine explicitly enumerated source files, including all four external-component files; verify compares source content, no new hash gate; actual source synchronization remains existing AD051 HA Device Builder procedure. Historical D111 and B1051 reports preserved; old D111 five-file installer intentionally superseded. Installed slot28 and P3/P8 physical state unchanged. Next: consolidate remaining PRs, full dry-run before any production change.

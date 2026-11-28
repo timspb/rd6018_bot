@@ -8,3 +8,5 @@ tools/acceptance_guard/adapters.py -text
 tools/acceptance_guard/transient.py -text
 tools/acceptance_guard/pairing.py -text
 tools/acceptance_guard/takeover.py -text
+
+*.sh text eol=lf

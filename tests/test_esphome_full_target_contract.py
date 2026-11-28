@@ -88,12 +88,19 @@ class EspHomeFullTargetContractTests(unittest.TestCase):
         ignore = pathlib.Path(".gitignore").read_text(encoding="utf-8")
         self.assertIn("esphome/secrets.yaml", ignore)
 
+    def test_canonical_release_matches_current_native_identity(self):
+        self.assertIn('version: "2.3-ha-canonical"', self.text)
+        self.assertIn('min_version: "2026.9.1"', self.text)
+        self.assertIn('name: "Firmware Canonical Release"', self.text)
+        self.assertIn('action: rd6018_output_command', self.text)
+        self.assertIn('path: components', self.text)
+
     def test_ci_and_local_build_share_canonical_build_script(self):
         build = pathlib.Path("esphome/build_firmware.sh").read_text(encoding="utf-8")
         workflow = pathlib.Path(".github/workflows/esphome.yml").read_text(
             encoding="utf-8"
         )
-        self.assertIn("ESPHOME_VERSION=\"${ESPHOME_VERSION:-2026.8.2}\"", build)
+        self.assertIn("ESPHOME_VERSION=\"${ESPHOME_VERSION:-2026.9.1}\"", build)
         self.assertIn('TARGET="$ESPHOME_DIR/rd6018.yaml"', build)
         self.assertIn("./esphome/build_firmware.sh", workflow)
         self.assertIn("ESPHOME_SECRETS_MODE: example", workflow)
