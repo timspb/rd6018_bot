@@ -5820,7 +5820,7 @@ See `.recipe-studio-local/REPORT_RD6018_P3P4_RECOVERY_BATCH07_20261119.md`. D123
 - [x] Никаких новых подписей, ключей, PKI, digest-based authorization или искусственных timeout gates.
 
 #### P9 — Cleanup, Documentation и поддерживаемость
-Статус: **SOURCE/GIT WORKFLOW ACCEPTED; ФИНАЛЬНЫЙ PRODUCTION RELEASE И MAIN MERGE ОСТАЮТСЯ HOLD ДО P3/P8**.
+Статус: **SOURCE/GIT WORKFLOW ACCEPTED; MAIN SOURCE INTEGRATION AUTHORIZED; P3/P8 PHYSICAL ACCEPTANCE REMAINS OPEN**.
 - [x] Классифицировать все dirty/untracked файлы: принятый код, WIP, отчёты, legacy, generated, мусор.
 - [x] Не удалять и не перемещать файлы по одному лишь возрасту/имени/отсутствию import.
 - [x] Удалять только доказанные дубликаты и неиспользуемые совместимые façades после parity.
@@ -8683,3 +8683,8 @@ Candidate 181be822 separately uploaded to /tmp/rd6018-consolidated-181be822-2026
 ## 2026-11-29 - slot29 activation and read-only operational acceptance
 
 See docs/acceptance/SLOT29_ACTIVATION_20261129.md. Owner authorized and D145 COMMITTED slot29 181be822; rollback slot28 retained; repeat Native OFF/idle and stable single service PASS. No ESP flash or energized test. Remaining physical P3/P8 and conditional main merge still open.
+
+
+## 2026-11-29 - owner decision: separate main integration from physical acceptance
+
+The owner explicitly removed the P9 restriction on merging the accepted source into main before P3/P8 physical completion. Main is the canonical development/source baseline, not a certificate of physical acceptance. PR #189 is authorized for source integration and obsolete remote branch cleanup, preserving all ancestry and the independent research/pb-acid-nir branch. Installed node104 slot29 remains 181be822; subsequent documentation commits do not require deployment. All unfinished P3/P8 physical tests and safety requirements remain open and unchanged, including fresh Native evidence, independent OFF, 900 s lease, R16 policy, supervised energized tests and separate authorization for hardware actions. Historical merge HOLD statements describe earlier decisions and are superseded only with respect to Git integration. No physical gate is marked PASS by this decision.

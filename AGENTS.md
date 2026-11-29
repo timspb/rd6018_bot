@@ -247,3 +247,8 @@ These rules apply to both the ChatGPT operator and Codex workers, within the exi
 - Stop at actual completion, a genuine blocker, a decision requiring user authority, or a verified handoff to an existing executor. For Wake Bridge work, verify the real launch, release the chat, then accept the actual report on completion and continue with the next useful authorized task. Do not duplicate running jobs or poll indefinitely.
 
 For RD6018, prioritize the current modularization checkpoint and meaningful ownership extraction. No task-completion instruction permits physical actuator changes, node104 deployment, weakening charge protections, or claiming physical acceptance without the canonical evidence and authorization.
+
+
+## 2026-11-29 - owner decision: separate main integration from physical acceptance
+
+The owner explicitly removed the P9 restriction on merging the accepted source into main before P3/P8 physical completion. Main is the canonical development/source baseline, not a certificate of physical acceptance. PR #189 is authorized for source integration and obsolete remote branch cleanup, preserving all ancestry and the independent research/pb-acid-nir branch. Installed node104 slot29 remains 181be822; subsequent documentation commits do not require deployment. All unfinished P3/P8 physical tests and safety requirements remain open and unchanged, including fresh Native evidence, independent OFF, 900 s lease, R16 policy, supervised energized tests and separate authorization for hardware actions. Historical merge HOLD statements describe earlier decisions and are superseded only with respect to Git integration. No physical gate is marked PASS by this decision.

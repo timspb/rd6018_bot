@@ -12,5 +12,5 @@
 
 - Historical slot28 bounded MAIN 1A physical ON/STOP evidence is retained for unchanged charge policy. Slot29 fixes Native generation projection, adopted MIX OFF confirmation and independent smoke watchdog. Targeted energized acceptance of changed control behavior remains open.
 - Existing P3/P8 full physical gates (including real lease/OPP and joint power behavior where applicable) are not closed by software or an OFF snapshot. Never deliberately provoke electrical faults without an approved safe method. No repeat of already accepted unchanged firmware behavior merely for a new Python version.
-- Main merge remains held by existing P9 wording pending P3/P8 acceptance or an explicit owner decision separating Git source integration from physical release status. PR #189 is mergeable and CI green as of 95771ef0. NIR separate. No Git merge, branch deletion or charge START performed in this step.
+- Owner decision on 2026-11-29 supersedes the prior P9 main merge HOLD: source integration is authorized separately from P3/P8 physical acceptance. PR #189 is mergeable and CI green as of 95771ef0. NIR separate. No Git merge, branch deletion or charge START performed in this step.
 - Raw D145 result retained in local staging directory. Do not expose secret contents.
