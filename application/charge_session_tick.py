@@ -149,6 +149,7 @@ async def run_charge_session_tick(
                 state_path=recipe_binding.state_path,
                 journal_path=recipe_binding.journal_path,
                 measurement_path=recipe_binding.measurement_path,
+                reviewed_budget=recipe_binding.reviewed_budget,
             )
         except Exception as exc:
             from runtime.charge.programs.recipe_engine import RecipeStepStop

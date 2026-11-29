@@ -44,6 +44,8 @@ async def advance_recipe_session(
         raise RuntimeError("restored session must not resume hardware automatically")
     if not session.identity.session_id or not session.identity.trace_id:
         raise PermissionError("missing existing session identity")
+    from application.recipe_budget_identity import bind_or_verify_budget
+    session=bind_or_verify_budget(session,reviewed_budget)
     report = inspect_recipe(session.recipe)
     if not report.admissible_structure:
         raise ValueError("recipe preflight failed: " + "; ".join(report.problems))

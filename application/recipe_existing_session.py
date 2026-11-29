@@ -26,6 +26,7 @@ class ExistingRecipeBinding:
     state_path: str | Path
     journal_path: str | Path | None = None
     measurement_path: str | Path | None = None
+    reviewed_budget: Any = None
 
 
 def prepare_existing_recipe_binding(*, catalog, recipe_id: str, version: int,

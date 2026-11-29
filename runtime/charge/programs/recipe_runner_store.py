@@ -12,9 +12,15 @@ from .recipe_engine import StepState
 from .recipe_dispatch import PendingAction, propose_action
 from .recipe_runner import RunnerState
 from .recipe_schema import Recipe
+from runtime.charge.strategy.recovery_budget_ledger import BudgetIdentity
 
 
 def _validate(recipe: Recipe, state: RunnerState) -> None:
+    binding=state.budget_identity
+    if binding is not None and (
+            not isinstance(binding,BudgetIdentity) or binding.recipe_digest!=recipe.digest
+            or binding.recipe_scope!=f"step:{recipe.recipe_id}:{recipe.version}"):
+        raise ValueError("runner budget identity mismatch")
     if state.step is None:
         if state.pending is not None or state.completed or state.terminal_pending:
             raise ValueError("uninitialized runner cannot have progress")
@@ -67,12 +73,14 @@ def load_runner(path: str | Path, recipe: Recipe) -> RunnerState:
     if data.get("schema") != 1 or data.get("recipe_id") != recipe.recipe_id or data.get("version") != recipe.version or data.get("digest") != recipe.digest:
         raise ValueError("runner revision mismatch")
     raw = data["state"]
-    if set(raw) != {"step", "pending", "completed", "terminal_pending"}:
+    legacy={"step", "pending", "completed", "terminal_pending"}
+    if set(raw) not in (legacy,legacy|{"budget_identity"}):
         raise ValueError("invalid runner state schema")
     if type(raw["completed"]) is not bool or type(raw["terminal_pending"]) is not bool:
         raise ValueError("invalid runner flags")
     step = StepState(**raw["step"]) if raw["step"] is not None else None
     pending = PendingAction(**raw["pending"]) if raw["pending"] is not None else None
-    state = RunnerState(step, pending, raw["completed"], raw["terminal_pending"])
+    binding=BudgetIdentity(**raw["budget_identity"]) if raw.get("budget_identity") is not None else None
+    state = RunnerState(step, pending, raw["completed"], raw["terminal_pending"],binding)
     _validate(recipe, state)
     return state

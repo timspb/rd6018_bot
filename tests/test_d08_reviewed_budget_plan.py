@@ -279,6 +279,18 @@ class ReviewedPlanTests(unittest.IsolatedAsyncioTestCase):
         session,_=await tick_at(session,100.)
         self.assertEqual(events,["SET"])
         self.assertEqual((await read_budget(identity))[0],1)
+        self.assertEqual(session.state.budget_identity,identity)
+        self.assertEqual(load_runner(path,self.recipe).budget_identity,identity)
+        with self.assertRaisesRegex(ValueError,"reviewed_budget_context_missing"):
+            await tick_at(session,101.,None)
+        with self.assertRaisesRegex(ValueError,"reviewed_budget_context_mismatch"):
+            await tick_at(session,101.,replace(budget,identity=replace(identity,review_id=rid+1)))
+        # Neither an unbound session object nor a new review can replace the
+        # already-written budget marker.
+        with self.assertRaisesRegex(RuntimeError,"durable record"):
+            await tick_at(replace(session,state=replace(session.state,budget_identity=None)),101.,None)
+        self.assertEqual(events,["SET"])
+        self.assertEqual((await read_budget(identity))[0],1)
         elapsed[0]=5.
         session,_=await tick_at(session,105.)
         self.assertEqual(events,["SET"])
