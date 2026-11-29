@@ -16,9 +16,6 @@ from runtime.discharge.bw600_candidate_reader import (
     BW600CandidateReader, CandidateTransport,
 )
 from tools.rd6018_full_stack_dryrun import VirtualESP, build_port
-from tests.test_d19_bw600_observer_and_interlock import (
-    usb_live, usb_settings, wifi_live, wifi_settings,
-)
 
 
 class FakePairedRig:
@@ -87,10 +84,11 @@ class FakePairedRig:
             charge_path_ready=charge_ready,
         )
 
-    async def fake_mode_change(self):
+    async def fake_mode_change(self, *, action=None, params=None):
         async def perform():
             f = await self.facts()
-            if (f.rd is not OutputState.OFF
+            if (not f.fresh or not f.safety_ok
+                    or f.rd is not OutputState.OFF
                     or f.bw is not OutputState.OFF
                     or self.pending_switch is not None):
                 return False
@@ -99,14 +97,11 @@ class FakePairedRig:
             self.revision += 1
             self.path = ChargePath.CLOSED
             self.mode_readback_proven = False
-            if self.reader.transport is CandidateTransport.USB:
-                parsed = self.reader.parse(usb_live(), usb_settings())
-            else:
-                parsed = self.reader.parse(wifi_live(), wifi_settings())
-            self.mode_readback_proven = (
-                parsed.settings is not None and
-                parsed.settings.mode.value == "CC"
+            from tests.d32_synthetic_fx_settings import (
+                simulated_observed_settings, fake_settings_match,
             )
+            parsed = simulated_observed_settings(self.reader, action, params)
+            self.mode_readback_proven = fake_settings_match(parsed, action, params)
             self.events.append("MODE_FAKE")
             return self.mode_readback_proven
         return await self.lock.run(perform)

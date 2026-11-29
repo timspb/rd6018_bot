@@ -9591,3 +9591,23 @@ Verification in the actual Windows project Python:
 - `git diff --cached --check` exit 0. Source-only integration is permitted in main independently of P3/P8 physical completion under the accepted 2026-11-29 owner decision; **source acceptance is not hardware acceptance or automatic deployment**.
 
 **Explicit remaining gates / HOLD:** full paired current BOT+ESPHome binary-firmware+fake BW600/XH emulator A6; actual FX/XH A1–A5 identity, Kelvin, topology, independent worst-case OFF latency, local cutoff and interlocks; physical A7 separately admitted; D08 independent MIX/FINISH functional evidence, battery-specific limits and any real effects remain UNKNOWN until measured. No new voltage/current defaults or autonomous load, no physical IO, no node104/ESP flashing, no modification of the scientific research branch. Earlier checkpoints describing D08 as uncommitted are historical; this staged source-only acceptance is the later architectural checkpoint.
+
+
+## 2026-11-30 — D32 A6 PARTIAL: composed mixed Recipe Runner + D08 journal + RD ExecutionPort + fake BW/XH
+
+**Scope/canon:** `docs/operations/RD6018_D32_A6_COMPOSED_SOFTWARE_20261130.md`. Continue from clean `main` HEAD `45445850`; no changes to production service, charge output, actual ESPHome, node104 or equipment. Existing optional BW600 remains read-only; no load transport/actuator or alternate recipe engine.
+
+New independent test-only fixture `tests/d32_synthetic_fx_settings.py` generates explicit USB and Wi-Fi CC/CP/CR settings frames for **software** tests. The existing `tests/test_d19_bw600_paired_virtual_execution.py::FakePairedRig.fake_mode_change` now checks actual fake readback against the requested immutable recipe step and rejects stale/unmanaged ESP state even with both outputs reading OFF; MODE invalidates old XH physical witness. Full test `tests/test_d32_a6_composed_mixed_dryrun.py` drives the real Python `recipe_runner.tick/confirm`, durable runner store, actual single SQLite D08 budget revision journal, and actual RD `ExecutionPort` over VirtualESP while BW/XH states remain synthetic. CC full cycle (USB/Wi-Fi), explicit mode-matched CP/CR tests, bad settings, pending reservation crash/replay, delayed or lost BW OFF and replayed dual references, 900-second RD lease expiry while separately powered BW remains ON.
+
+**Critical proven model limitation:** expiring RD's 900-second ESP lease cannot independently switch off a separately powered BW600 load when BOT is not running. R18=OFF is not proof of BW OFF. Full A6 requires the actual installed firmware and all actuator callsite interlocks, and real A3–A5 require local BW cutoff/time and physical OFF/latency evidence. No test makes these physical results PASS. Software A6 is PARTIAL, hardware A1–A7 NOT_ESTABLISHED.
+
+**Verification** Windows project Python: focused composed D32 + existing D19/D27 fault suite **25 passed, 18 subtests, exit0** after final fault tests; wider 24-module D08/D18/D19/D27/D32, MAIN Guard/Native and ESPHome source-contract cohort **272 passed, 239 subtests passed, pytest exit0, only MainThread, 126.64 s**. Exact firmware binary absent from local `esphome/.esphome/build/.../firmware.bin` and `esphome/dist/...bin`; source YAML exists, so no executable binary A6 claim.
+
+No new production module; changes limited to test fixture, tests and documentation. No live actuation, no lease/AGM/MAIN Guard changes and no NIR-branch work.
+
+
+### 30.11.2026 — проверка изолированного исходного кандидата
+
+Программный набор на текущей рабочей ветке `main`: **272 tests PASS + 239 subtests PASS, pytest exit 0, только MainThread, 126.64 s** (24 модуля D08/D18/D19/D27/D32, нативные свидетельства, MAIN Guard и исходные ESPHome-контракты). Последующая адресная проверка со всеми дополнениями A6: **25 tests PASS + 18 subtests PASS**. Наконец, приёмка независимости от текущей рабочей директории: `git archive HEAD` плюс **точно шесть staged Git-index blobs** в удаляемом временном каталоге, 8 сфокусированных модулей: **85 tests PASS, 63 subtests PASS, exit 0, 29.92 s**. Никаких импортов из `E:/CODEX/Pb-Research`, физических команд, сетевых подключений или ESP OTA при этом не выполнялось.
+
+Полноценная A6 на реально установленном firmware binary по-прежнему **NOT_ESTABLISHED**; аппаратные A1–A7, автономная BW600-отсечка без BOT и самостоятельная размыкающая способность XH не проверены.
