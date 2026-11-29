@@ -9,13 +9,13 @@
     },
     {
       "path": "docs/00_CANON.md",
-      "bytes": 7717,
-      "sha256": "2d1656406820ae2186a10392598baaf1ab468ad4180538afd4f3de4c5be53f6c"
+      "bytes": 9304,
+      "sha256": "b07f9ade89ab5d3b02139562276086e9b64cfda3c58a14d0237eefa6e2a90e87"
     },
     {
       "path": "docs/01_SOURCES.md",
-      "bytes": 47447,
-      "sha256": "dc65ba19fe6a85e646d536b4ebe8a5ab03e8c88f380c75287a07413600a14c56"
+      "bytes": 47995,
+      "sha256": "481e0fe4fd5898668adbff5c53fdb0a009feb4426cd359c140814acd66f855af"
     },
     {
       "path": "docs/02_EXPERIMENTS.md",
@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 30201,
-      "sha256": "a68bbf373f24322638f42e46f2d6b3c5642e8cb7aea4a60f71cdf2d7b3c6bc85"
+      "bytes": 30643,
+      "sha256": "17c83a5fed959ff2b107666b122d60ca483177590278aa0df730315cfebaebb8"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -329,8 +329,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 5108,
-      "sha256": "34463f2830bdfbbef8dc84983e87ce78980f6a3d0b74e3c457fbca8a560ebfb0"
+      "bytes": 5550,
+      "sha256": "5e94ff669227d4a145d71b0779399ced0c2f34d3c8821622cbe331c968d35681"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -379,13 +379,13 @@
     },
     {
       "path": "docs/PRACTICAL_CHARGE_ENDPOINTS.md",
-      "bytes": 13347,
-      "sha256": "f8737a12917e7fc406ab15e12faf466837f34e3e302ea2d1aabf59320e2ac1ff"
+      "bytes": 15005,
+      "sha256": "1e9974693b9a7b097b0e2cf24641ca03c309b687b5b74f2ff83f2866fbe138e8"
     },
     {
       "path": "docs/PRACTICAL_CHARGE_OBSERVABILITY.md",
-      "bytes": 9871,
-      "sha256": "5099c9691143c72be91fde051d4ecb67c8b565559ee376f63943a3b2aca40d6a"
+      "bytes": 10682,
+      "sha256": "a55ab819e53bf311f5d722ff8300a5213740a6fb95504f8ee565dfc165f46102"
     },
     {
       "path": "docs/PRACTICAL_DIAGNOSTIC_DECISIONS.md",
@@ -399,8 +399,8 @@
     },
     {
       "path": "docs/PRACTICAL_OUTCOME_ASSESSMENT.md",
-      "bytes": 13386,
-      "sha256": "75bf28f272d56d78bb7e14a0727087645fa210d5f7557b386e8fe5647b3a3937"
+      "bytes": 13870,
+      "sha256": "50d90c9e085fcfc25186e78733cbc349c0be4f831c99a9e92709f78b299afdac"
     },
     {
       "path": "docs/PRACTICAL_RECOVERY_METHODS.md",
