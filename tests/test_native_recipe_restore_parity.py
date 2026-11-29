@@ -14,6 +14,43 @@ class _NoHardware:
 
 
 class NativeRecipeRestoreParityTests(unittest.IsolatedAsyncioTestCase):
+    async def test_review_binding_survives_restore_and_rejects_changed_identity(self):
+        import json
+        from pathlib import Path
+        from runtime.charge.evidence.service_assessment import bind_service_review, SERVICE_REVIEW_KEY
+        with tempfile.TemporaryDirectory() as directory:
+            path=str(Path(directory)/"charge_session.json")
+            now=20000.
+            original=create_production_charge_host(_NoHardware())
+            with patch("charge_controller.SESSION_FILE",path), patch("charge_controller.time.time",return_value=now):
+                original.configure_recovery_context(battery_id="review-battery",intent=ChargeIntent.RECOVERY,
+                    condition_before=original._v2_condition_before)
+                original.start("EFB",72)
+                original._service_review_binding=bind_service_review(original,review_id=7,scope="default")
+                original.current_stage=original.STAGE_DESULFATION
+                original._save_session(14.5,.8,2.)
+                initial=Path(path).read_bytes()
+                document=json.loads(initial)
+                restored=create_production_charge_host(_NoHardware())
+                ok,reason=restored.try_restore_session(14.5,.8,2.,output_is_on=True,is_cv=True,is_cc=False)
+                self.assertTrue(ok,reason)
+                self.assertEqual(restored._service_review_binding,original._service_review_binding)
+                for field,value in (("review_id",0),("battery_id","other"),("session_id","other"),
+                                    ("intent","normal"),("scope","native:other:1")):
+                    with self.subTest(field=field):
+                        malformed=json.loads(initial)
+                        malformed[SERVICE_REVIEW_KEY][field]=value
+                        Path(path).write_text(json.dumps(malformed),encoding="utf-8")
+                        rejected=create_production_charge_host(_NoHardware())
+                        prior_stage=rejected.current_stage
+                        ok,reason=rejected.try_restore_session(14.5,0.,2.,output_is_on=False)
+                        self.assertFalse(ok)
+                        self.assertIn("Service review session binding invalid",reason)
+                        self.assertEqual(rejected.current_stage,prior_stage)
+                # A genuinely new session does not inherit the previous review.
+                restored.start("EFB",72,clear_session=False)
+                self.assertIsNone(restored._service_review_binding)
+
     async def test_safe_wait_continuations_survive_normal_restore_without_enable(self):
         from runtime.charge.strategy.recovery_safe_wait import RecoverySafeWaitContinuation
         from runtime.charge.strategy.final_safe_wait import FinalSafeWaitContinuation

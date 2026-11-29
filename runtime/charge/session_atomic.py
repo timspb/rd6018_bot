@@ -277,6 +277,8 @@ def complete_session_document(host: Any, data: Mapping[str, Any],
     # Existing guard journal belongs to this session until an explicit
     # verified retirement; neither an ordinary save nor restart may erase it.
     prior = dict(previous or {})
+    from runtime.charge.evidence.service_assessment import project_service_review
+    project_service_review(host, result, prior)
     from runtime.charge.strategy.main_guard_session import (
         GUARD_KEY, GuardJournalError, attach_guard
     )

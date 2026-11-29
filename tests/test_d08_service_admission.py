@@ -133,6 +133,21 @@ class AdmissionTests(unittest.IsolatedAsyncioTestCase):
             outcome=await start_profile_transactional_result(app,FakeMessage(),pending)
         self.assertTrue(outcome.started,outcome.reason)
         self.assertIn(f"service_review_id={review_id}",app.events[-1][-1])
+        import json
+        from runtime.charge.evidence.service_assessment import read_session_service_review, SERVICE_REVIEW_KEY
+        document=json.loads(self.session_path.read_text(encoding="utf-8"))
+        binding=read_session_service_review(document)
+        self.assertEqual(binding.review_id,review_id)
+        self.assertEqual(binding.battery_id,"efb-70")
+        self.assertEqual(binding.scope,"default")
+        self.assertEqual(binding,app.charge_controller._service_review_binding)
+        from runtime.charge.session_atomic import complete_session_document
+        self.assertEqual(complete_session_document(app.charge_controller,document,
+            previous=document,now_s=1001.)[SERVICE_REVIEW_KEY],binding.document())
+        app.charge_controller._service_review_binding=None
+        with self.assertRaisesRegex(ValueError,"binding lost"):
+            complete_session_document(app.charge_controller,document,previous=document,now_s=1001.)
+
 
     async def test_numeric_domain_is_versioned_and_never_silently_ignored(self):
         from runtime.charge.strategy.desulfation import DesulfationResearchDomain

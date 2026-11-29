@@ -150,3 +150,73 @@ class ServiceReviewEvidence:
             safe_domain_established=True if self.domain_reference.strip() else None,
             recovery_basis=self.method_reference,
         )
+
+
+SERVICE_REVIEW_KEY = "service_review_v1"
+
+
+@dataclass(frozen=True)
+class SessionServiceReview:
+    review_id: int
+    session_id: str
+    battery_id: str
+    intent: str
+    scope: str
+
+    def document(self) -> dict:
+        from dataclasses import asdict
+        return asdict(self)
+
+
+def bind_service_review(host, *, review_id: int, scope: str) -> SessionServiceReview:
+    return SessionServiceReview(review_id, host._v2_trace_session_id,
+                                host._v2_battery_id, host._v2_intent.value, scope)
+
+
+def read_session_service_review(document) -> SessionServiceReview | None:
+    """Validate provenance without granting continuation or physical authority."""
+    if SERVICE_REVIEW_KEY not in document:
+        return None
+    raw = document[SERVICE_REVIEW_KEY]
+    if not isinstance(raw, dict) or set(raw) != {"review_id","session_id","battery_id","intent","scope"}:
+        raise ValueError("invalid service review binding")
+    review = SessionServiceReview(**raw)
+    if (type(review.review_id) is not int or review.review_id <= 0
+            or any(not isinstance(x,str) or not x.strip()
+                   for x in (review.session_id,review.battery_id,review.scope))
+            or review.intent not in ("recovery","conditioning")
+            or review.session_id != document.get("v2_trace_session_id")
+            or review.battery_id != document.get("v2_battery_id")
+            or review.intent != document.get("v2_intent")):
+        raise ValueError("service review identity mismatch")
+    native = document.get("native_recipe_selection_v1")
+    if review.scope.startswith("native:"):
+        if not isinstance(native,dict) or review.scope != f"native:{native.get('name')}:{native.get('version')}":
+            raise ValueError("service review native scope mismatch")
+    elif native is not None:
+        raise ValueError("service review scope mismatch")
+    if review.scope != "default":
+        parts = review.scope.split(":")
+        if (len(parts)!=3 or parts[0] not in {"native","step"} or not parts[1]
+                or not parts[2].isascii() or not parts[2].isdigit()
+                or int(parts[2])<=0 or str(int(parts[2]))!=parts[2]):
+            raise ValueError("invalid service review scope")
+    return review
+
+
+def project_service_review(host, document, previous) -> None:
+    """Keep the accepted review in the same canonical session document."""
+    current = getattr(host,"_service_review_binding",None)
+    same_session = (document.get("v2_trace_session_id")
+                    and document.get("v2_trace_session_id")==previous.get("v2_trace_session_id"))
+    if current is None:
+        if same_session and SERVICE_REVIEW_KEY in previous:
+            raise ValueError("existing service review binding lost")
+        document.pop(SERVICE_REVIEW_KEY,None)
+        return
+    if not isinstance(current,SessionServiceReview):
+        raise ValueError("invalid service review object")
+    document[SERVICE_REVIEW_KEY]=current.document()
+    read_session_service_review(document)
+    if same_session and SERVICE_REVIEW_KEY in previous and previous[SERVICE_REVIEW_KEY]!=document[SERVICE_REVIEW_KEY]:
+        raise ValueError("service review binding changed in active session")

@@ -103,6 +103,11 @@ def restore_session(
             return False, "This charge session was interrupted by process restart; automatic restore is disabled."
         if interruption == "blocked":
             return False, "Interruption marker is invalid; automatic restore is disabled."
+        from runtime.charge.evidence.service_assessment import read_session_service_review
+        try:
+            service_review = read_session_service_review(data)
+        except (ValueError, TypeError, OverflowError) as exc:
+            return False, f"Service review session binding invalid: {exc}"
         # Verify optional immutable native recipe selection *before* restoring
         # any controller fields. A corrupted or wrong-profile snapshot cannot
         # silently become a normal AUTO session.
@@ -235,6 +240,7 @@ def restore_session(
             host._main_current_guard_revision = revision
 
         host._native_recipe_session_selection = selected_native
+        host._service_review_binding = service_review
         host._stage_tracking_enabled = False
         host.battery_type = data.get("profile", host.PROFILE_CA)
         host.ah_capacity = scalars.ah_limit

@@ -285,13 +285,14 @@ async def start_profile_transactional_result(app: Any, event: Any, pending: Any)
 
     # Re-read the current assessment in the single serialized START owner,
     # rather than trust a GUI flag or an earlier preview.
+    review_scope = recipe_scope(recipe_id=getattr(pending, "recipe_id", None),
+                                recipe_version=getattr(pending, "recipe_version", None),
+                                native_name=getattr(pending, "native_recipe_name", None),
+                                native_version=getattr(pending, "native_recipe_version", None))
     service_review = await review_automatic_start(
         profile=pending.profile, capacity_ah=pending.capacity_ah, battery_id=pending.battery_id,
         intent=pending.intent, condition=pending.condition,
-        scope=recipe_scope(recipe_id=getattr(pending, "recipe_id", None),
-                           recipe_version=getattr(pending, "recipe_version", None),
-                           native_name=getattr(pending, "native_recipe_name", None),
-                           native_version=getattr(pending, "native_recipe_version", None)),
+        scope=review_scope,
     )
     if not service_review.allowed:
         await message.answer("START: " + service_review.reason)
@@ -348,6 +349,11 @@ async def start_profile_transactional_result(app: Any, event: Any, pending: Any)
             mode="AUTO_START",
         )
         candidate._native_recipe_session_selection = selected_native
+        if service_review.review_id is not None:
+            from runtime.charge.evidence.service_assessment import bind_service_review
+            candidate._service_review_binding = bind_service_review(
+                candidate, review_id=service_review.review_id, scope=review_scope,
+            )
         target_v, target_i, prep_skipped = _select_initial_auto_target(
             app, battery_v=battery_v, temp_ext=temp_ext, ah_now=ah_now,
             controller=candidate, now_s=started_at,
@@ -577,6 +583,7 @@ async def start_profile_transactional_result(app: Any, event: Any, pending: Any)
                 or live_execution_identity.trace_id != execution_identity.trace_id):
             raise RuntimeError("candidate/live execution identity mismatch")
         live_controller._native_recipe_session_selection = selected_native
+        live_controller._service_review_binding = getattr(candidate, "_service_review_binding", None)
         _select_initial_auto_target(
             app, battery_v=battery_v, temp_ext=temp_ext, ah_now=ah_now,
             controller=live_controller, now_s=started_at,
