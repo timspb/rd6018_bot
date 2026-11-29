@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 41412,
-      "sha256": "43285d5a6db2e77b57966f2fd81b39f435861be1321e9cb1866d0587cd628803"
+      "bytes": 41988,
+      "sha256": "29c6205966bbadf96f8a54a3bcaf481d07d9ed78d4ee3e8e3cf55578094c5572"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -329,8 +329,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 2290,
-      "sha256": "37016110c2de6658cb2401cc44f3e1b84c3711753d9af226bcdfb911c518c808"
+      "bytes": 2294,
+      "sha256": "58f02b45c4512c1b7aa1450b2dbcd1f10aad9b71175210c6e73cc74889d6e14a"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -404,8 +404,8 @@
     },
     {
       "path": "docs/PRACTICAL_RECOVERY_METHODS.md",
-      "bytes": 43928,
-      "sha256": "4ac7a28573e50fd0be9b0a15c42c5567e442b535782f4ba907e121604d23c714"
+      "bytes": 53176,
+      "sha256": "f7ef9d8e86a199fcb2b5beeab2d945d9ca30e2aceb3bc6fb4eb49baa98a4cf47"
     },
     {
       "path": "docs/PRACTICAL_SHI_2013.md",
