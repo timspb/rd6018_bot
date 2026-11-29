@@ -17,7 +17,7 @@ from manual_context import install_manual_context_ui
 from operator_dashboard import install_operator_graph_dashboard
 from operator_destructive_guard import install_operator_destructive_guard
 from operator_hmi import install_operator_hmi
-from runtime.ui.telegram.analysis import install_analysis_screen
+from runtime.optional_modules import ModuleManager
 from runtime.ui.telegram.charge import install_charge_program_screen
 from runtime.ui.telegram.recipes import install_recipe_catalog_commands
 from runtime.charge.programs.recipe_library import RecipeLibrary
@@ -39,6 +39,7 @@ from physical_test_control import install_physical_test_control
 from physical_test_control_d062 import install_physical_test_control_d062
 from physical_test_control_d062_delta import install_physical_test_control_d062_delta
 from physical_test_control_diagnostic import install_physical_test_control_diagnostic
+from physical_test_control_main_smoke import install_main_smoke
 from physical_test_control_pb_mode import install_physical_test_control_pb_mode
 from physical_test_control_programmed_readback import (
     install_physical_test_control_programmed_readback,
@@ -79,6 +80,7 @@ class ProductionComposition:
 
     def __init__(self, runtime: object) -> None:
         self.runtime = runtime
+        self.modules = ModuleManager()
         self.composed = False
 
     def compose(self) -> "ProductionComposition":
@@ -185,6 +187,7 @@ class ProductionComposition:
         # reduction; the restart gate is bounded by an automatic 20 s cleanup if SIGKILL does
         # not arrive. No arbitrary actuator parameters are accepted from the client.
         install_physical_test_control_diagnostic(app, _physical_test_control)
+        install_main_smoke(app, _physical_test_control)
         # The semantic L2/L3 operator station is the final presentation layer. It is installed
         # after ownership and live-session wrappers so the panel describes their effective
         # semantics rather than leaking the underlying composition/debug UI. Managed Stop is
@@ -195,10 +198,8 @@ class ProductionComposition:
             # no-op compatibility handler for the same callback.
             install_operator_navigation_recovery(app)
             install_operator_hmi(app)
-            # Re-compose ownership at the *final* semantic HMI boundary. Earlier ownership
-            # wrappers target the legacy dashboard builder and were being replaced by
-            # install_operator_hmi(), which made HANDS_OFF/release unavailable exactly when an
-            # orphan external Output needed operator recovery.
+            # Register the existing ownership recovery callbacks. The app-aware final HMI
+            # projects their controls directly from app.rd_control_mode_manager.
             install_rd_ownership_recovery(app, _rd_control_mode)
             # A second-step adopted-Mix OFF button in an old Telegram message must not remain
             # an indefinitely valid actuator capability. Bind it to the exact current observer
@@ -269,7 +270,6 @@ class ProductionComposition:
             )
             install_custom_cancel_route(
                 app,
-                cancel_state=app._cancel_custom_mode_state,
                 home_handler=app._operator_home_handler,
             )
             install_home_command(
@@ -310,11 +310,13 @@ class ProductionComposition:
             install_stats_screen(
                 app,
             )
-            install_analysis_screen(
-                app,
-                analysis_provider=app._build_ai_analysis_text,
-                home_handler=app._operator_home_handler,
-            )
+
+        # Install optional packages after their required core ports/UI are wired.
+        # UI-only modules are skipped when V2_UI is disabled; non-UI modules
+        # can still participate in the same composition/lifecycle.
+        self.modules.install_all(app, ui_enabled=_ui_support_enabled)
+        # The UI reads this existing manager; it never owns module lifecycle.
+        app._optional_modules = self.modules
 
         runtime_main = app.main
         _startup_recovery = StartupRecovery(
@@ -373,28 +375,34 @@ class ProductionComposition:
             initializer()
         await storage_init()
 
-        authority_task = asyncio.create_task(
-            reconcile_startup_authority(
-                authority,
-                recovery.recover_managed_startup_authority,
-                recovery.replay_deferred_startup_restore,
-            ),
-            name="rd6018-startup-authority-reconciliation",
-        )
-        self._authority_task = authority_task
-
         await physical.start()
+        authority_task = None
         try:
+            # Pending START settlement uses the live direct Native subscription.
+            # Complete reconciliation before ordinary startup restore/automation.
+            authority_task = asyncio.create_task(
+                reconcile_startup_authority(
+                    authority,
+                    recovery.recover_managed_startup_authority,
+                    recovery.replay_deferred_startup_restore,
+                ),
+                name="rd6018-startup-authority-reconciliation",
+            )
+            self._authority_task = authority_task
+            await authority_task
             await main_runner()
         finally:
-            if not authority_task.done():
+            if authority_task is not None and not authority_task.done():
                 authority_task.cancel()
                 try:
                     await authority_task
                 except asyncio.CancelledError:
                     pass
             self._authority_task = None
-            await physical.stop()
+            try:
+                await self.modules.shutdown(app)
+            finally:
+                await physical.stop()
 
 
 _composition = ProductionComposition(_runtime_substrate).compose()

@@ -25,9 +25,10 @@ def live(**overrides):
         "switch": "off",
         "ovp_triggered": "off",
         "ocp_triggered": "off",
+        "protection_code": 0,  # Explicit fresh R16, not inferred from OVP/OCP.
         "_freshness": {
             key: 0.0
-            for key in ("battery_voltage", "current", "temp_ext", "temp_int", "switch", "ovp_triggered", "ocp_triggered")
+            for key in ("battery_voltage", "current", "temp_ext", "temp_int", "switch", "ovp_triggered", "ocp_triggered", "protection_code")
         },
     }
     value.update(overrides)

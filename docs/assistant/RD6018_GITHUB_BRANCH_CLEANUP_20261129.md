@@ -1,0 +1,51 @@
+# GitHub branch audit and cleanup — 2026-11-29
+
+Repository: `timspb/rd6018_bot`.
+
+## Result
+
+Before: **121 remote branches**, including `main` and the distinct NIR branch.
+After: **13 remote branches**. **108 branches deleted** from GitHub through authenticated `git push origin --delete`; the removal was confirmed by fresh `git ls-remote --heads origin`.
+
+Deletion grounds:
+- **44** names whose tips were contained in `origin/main` (strict Git ancestry; never `main` itself).
+- **57** remaining heads of GitHub PRs with `merged=true`, verified against the GitHub PR registry.
+- **2** closed, not merged, superseded or obsolete: `codex/node104-acceptance-checkpoint` (closed PR #58), `feat/rd6018-v3-source-integration-b987-20261126` (PR #181 explicitly marked DO NOT MERGE and superseded).
+- **5** reviewed standalone branches: `docs/normalize-active-architecture` (obsolete), `docs/task-completion-20261126` (11-line autonomous task completion section transplanted into active `AGENTS.md`, commit `3cc4cfbc`), `release/rd6018-b1044-python-only-20261127` (rejected previous release, replaced by B1048/slot28), `fix/d107-native-authority-priority` (legacy D108 trial socket pathway superseded by D145/D144), `fix/d070c-guarded-physical-on-fence-20261016` (unwired, 47-line legacy helper; no callers on its own branch; active source has canonical MAIN Guard state retirement and execution ownership instead).
+
+## All 13 retained remote branches
+
+| Branch | Why retained |
+| --- | --- |
+| `main` | Default branch |
+| `research/pb-acid-nir` | Independent NIR research — never folded into production |
+| `feat/rd6018-slot28-physical-acceptance-20261129` | Accepted slot28 source `ed0317a4` and later documentation/AGENTS updates |
+| `codex/node101-legacy-eradication` | Open PR #59 head |
+| `feat/d111-ha-canonical-esphome-23` | Open PR #137 head |
+| `feat/rd6018-rc-full-modularity-20261126` | Open PR #182 head |
+| `feature/main-mix-countdown-display` | Open PR #180 head |
+| `fix/d061-off-confirmation` | Open PR #179 head |
+| `fix/rd6018-b1057-native-output-abi-20261127` | Open PR #188 head |
+| `fix/rd6018-start-live-stale-setpoints-20261127` | Open PR #187 head; PR #188 base |
+| `fix/rd6018-d151-generation-callback-20261127` | Open PR #185 head; PR #187 base |
+| `fix/rd6018-d106-ha-autonomous-advisory-20261127` | Open PR #183 head; PR #185 base |
+| `release/rd6018-b1048-python-only-contract-20261127` | Open PR #183 base |
+
+All nine open PRs (#59, #137, #179, #180, #182, #183, #185, #187, #188) and their GitHub heads/base refs were protected throughout. The stored GitHub PR history, merged commits, current production node104 slot28, and rollback slot27 were not changed by deleting remote branch labels.
+
+## Notes
+
+- `main` is intentionally **not** claimed to contain the installed slot28 source; branch ancestry diverges.
+- This was branch-label cleanup only; no force-push, rewrite, merge, PR closure, service restart, firmware flash, or physical START.
+- The accepted actual production source remains `ed0317a45620ab388d84b7e8be5d8523c0555257`; the published feature branch may have subsequent documentation commits.
+- This repository audit replaces the earlier counts (121 total / 118 other branches) in the previous temporary housekeeping reports.
+
+
+## 2026-11-29 - historical branch ancestry consolidation
+
+Reviewed #180 MAIN Imin hold (signal analyzer, trace and stability tests identical; runtime owner extraction preserved), #182 modularization source (891/926 PR paths identical; 35 differ through later source/contract/document revisions). B1051 evidence restored. Merge 0a4ede35 preserves both complete historical PR tips and prior main ancestry in the active slot28-derived candidate using an explicit current-tree resolution; tree e9ac0032 unchanged. This is history consolidation, not replay of old patches or a production release. Canonical execution plan P9 explicitly holds final main merge until P3/P8; main remains unchanged. NIR independent. Full isolated regression started; no result claimed here. Exact installed source ed0317a4 remains unchanged.
+
+
+## Final branch-label reconciliation (2026-11-29)
+
+121 -> 3 remote refs, 118 deleted. Only main, independent research/pb-acid-nir, and feat/rd6018-slot28-physical-acceptance-20261129 remain. Draft PR #189 supersedes all historical open PRs. Full CI PASS at da11da15. Main unchanged pending P3/P8.

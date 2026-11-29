@@ -57,7 +57,14 @@ class EspHomeFullTargetContractTests(unittest.TestCase):
         self.assertNotIn("1800000", self.text)
 
     def test_legacy_status_entities_are_derived_from_authoritative_raw_codes(self):
-        self.assertIn("id(rd6018_protection_status_code).state", self.text)
+        self.assertIn("id: rd6018_ovp_triggered_legacy", self.text)
+        self.assertIn("id: rd6018_ocp_triggered_legacy", self.text)
+        self.assertIn("((uint16_t) id(rd6018_protection_status_code).state) == 1U", self.text)
+        self.assertIn("((uint16_t) id(rd6018_protection_status_code).state) == 2U", self.text)
+        self.assertIn("id: rd6018_ovp_setpoint", self.text)
+        self.assertIn("id: rd6018_ocp_setpoint", self.text)
+        self.assertIn("address: 82", self.text)
+        self.assertIn("address: 83", self.text)
         self.assertIn("id(rd6018_regulation_mode_code).state", self.text)
         self.assertNotIn(
             "address: 16\n    register_type: holding\n    bitmask", self.text
@@ -81,12 +88,19 @@ class EspHomeFullTargetContractTests(unittest.TestCase):
         ignore = pathlib.Path(".gitignore").read_text(encoding="utf-8")
         self.assertIn("esphome/secrets.yaml", ignore)
 
+    def test_canonical_release_matches_current_native_identity(self):
+        self.assertIn('version: "2.3-ha-canonical"', self.text)
+        self.assertIn('min_version: "2026.9.1"', self.text)
+        self.assertIn('name: "Firmware Canonical Release"', self.text)
+        self.assertIn('action: rd6018_output_command', self.text)
+        self.assertIn('path: components', self.text)
+
     def test_ci_and_local_build_share_canonical_build_script(self):
         build = pathlib.Path("esphome/build_firmware.sh").read_text(encoding="utf-8")
         workflow = pathlib.Path(".github/workflows/esphome.yml").read_text(
             encoding="utf-8"
         )
-        self.assertIn("ESPHOME_VERSION=\"${ESPHOME_VERSION:-2026.8.2}\"", build)
+        self.assertIn("ESPHOME_VERSION=\"${ESPHOME_VERSION:-2026.9.1}\"", build)
         self.assertIn('TARGET="$ESPHOME_DIR/rd6018.yaml"', build)
         self.assertIn("./esphome/build_firmware.sh", workflow)
         self.assertIn("ESPHOME_SECRETS_MODE: example", workflow)

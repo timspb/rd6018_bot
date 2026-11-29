@@ -1,0 +1,34 @@
+[Unit]
+Description=One-shot RD6018 physical MAIN independent OFF supervisor
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=root
+Group=root
+UMask=0077
+RuntimeDirectory=rd6018-main-smoke
+RuntimeDirectoryMode=0755
+EnvironmentFile=/opt/services/rd6018-bot/.env
+Environment=PYTHONPATH=/opt/services/rd6018-bot/app
+WorkingDirectory=/opt/services/rd6018-bot/app
+ExecStart=/opt/services/rd6018-bot/venv/bin/python -B -m tools.physical_main_smoke_watchdog_server
+ExecStopPost=/opt/services/rd6018-bot/venv/bin/python -B -m tools.physical_main_smoke_stop_post
+TimeoutStopSec=25s
+RuntimeMaxSec=95s
+KillMode=control-group
+Restart=no
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/run/rd6018-main-smoke
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+# Intentionally disabled. Root operator starts one acceptance instance only.

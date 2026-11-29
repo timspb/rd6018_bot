@@ -49,6 +49,16 @@ class ProductionStartRouteAdapter:
         if not StartIntentValidator.validate(intent.parameters):
             return ProductionStartRouteResult(False, trace_id, "invalid_start_intent")
 
+        # Native recipe identity must be an atomic name/version pair.
+        # Reject partial or malformed selections before preflight or actuation.
+        name = intent.parameters.get("native_recipe_name")
+        version = intent.parameters.get("native_recipe_version")
+        if (name is None) != (version is None):
+            return ProductionStartRouteResult(False, trace_id, "invalid_native_recipe_identity")
+        if name is not None and (not isinstance(name, str) or not name.strip()
+                                 or type(version) is not int or version < 1):
+            return ProductionStartRouteResult(False, trace_id, "invalid_native_recipe_identity")
+
         try:
             request = self._request_from_intent(intent)
             preflight = await self.preflight.evaluate(request)
