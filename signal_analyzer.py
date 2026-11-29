@@ -28,6 +28,7 @@ class SignalSample:
     temp_c: float
     is_cv: bool = False
     is_cc: bool = False
+    main_cv_eligible: Optional[bool] = None
 
 
 @dataclass(frozen=True)
@@ -213,11 +214,22 @@ class SignalAnalyzer:
         return [s for s in self._samples if s.timestamp_s >= floor]
 
     def _plateau_metrics(self, now_s: float) -> tuple[Optional[float], Optional[float], bool]:
-        window = [
-            s
-            for s in self._window(now_s, self.config.plateau_window_s)
-            if s.is_cv
-        ]
+        if self._samples and self._samples[-1].main_cv_eligible is not None:
+            # MAIN production windows require continuous qualified samples and
+            # actual elapsed coverage, not five points backdated by 15 minutes.
+            window = []
+            for s in reversed(self._samples):
+                if s.main_cv_eligible is not True or not s.is_cv:
+                    break
+                if window and window[-1].timestamp_s - s.timestamp_s > self.config.main_imin_max_gap_s:
+                    break
+                window.append(s)
+                if now_s - s.timestamp_s >= self.config.plateau_window_s:
+                    break
+            if not window or now_s - window[-1].timestamp_s < self.config.plateau_window_s:
+                return None, None, False
+        else:
+            window = [s for s in self._window(now_s, self.config.plateau_window_s) if s.is_cv]
         if len(window) < self.config.plateau_min_samples:
             return None, None, False
         currents = [s.current_a for s in window]
@@ -270,6 +282,17 @@ class SignalAnalyzer:
             voltage_reversal_threshold_v=self._voltage_reversal_threshold_v(),
             voltage_reversal_confirmations=self._voltage_reversal_confirmations,
         )
+
+    def invalidate_main_window(self) -> None:
+        """Clear positive MAIN evidence without dropping thermal raw history."""
+        self._current_min_a = None
+        self._current_min_time_s = None
+        self._main_hold_since_s = None
+        self._main_last_sample_s = None
+        self._main_high_count = 0
+        self._reversal_confirmations = 0
+        self._last_reversal_confirmation_s = None
+        self._reversal_emitted = False
 
     def _update_minimum(self, sample: SignalSample, events: set[SignalEvent]) -> None:
         if not sample.is_cv:
@@ -398,6 +421,9 @@ class SignalAnalyzer:
 
     def observe(self, sample: SignalSample) -> SignalAnalysis:
         if not self._valid_sample(sample):
+            if sample.main_cv_eligible is not None:
+                self.invalidate_main_window()
+                self._samples.clear()
             return SignalAnalysis(
                 sample=sample,
                 metrics=self._empty_metrics(),
@@ -405,16 +431,23 @@ class SignalAnalyzer:
             )
 
         if self._samples and sample.timestamp_s <= self._samples[-1].timestamp_s:
+            if sample.main_cv_eligible is not None:
+                self.invalidate_main_window()
+                self._samples.clear()
             return SignalAnalysis(
                 sample=sample,
                 metrics=self._empty_metrics(),
                 events=frozenset({SignalEvent.TELEMETRY_INVALID}),
             )
 
+        main_qualified = sample.main_cv_eligible
+        if main_qualified is False:
+            self.invalidate_main_window()
         self._samples.append(sample)
         events: set[SignalEvent] = set()
-        self._update_minimum(sample, events)
-        self._update_main_stable_hold(sample)
+        if main_qualified is not False:
+            self._update_minimum(sample, events)
+            self._update_main_stable_hold(sample)
         self._update_voltage_maximum(sample, events)
 
         rate_window = self._window(sample.timestamp_s, self.config.rate_window_s)

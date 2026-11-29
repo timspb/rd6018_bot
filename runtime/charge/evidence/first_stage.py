@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 import math
-from typing import Any, FrozenSet, Optional
+from typing import Any, FrozenSet, Optional, Mapping
 
 from .first_stage_variables import (
     AGM_TAIL_C_RATE,
@@ -305,3 +305,115 @@ __all__ = [
     "tail_c_rate",
     "tail_current_threshold_a",
 ]
+
+
+@dataclass(frozen=True)
+class MainNativeCursor:
+    segment: tuple
+    generation: int
+    stamps: tuple[float, ...]
+    setpoints: tuple[float, float]
+
+
+# Native aliases and their physical producer identities, not UI control values.
+_MAIN_NATIVE_FIELDS = {
+    "battery_voltage": "battery_voltage", "current": "current",
+    "temp_ext": "temp_ext", "regulation_code": "regulation_code",
+    "output_state_code_v2": "output_state_code_v2",
+    "set_voltage_readback_v2": "configured_voltage",
+    "set_current_readback_v2": "configured_current",
+}
+
+
+def qualify_main_native(
+    live: Mapping[str, Any], *, previous: MainNativeCursor | None,
+    segment: tuple, now_monotonic: float, target_v: float | None,
+    voltage: float, current: float, temperature: Any, is_cv: bool,
+    is_cc: bool, transition: bool,
+) -> tuple[MainNativeCursor | None, dict[str, Any]]:
+    """Qualify free CV acceptance; never grant a hardware command.
+
+    Existing freshness and register tolerances are measurement constraints,
+    not additional electrical safety limits. A first sample or changed segment
+    starts a new window; it cannot inherit positive evidence.
+    """
+    from rd6018_telemetry import (
+        DEFAULT_CRITICAL_MAX_AGE_S, DEFAULT_CRITICAL_MAX_SKEW_S,
+        CURRENT_SETPOINT_READBACK_TOLERANCE_A, finite_float,
+    )
+    from runtime.safety.output_policy import SafetyPolicy
+    from signal_analyzer import SignalAnalyzerConfig
+
+    meta = live.get("_meta")
+    report = {"eligible": False, "reason": "missing_native_metadata",
+              "fields": {}}
+    stamps, generations, identities = [], set(), set()
+    for key, source_key in _MAIN_NATIVE_FIELDS.items():
+        raw = live.get(key)
+        item = meta.get(key) if isinstance(meta, Mapping) else None
+        if not isinstance(item, Mapping):
+            item = {}
+        stamp = finite_float(item.get("subscription_timestamp_monotonic"))
+        generation = item.get("connection_generation")
+        identity = (item.get("device_id"), item.get("key"))
+        val = finite_float(raw)
+        report["fields"][key] = {"value": val, "source": item.get("source"),
+            "source_key": item.get("source_key"), "status": item.get("status"),
+            "native_type": item.get("native_type"), "generation": generation,
+            "subscription_monotonic": stamp, "last_reported": item.get("last_reported"),
+            "age_s": now_monotonic - stamp if stamp is not None else None}
+        if (item.get("source") != "esp_native_api" or item.get("native_type") != "SensorState"
+                or item.get("source_key") != source_key or item.get("status") != "ok"
+                or type(generation) is not int or type(identity[0]) is not int or type(identity[1]) is not int
+                or identity in identities or val is None or stamp is None
+                or not 0 <= now_monotonic - stamp <= DEFAULT_CRITICAL_MAX_AGE_S):
+            report["reason"] = "unqualified_native_field:" + key
+            # Preserve all available raw values, even when admission fails.
+            continue
+        stamps.append(stamp)
+        generations.add(generation)
+        identities.add(identity)
+    for key in ("protection_code", "voltage", "ah", "wh", "power"):
+        item = meta.get(key, {}) if isinstance(meta, Mapping) else {}
+        item = item if isinstance(item, Mapping) else {}
+        report["fields"][key] = {"value": finite_float(live.get(key)),
+            "source": item.get("source"), "source_key": item.get("source_key"),
+            "status": item.get("status"), "native_type": item.get("native_type"),
+            "generation": item.get("connection_generation"),
+            "subscription_monotonic": finite_float(item.get("subscription_timestamp_monotonic")),
+            "last_reported": item.get("last_reported")}
+    def reject(reason, cursor=None):
+        report["reason"] = reason
+        return cursor, report
+    if len(stamps) != len(_MAIN_NATIVE_FIELDS):
+        return reject(report["reason"], previous)
+    if len(generations) != 1 or max(stamps)-min(stamps) > DEFAULT_CRITICAL_MAX_SKEW_S:
+        return reject("mixed_native_epoch", previous)
+    generation = next(iter(generations))
+    vset = float(live["set_voltage_readback_v2"])
+    iset = float(live["set_current_readback_v2"])
+    cursor = MainNativeCursor(segment, generation, tuple(stamps), (vset, iset))
+    # A replayed callback is not a new physical sample.
+    if previous is not None and previous.segment == segment and previous.generation == generation:
+        if any(a <= b for a, b in zip(stamps, previous.stamps)):
+            return reject("native_sample_replayed", previous)
+        report["consumed_callback_interval_s"] = stamps[1] - previous.stamps[1]
+    if (finite_float(voltage) != finite_float(live["battery_voltage"])
+            or finite_float(current) != finite_float(live["current"])
+            or finite_float(temperature) != finite_float(live["temp_ext"])):
+        return reject("native_projection_mismatch", cursor)
+    if float(live["output_state_code_v2"]) != 1 or not is_cv or is_cc or float(live["regulation_code"]) != 0:
+        return reject("not_proven_native_cv_on", cursor)
+    if target_v is None or not math.isfinite(target_v) or vset <= 0 or abs(vset-target_v) > SafetyPolicy().voltage_readback_tolerance_v:
+        return reject("voltage_target_not_confirmed", cursor)
+    if current < 0 or iset <= 0 or iset-current <= CURRENT_SETPOINT_READBACK_TOLERANCE_A + 1e-9:
+        return reject("current_at_limit_or_unknown", cursor)
+    if transition:
+        return reject("setpoint_or_output_transition", cursor)
+    if (previous is None or previous.segment != segment or previous.generation != generation
+            or previous.setpoints != cursor.setpoints):
+        return reject("new_measurement_segment", cursor)
+    if report["consumed_callback_interval_s"] > SignalAnalyzerConfig().main_imin_max_gap_s:
+        return reject("native_sample_gap", cursor)
+    report.update(eligible=True, reason="free_native_cv")
+    return cursor, report

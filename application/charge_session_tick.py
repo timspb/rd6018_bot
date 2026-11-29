@@ -27,7 +27,7 @@ from mix_active_authority import MixActiveAuthorityError, mix_authority_session_
 from runtime.charge.diagnostics import refresh_stored_diagnostics
 from runtime.charge.runtime.cooling_guard import finite, validate_cooling_pause
 from recovery_session import RecoveryTracePoint
-from runtime.charge.evidence.first_stage import FirstStageAssessment, MainSampleEvidenceInput
+from runtime.charge.evidence.first_stage import FirstStageAssessment, FirstStageState, MainSampleEvidenceInput
 from runtime.charge.evidence.trace_context import (
     SignalContextInput,
     TracePointInput,
@@ -70,6 +70,8 @@ async def run_charge_session_tick(
     manual_off_active: bool = False,
     is_cc: Optional[bool] = None,
     manual_active: bool = False,
+    native_live: Optional[Dict[str, Any]] = None,
+    main_sample_transition: bool = False,
 ) -> Dict[str, Any]:
     """Run application tick plus production Cooling pause/resume orchestration."""
     if getattr(host, "_recipe_observation_binding", None) is not None:
@@ -181,6 +183,7 @@ async def run_charge_session_tick(
         manual_off_active=manual_off_active,
         is_cc=is_cc,
         manual_active=manual_active,
+        native_live=native_live, main_sample_transition=main_sample_transition,
     )
     if not production_cooling:
         return actions
@@ -330,6 +333,8 @@ async def _run_charge_session_tick_body(
     manual_off_active: bool = False,
     is_cc: Optional[bool] = None,
     manual_active: bool = False,
+    native_live: Optional[Dict[str, Any]] = None,
+    main_sample_transition: bool = False,
 ) -> Dict[str, Any]:
     """Execute the shared non-Cooling automatic session orchestration."""
     stage_before = host.current_stage
@@ -384,7 +389,25 @@ async def _run_charge_session_tick_body(
     resolved_is_cc = bool(is_cc) if is_cc is not None else not bool(is_cv)
     authority_decision = None
     first_stage: Optional[FirstStageAssessment] = None
+    main_native = None
+    main_cv_eligible = None
     try:
+        if native_live is not None and stage_before == host.STAGE_MAIN:
+            from runtime.charge.evidence.first_stage import qualify_main_native
+            host._main_native_cursor, main_native = qualify_main_native(
+                native_live, previous=getattr(host, "_main_native_cursor", None),
+                segment=(host._v2_trace_session_id, host._v2_trace_started_at,
+                         host.stage_start_time, host._agm_stage_idx),
+                now_monotonic=time.monotonic(), target_v=target_before,
+                voltage=voltage, current=current, temperature=temp_ext,
+                is_cv=bool(is_cv), is_cc=resolved_is_cc,
+                transition=main_sample_transition or normalize_output_on(output_is_on) is not True or any(
+                    key in actions for key in ("set_voltage", "set_current", "turn_on", "turn_off", "emergency_stop")
+                ) or host.current_stage != stage_before,
+            )
+            main_cv_eligible = main_native["eligible"]
+        elif native_live is not None:
+            host._main_native_cursor = None
         runtime = host._v2_runtime
         if runtime is None:
             runtime = host._new_runtime(
@@ -416,6 +439,7 @@ async def _run_charge_session_tick_body(
                 is_cc=resolved_is_cc,
                 target_voltage_v=target_before,
                 ah=finite_or_nan(ah),
+                main_cv_eligible=main_cv_eligible,
             ),
             legacy_actions=actions,
             output_is_on=normalize_output_on(output_is_on),
@@ -485,6 +509,15 @@ async def _run_charge_session_tick_body(
             temperature_c=getattr(getattr(record.analysis, "sample", None), "temp_c", None),
         )
         first_stage_evidence = host._main_sample_evidence.assess(sample)
+        if main_cv_eligible is False:
+            # Preserve actual unsafe/invalid assessments, but suppress positive
+            # tail and plateau evidence from clipped or transitional samples.
+            host._main_sample_evidence.reset()
+            if (first_stage_evidence.assessment is not None
+                    and first_stage_evidence.assessment.state in {
+                        FirstStageState.TAIL_READY, FirstStageState.STUCK_PLATEAU,
+                    }):
+                first_stage_evidence = type(first_stage_evidence)(None, None)
         first_stage = apply_continuous_tail_hold(
             host,
             first_stage_evidence.assessment,
@@ -495,7 +528,7 @@ async def _run_charge_session_tick_body(
         _observe_efb_recovery_plateau_shadow(
             host, stage_before=stage_before, timestamp_s=timestamp_s,
             voltage=voltage, current=current, temp_ext=temp_ext,
-            target_before=target_before, is_cv=is_cv,
+            target_before=target_before, is_cv=is_cv and main_cv_eligible is not False,
             output_is_on=output_is_on, actions=actions,
         )
         if is_authoritative_charge_stage(host, stage_before):
@@ -532,6 +565,9 @@ async def _run_charge_session_tick_body(
             ah=ah,
             output_is_on=output_is_on,
         ))
+        if main_native is not None:
+            trace_point["main_cv_eligible"] = main_cv_eligible
+            trace_point["main_native"] = main_native
         actions["recovery_shadow"] = build_shadow_metadata(
             record,
             trace_point=trace_point,
@@ -554,6 +590,10 @@ async def _run_charge_session_tick_body(
             ah=ah,
             output_is_on=output_is_on,
         ))
+        if native_live is not None and stage_before == host.STAGE_MAIN:
+            trace_point["main_cv_eligible"] = False
+            trace_point["main_native"] = main_native
+            host._main_native_cursor = None
         actions["recovery_shadow"] = {
             "status": "error",
             "decision": None,

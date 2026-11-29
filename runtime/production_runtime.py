@@ -712,6 +712,7 @@ async def data_logger() -> None:
     """Фоновая задача: опрос HA каждые 30с, сохранение в DB, ChargeController tick, проверка безопасности."""
     global last_chat_id, last_ha_ok_time, last_checkpoint_time, link_lost_alert_sent, link_failure_streak, last_live_context, soft_watchdog_outage_reported
     last_cleanup_time = 0.0
+    main_observation_interrupted = True
     
     while True:
         # A dead command path cannot be made safer by sending the same STOP
@@ -725,6 +726,7 @@ async def data_logger() -> None:
                 else hass.get_all_live()
             )
         except Exception as ex:
+            main_observation_interrupted = True
             if _is_physical_transport_error(ex):
                 transition = transition_link_outage(
                     category="initial_read",
@@ -759,6 +761,7 @@ async def data_logger() -> None:
             # Reconnect or delayed ordinary/transition callback evidence.
             # Defer controller decisions without treating partial data as a
             # healthy heartbeat; the existing 300s guard owns the timeout.
+            main_observation_interrupted = True
             logger.info("Native link recovering; charge controller tick deferred")
             await asyncio.sleep(30)
             continue
@@ -860,6 +863,7 @@ async def data_logger() -> None:
             # never let recovery, controller ticks or link restoration re-energize
             # the Output until the operator explicitly resumes the session.
             if _operator_pause_active():
+                main_observation_interrupted = True
                 if output_on:
                     logger.warning("Operator pause found Output ON; forcing verified OFF")
                     await _runtime_execution_port().request_verified_off()
@@ -945,13 +949,19 @@ async def data_logger() -> None:
                                 outcome.reason, outcome.off_confirmed,
                                 outcome.diagnostic,
                             )
+                    tick_admitted = _runtime_execution_port().session_recovery_guard.may_run_automatic_control()
                     actions = (await run_charge_session_tick(
                         charge_controller,
                         battery_v, i, temp_ext, is_cv, ah, output_switch,
                         manual_off_active=_has_manual_off_condition(),
                         is_cc=is_cc,
                         manual_active=manual_active,
-                    ) if _runtime_execution_port().session_recovery_guard.may_run_automatic_control() else {})
+                        native_live=live, main_sample_transition=(outcome is not None or main_observation_interrupted),
+                    ) if tick_admitted else {})
+                    main_observation_interrupted = not tick_admitted or (
+                        prev_stage == charge_controller.STAGE_MAIN
+                        and not isinstance(actions.get("recovery_shadow", {}).get("trace_point", {}).get("main_cv_eligible"), bool)
+                    )
                     if actions.get("notify"):
                         _charge_notify(str(actions["notify"]))
                     last_checkpoint_time = record_charge_cycle_journal(
@@ -1003,6 +1013,7 @@ async def data_logger() -> None:
                         )
 
         except Exception as ex:
+            main_observation_interrupted = True
             err_str = str(ex).lower()
             recoverable_link_error = _is_recoverable_link_boundary_error(ex)
             transition = transition_link_outage(

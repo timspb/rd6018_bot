@@ -136,6 +136,18 @@ class RecoveryTraceStoreTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(document["trace_export"]["replayable_samples"], 1)
         self.assertEqual(document["trace_export"]["skipped_invalid_samples"], 1)
 
+    async def test_native_eligibility_and_gap_survive_export(self):
+        for t, eligible in ((100., True), (130., False), (160., True)):
+            sample = self._shadow(t)
+            sample["trace_point"]["main_cv_eligible"] = eligible
+            sample["trace_point"]["main_native"] = {"eligible": eligible, "reason": "synthetic"}
+            if t == 130.:
+                sample["trace_point"]["temp_c"] = None
+            await self._record(sample)
+        trace = (await export_replay_document("efb-70:100000"))["cycles"][0]["trace"]
+        self.assertEqual([p["main_cv_eligible"] for p in trace], [True, False])
+        self.assertEqual(trace[-1]["main_native"]["reason"], "synthetic")
+
     async def test_raw_trace_retention_is_bounded_without_touching_cycle_summaries(self):
         await self._record(self._shadow(100.0, current=0.60))
         await self._record(self._shadow(200.0, current=0.55))

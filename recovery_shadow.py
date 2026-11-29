@@ -134,6 +134,9 @@ class ShadowRecoveryRuntime:
         if output_is_on is False and stage_kind in {"main", "hv"}:
             # Do not let OFF/arming/cooling samples seed Imin/Vmax or their clocks.
             # Relaxation stages intentionally remain observable with output OFF.
+            if point.main_cv_eligible is not None:
+                self.tracker._analyzer.invalidate_main_window()
+                self.tracker._analyzer._samples.clear()
             analysis = self._neutral_analysis(point)
         else:
             analysis = self.tracker.observe(point)

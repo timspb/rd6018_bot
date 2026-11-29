@@ -26,10 +26,13 @@ class RecoveryTracePoint:
     # Kept at the end to preserve positional compatibility with pre-CC replay/test
     # callers. Production and new replay documents pass this field by keyword.
     is_cc: bool = False
+    main_cv_eligible: Optional[bool] = None
 
     @classmethod
     def from_mapping(cls, raw: Mapping[str, object]) -> "RecoveryTracePoint":
         is_cv = bool(raw.get("is_cv", False))
+        if raw.get("main_cv_eligible") is not None and type(raw["main_cv_eligible"]) is not bool:
+            raise ValueError("invalid MAIN evidence eligibility")
         # Old replay fixtures predate explicit CC telemetry and historically treated
         # !CV as CC. Preserve that compatibility, while new live traces store is_cc.
         is_cc = bool(raw["is_cc"]) if "is_cc" in raw else not is_cv
@@ -47,6 +50,7 @@ class RecoveryTracePoint:
             ),
             ah=float(raw["ah"]) if raw.get("ah") is not None else None,
             is_cc=is_cc,
+            main_cv_eligible=raw.get("main_cv_eligible"),
         )
 
 
@@ -229,6 +233,7 @@ class RecoverySessionTracker:
                 temp_c=point.temp_c,
                 is_cv=point.is_cv,
                 is_cc=point.is_cc,
+                main_cv_eligible=point.main_cv_eligible,
             )
         )
         if analysis.has(SignalEvent.TELEMETRY_INVALID):

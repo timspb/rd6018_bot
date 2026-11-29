@@ -393,10 +393,15 @@ async def export_replay_document(session_id: str) -> Dict[str, Any]:
     first = rows[0]
     trace: List[Dict[str, Any]] = []
     skipped_invalid = 0
+    skipped_native_main = False
     for row in rows:
+        captured = json.loads(row["shadow_json"]).get("trace_point", {})
+        native_eligible = captured.get("main_cv_eligible")
         required = (row["voltage_v"], row["current_a"], row["temp_c"])
         if any(value is None for value in required):
             skipped_invalid += 1
+            if type(native_eligible) is bool:
+                skipped_native_main = True
             continue
         point: Dict[str, Any] = {
             "timestamp_s": float(row["timestamp_s"]),
@@ -411,6 +416,12 @@ async def export_replay_document(session_id: str) -> Dict[str, Any]:
             point["target_voltage_v"] = float(row["target_voltage_v"])
         if row["ah"] is not None:
             point["ah"] = float(row["ah"])
+        if type(native_eligible) is bool:
+            point["main_cv_eligible"] = native_eligible and not skipped_native_main
+            point["main_native"] = captured.get("main_native")
+        if row["output_on"] is not None:
+            point["output_on"] = bool(row["output_on"])
+        skipped_native_main = False
         trace.append(point)
 
     if not trace:
