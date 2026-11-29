@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from .authority import determine_authority
+from .authority import determine_authority, determine_context_authority
+from .fault_context import BatteryFaultContext, BatteryFaultAssessment
+from .fault_findings import assess_context_findings
 from .bank_fault import BankFaultEvidence, BankFaultLevel, BankFaultPolicy, score_bank_fault
 from .models import (
     BatteryCondition,
@@ -17,6 +19,17 @@ from .models import (
 class BatteryDiagnosticsEngine:
     """Consumes facts and produces a report; it never controls output."""
 
+    def evaluate_context(self, context: BatteryFaultContext) -> BatteryFaultAssessment:
+        """Canonical live Pb report, using the established findings and HV policy."""
+        findings = assess_context_findings(context)
+        decision = determine_context_authority(
+            findings, external_failed_cell_confirmed=context.external_failed_cell_confirmed)
+        return BatteryFaultAssessment(
+            hypotheses=findings.hypotheses,
+            authority=decision.authority,
+            authority_reasons=decision.reasons,
+            independent_cell_fault_classes=findings.independent_cell_fault_classes)
+
     def evaluate(
         self,
         evidence: BatteryDiagnosticEvidence,
@@ -24,6 +37,8 @@ class BatteryDiagnosticsEngine:
         bank_fault: BankFaultEvidence | None = None,
         bank_policy: BankFaultPolicy | None = None,
     ) -> BatteryDiagnosticReport:
+        # Explicit-evidence/shadow contract; does not reinterpret live context
+        # scores or grant independent physical authority.
         assessments = list(
             HypothesisAssessment(
                 hypothesis=DiagnosticHypothesis(item.name),

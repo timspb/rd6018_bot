@@ -3,26 +3,10 @@ from __future__ import annotations
 import math
 import statistics
 from dataclasses import dataclass
-from enum import Enum
 from typing import Iterable, Optional, Tuple
 
 
-class DiagnosticHypothesis(str, Enum):
-    CELL_FAULT = "cell_fault"
-    SELF_DISCHARGE = "self_discharge"
-    SULFATION = "sulfation"
-    STRATIFICATION = "stratification"
-    CAPACITY_LOSS = "capacity_loss"
-    THERMAL_ABNORMALITY = "thermal_abnormality"
-    CHARGER_PATH = "charger_path"
-
-
-class DiagnosticLevel(str, Enum):
-    NORMAL = "normal"
-    WATCH = "watch"
-    VERIFY = "verify"
-    PROBABLE = "probable"
-    HIGH = "high"
+from runtime.diagnostics.models import DiagnosticHypothesis, DiagnosticLevel
 
 
 @dataclass(frozen=True)

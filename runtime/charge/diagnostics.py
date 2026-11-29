@@ -37,19 +37,24 @@ from runtime.safety.variables import (
     MAX_STAGE_CURRENT_A,
     WATCHDOG_TIMEOUT_S,
 )
-from battery_fault_engine import BatteryFaultAssessment, BatteryFaultContext, DiagnosticAuthority, assess_battery_fault
+from runtime.diagnostics import (
+    BatteryDiagnosticsEngine, BatteryFaultAssessment, BatteryFaultContext, DiagnosticAuthority,
+)
+
 from runtime.charge.decisions import AuthorityAction, AuthorityDecision
 from runtime.charge.evidence.signal_diagnostic_snapshot import (
     signal_analyzer_diagnostic_snapshot,
     ui_support_snapshot,
 )
 
+_DIAGNOSTICS_ENGINE = BatteryDiagnosticsEngine()
+
 _HV_ACTIONS = frozenset({AuthorityAction.ENTER_DESULFATION, AuthorityAction.ENTER_MIX})
 
 
 def initialize_battery_fault_state(host: Any) -> None:
     host._diagnostic_context = BatteryFaultContext()
-    host._diagnostic_assessment = assess_battery_fault(host._diagnostic_context)
+    host._diagnostic_assessment = _DIAGNOSTICS_ENGINE.evaluate_context(host._diagnostic_context)
     host._diagnostic_loaded_sg_key = None
 
 
@@ -59,7 +64,7 @@ def battery_fault_assessment(host: Any) -> BatteryFaultAssessment:
 
 def update_diagnostic_context(host: Any, **changes: Any) -> BatteryFaultAssessment:
     host._diagnostic_context = replace(host._diagnostic_context, **changes)
-    host._diagnostic_assessment = assess_battery_fault(host._diagnostic_context)
+    host._diagnostic_assessment = _DIAGNOSTICS_ENGINE.evaluate_context(host._diagnostic_context)
     return host._diagnostic_assessment
 
 

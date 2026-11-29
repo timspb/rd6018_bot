@@ -9,7 +9,7 @@ from recovery_session import RecoveryTracePoint
 
 if TYPE_CHECKING:
     from battery_registry import RecoveryCycleEvidence
-    from battery_fault_engine import BatteryFaultAssessment
+    from runtime.diagnostics.fault_context import BatteryFaultAssessment
     from runtime.diagnostics.models import BatteryDiagnosticReport
     from recovery_shadow import ShadowRecoveryRecord
 
