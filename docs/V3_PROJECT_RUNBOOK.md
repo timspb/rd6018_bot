@@ -8678,3 +8678,8 @@ Exact production Python equivalent to 7fd02942 and unchanged ESP firmware inputs
 ## 2026-11-29 - node104 candidate staged and D145 PREPARE ONLY PASS
 
 Candidate 181be822 separately uploaded to /tmp/rd6018-consolidated-181be822-20261129 on node104; all 1857 files checked, Python 3.11 copied venv pip check PASS, free bytes after stage 3498721280. Existing D090 owner PREPARE ONLY returned PREPARE_ONLY_PASS, fresh_d091_off=true, capacity_pass=true, service PID 455198, activation_authorized=false. Candidate identity f58226162fcf03e9cafe56917a176f901aff7095a3342f5f01e2cb190e211495. Raw result retained locally in D145_PREPARE_RESULT.json. Local-only source-paired D145 runner prepared with observed candidate identity, not transferred/executed. No service stop/restart, no actuator operation, no OTA, no production switch. Fresh OFF must be obtained again by existing owner during actual separately authorized execution. Physical P3/P8 remains open; no final main merge.
+
+
+## 2026-11-29 - slot29 activation and read-only operational acceptance
+
+See docs/acceptance/SLOT29_ACTIVATION_20261129.md. Owner authorized and D145 COMMITTED slot29 181be822; rollback slot28 retained; repeat Native OFF/idle and stable single service PASS. No ESP flash or energized test. Remaining physical P3/P8 and conditional main merge still open.

@@ -4531,3 +4531,8 @@ Historical RELEASES.md text referring to old OVP/OCP offsets and forced Mix is r
 ## 2026-11-29 — production slot28 and physical MAIN 1A accepted
 
 **Current production identity:** `ed0317a45620ab388d84b7e8be5d8523c0555257` / D144 slot28. Exact Python release: 4297 PASS, 1 SKIP, 2341 subtests PASS. Real Leoch Ca/Ca 72Ah: bounded MAIN 1A start, measured 0.99A / 12.83–12.84V, verified STOP and independent systemd OFF/ExecStopPost PASS; subsequent Native R18=OFF, U/I=0, R16=0, lease unarmed, AUTONOMOUS=false. Temporary test socket removed, normal bot healthy. This accepts only supervised bounded MAIN, not the remaining P3/P8, unattended cycle, MIX or firmware physical power-cycle. See `docs/assistant/RD6018_SLOT28_ACCEPTANCE_AND_CLEANUP_20261129.md` for exact evidence, limitations and cleanup/archive policy.
+
+
+## 2026-11-29 - slot29 activation and read-only operational acceptance
+
+See docs/acceptance/SLOT29_ACTIVATION_20261129.md. Owner authorized and D145 COMMITTED slot29 181be822; rollback slot28 retained; repeat Native OFF/idle and stable single service PASS. No ESP flash or energized test. Remaining physical P3/P8 and conditional main merge still open.
