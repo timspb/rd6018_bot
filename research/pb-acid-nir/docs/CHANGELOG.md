@@ -192,3 +192,5 @@ D11 (29.11.2026, решение владельца) — прикладное н�
 29.11.2026 — D11: Conradt2023 expanded operational/intensive Q comparison; no new independent cohort. Search audit fixes Pavlov Cyrillic/Latin aliases, decimal C-rate normalization with explicit base token and decimal numeric tokens; existing index tests plus regressions. Source text remains canonical; raw PDF fulltext index not implemented. 1.9C claim remains unconfirmed; no equipment/profile changes.
 
 29.11.2026 — D11: Ikeda2005 original archived, qualitative SG plateau vs changing Q in old automotive batteries, extrapolated hydrometer range and additive/load confounds. Hund/Gates2003 archived, longitudinal field Q/SG with load/T/water-level confounds. Both visual checks unavailable. No validated modern EFB/CaCa MIX incremental Q, no new settings or physical tests.
+
+29.11.2026 — D11: electrical accessibility/RIMU audit, Dimitrov/Pavlov structural evidence expanded, Meissner and DC resistance literature abstract-only, Wulfert-Holzmann2021 new full machine text direct NAM measurement vs Q plateau. No verified local PDF or figure digitization, no validated aged EFB treatment, no hardware/settings changes.
