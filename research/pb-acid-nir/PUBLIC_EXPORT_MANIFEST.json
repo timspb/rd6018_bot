@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 45905,
-      "sha256": "fdd13923181d0efcca0740350509b564b7982fac142e4567d7df088d0714817b"
+      "bytes": 46381,
+      "sha256": "0386a49f5805160f1af997df4eb59075a7a4f8aaece1b5c0494be5f7cb32e500"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -329,8 +329,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 2222,
-      "sha256": "42c50b65cd80b3e7a3f81ec53dc8e3a12b1967c73400a5ec4505681898763649"
+      "bytes": 2269,
+      "sha256": "92bd564061fc32838687c39dc0ec5b82b445be91dea5d4e0816350eaa1b90ca5"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -354,13 +354,13 @@
     },
     {
       "path": "docs/INTEGRATION_RD6018.md",
-      "bytes": 28393,
-      "sha256": "5a248e8847d869f46f09153cbfc320c1b7a34fcea0c63fe6265aac868d363a8f"
+      "bytes": 29637,
+      "sha256": "29873969b45d5bac0ef67cd42fe5fcd4bc5dd9a1c348723d7e1b9bbce3872f8b"
     },
     {
       "path": "docs/KNOWLEDGE_START.md",
-      "bytes": 8213,
-      "sha256": "25635019680a4af9628063481f2a2dd9a26567f9e8b5e9fb8da4ec348cec4fdb"
+      "bytes": 8615,
+      "sha256": "d7b81fa30eca271d2eb1aaf253d288e18978e46bc0c71d78d1b50e777d4c3e85"
     },
     {
       "path": "docs/KNOWLEDGE_SUPPLEMENT.md",
@@ -394,8 +394,8 @@
     },
     {
       "path": "docs/PRACTICAL_DISCHARGE_PROGRAMS.md",
-      "bytes": 38050,
-      "sha256": "338b712bd4010c032060944ed43fefffd752e6fd4e72f245183802d517989338"
+      "bytes": 38605,
+      "sha256": "6b67e2ad7a678f06207077d7ae60facd590cdddbed04b7eb31cdee8c291237d5"
     },
     {
       "path": "docs/PRACTICAL_ELECTROTRANSPORT.md",
@@ -411,6 +411,11 @@
       "path": "docs/PRACTICAL_RECOVERY_METHODS.md",
       "bytes": 80364,
       "sha256": "f5c56cdb183418249fb53bf883b0e358e754d279c6d80d8092fd266ff58d81f1"
+    },
+    {
+      "path": "docs/PRACTICAL_SERVICE_DECISIONS.md",
+      "bytes": 28274,
+      "sha256": "b2f480d2fe5d667e07c2271553629c423b3c1a20a5fdb6a0355b41abff065f6b"
     },
     {
       "path": "docs/PRACTICAL_SHI_2013.md",
@@ -429,8 +434,8 @@
     },
     {
       "path": "docs/PRACTICAL_WORKFLOW.md",
-      "bytes": 27096,
-      "sha256": "611c54fdda23076aaca685b65c0f400af6b72fa2f10848f33b79a416f26e96af"
+      "bytes": 27958,
+      "sha256": "0c599a2b1348a4af8154c5c06070442812fb0b490c1831367d6d8087f0f57ad6"
     },
     {
       "path": "docs/README.md",
@@ -486,6 +491,11 @@
       "path": "tools/d13_headroom_replay.py",
       "bytes": 6220,
       "sha256": "676b510d5a693ce6ba8762e00bfd9784932ca4f7dfdd216dd7003817fdc017f1"
+    },
+    {
+      "path": "tools/d18_service_contract.py",
+      "bytes": 10026,
+      "sha256": "2832d1e6940b49c5b04934569d0c6c5d07069e0dc1d6f7f4c068a787795665a8"
     },
     {
       "path": "tools/knowledge_index.py",
