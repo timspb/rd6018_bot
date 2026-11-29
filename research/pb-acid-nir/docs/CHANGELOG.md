@@ -166,3 +166,5 @@ D11 (29.11.2026, решение владельца) — прикладное н�
 29.11.2026 — D11: new GS Yuasa 2004 primary technical report machine text, real 1-week/2-month start-stop field tests and residual NAM PbSO4 after recovery, residual vs post-charge capacity separated. PDF screenshots cache miss and local download timeout; SAE2019 abstract and two forum snippets only, no new forum cases admitted. CASE-002 seven-hour observation recorded locally; no cause confirmed, no equipment or settings changed. C/H/S unchanged.
 
 29.11.2026 — D11: ET-S01/M01 и ET-K02 continuation; месячное хранение EFB, локальная SG и пуск с разбалансом; безопасность корпуса и границы измерений. Отделены прогноз и подтвержденный исход. Соседние страницы недоступны, нет сравнимой Qout. CASE-002 T уточнены локально, никаких физических воздействий, C/H/S и уставки без изменения.
+
+29.11.2026 — D11: short-load diagnostics, new Murari2025 full HTML 7 vehicles/DCCAC and two forum observations ET-X01/K03. Distinguish screening, localization, capacity and failure mechanism; no universal thresholds. Graphs/raw traces unavailable in this pass, no hardware changes, no C/H/S elevation.

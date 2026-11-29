@@ -14,8 +14,8 @@
     },
     {
       "path": "docs/01_SOURCES.md",
-      "bytes": 45184,
-      "sha256": "498244c8691e8124998a1c395fee2ff7219aa48d6cb32bffffa19834887ed330"
+      "bytes": 45694,
+      "sha256": "173a2fa8ac30efdacf8c0db462b512ec7187af073c64954c0127f672dcae5429"
     },
     {
       "path": "docs/02_EXPERIMENTS.md",
@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 28718,
-      "sha256": "e8187f1b6e20d039eddb4a8dedb0ddc612059967016561bc210610fb934c7027"
+      "bytes": 29023,
+      "sha256": "3b5fe4183d3e6907e40c20f9e279c4162c17c78443b362558657efc21f1ab80d"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -329,8 +329,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 4305,
-      "sha256": "870a0d7c270910edb64757b17c7dd986693c04eea1c73a467c997979247ee622"
+      "bytes": 4455,
+      "sha256": "322b6a99067d1aaf9e538d1a535202213b05d984d790a4661f7140f94ae5bef9"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -389,18 +389,18 @@
     },
     {
       "path": "docs/PRACTICAL_DIAGNOSTIC_DECISIONS.md",
-      "bytes": 13060,
-      "sha256": "630d03887d4f807a488487e5f941231db37ed757aa4eafdb90a1be72465576c4"
+      "bytes": 16182,
+      "sha256": "6c98f54bdf6f11923a7f9c859cca49a7c708ddcf3b9dd1d649d831572b481ecc"
     },
     {
       "path": "docs/PRACTICAL_ELECTROTRANSPORT.md",
-      "bytes": 44561,
-      "sha256": "e96e573cdec75db995cc69690e9ddd7d64556823b43bed3b9b238ff363a916aa"
+      "bytes": 45660,
+      "sha256": "8c25509f52545f81663e666be1a786da79d1460c5ed7302978e94d0876c85c38"
     },
     {
       "path": "docs/PRACTICAL_OUTCOME_ASSESSMENT.md",
-      "bytes": 12123,
-      "sha256": "29492c41fd7715b66a1aa551558a069e6ea77815eb69f04619ab55b1c14303d9"
+      "bytes": 12562,
+      "sha256": "cd2b034fd08c547da8b5964ea846cac2b3ef1c916bcd0f2159a06c7ec1ffdffa"
     },
     {
       "path": "docs/PRACTICAL_RECOVERY_METHODS.md",
