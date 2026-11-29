@@ -8,11 +8,12 @@ command, alternate port, or automatic retry is introduced here.
 from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable, Any
-from runtime.charge.strategy.recovery_budget_ledger import BudgetIdentity, ElapsedBounds
+from runtime.charge.strategy.recovery_budget_ledger import BudgetIdentity, ElapsedBounds, BudgetHalt
 from runtime.charge.evidence.service_assessment import SessionServiceReview
 from application.recovery_budget_action import reserve_pending_set
-from application.recovery_budget_store import read_budget
+from application.recovery_budget_store import read_budget, halt_budget
 from application.recovery_budget_off_evidence import record_budget_off
+from runtime.charge.strategy.recovery_budget_monitor import check_inflight_budget
 
 
 @dataclass(frozen=True)
@@ -40,13 +41,41 @@ class ReviewedRecipeBudget:
     review: SessionServiceReview
     bounds_for: Callable
     observed_off_for: Callable
+    # Supplied by existing clock/containment owner; no default physical bound.
+    monitor_bounds: Callable | None = None
+
+    async def check_tick(self,session):
+        if session.identity.session_id!=self.identity.session_id or session.recipe.digest!=self.identity.recipe_digest:
+            raise ValueError("budget_runner_identity_mismatch")
+        revision,ledger=await read_budget(self.identity)
+        if ledger.halt is not None:
+            raise ValueError("budget_program_halted")
+        try:
+            if self.monitor_bounds is None:
+                raise ValueError("budget_monitor_bounds_unavailable")
+            bounds=self.monitor_bounds()
+            if not isinstance(bounds,tuple) or len(bounds)!=2:
+                raise ValueError("budget_monitor_bounds_unavailable")
+            step=session.state.step
+            phase_id=None
+            if step is not None and step.step_index<len(session.recipe.steps):
+                if session.recipe.steps[step.step_index]["action"]=="set":
+                    phase_id=f"step:{step.step_index}"
+            check_inflight_budget(ledger,phase_id=phase_id,elapsed=bounds[0],off_upper_s=bounds[1])
+        except Exception as exc:
+            if ledger.reviewed and ledger.retirement is None:
+                # The existing owner contains on this exception. HALT is not
+                # OFF evidence and must never erase the pending exposure.
+                reason=str(exc) if isinstance(exc,ValueError) else "budget_monitor_unavailable"
+                await halt_budget(self.identity,revision,BudgetHalt(reason or "budget_monitor_unavailable"))
+            raise
 
     async def before_set(self, session, state_path):
         pending=session.state.pending
         if pending is None or pending.operation!="set":
             raise ValueError("budget SET pending required")
         revision,ledger=await read_budget(self.identity)
-        if not ledger.reviewed or ledger.pending is not None or ledger.invalid_reason is not None or ledger.retirement is not None:
+        if not ledger.reviewed or ledger.halt is not None or ledger.pending is not None or ledger.invalid_reason is not None or ledger.retirement is not None:
             raise ValueError("budget not available for new SET")
         bounds=self.bounds_for(pending)
         if not isinstance(bounds,StepContainmentBounds):
@@ -57,6 +86,9 @@ class ReviewedRecipeBudget:
             enforced_voltage_upper_v=bounds.enforced_voltage_upper_v,
             enforced_current_upper_a=bounds.enforced_current_upper_a,
             bounds_reference=bounds.bounds_reference)
+        # SQLite/fsync can itself consume the remaining time. Recheck after
+        # commit, immediately before returning to the existing dispatcher.
+        await self.check_tick(session)
 
     async def after_off(self, session, action_receipt):
         # OFF has already been requested using the ordinary port. Never gate
@@ -69,6 +101,8 @@ class ReviewedRecipeBudget:
         if ledger.pending is None:
             if not (action_receipt.accepted and action_receipt.verified and action_receipt.output_off):
                 raise ValueError("recipe OFF not verified")
+            if ledger.halt is not None:
+                raise ValueError("budget_program_halted")
             return
         evidence=None
         if action_receipt.accepted and action_receipt.verified and action_receipt.output_off:
@@ -87,3 +121,5 @@ class ReviewedRecipeBudget:
             elapsed=evidence.elapsed)
         if closed.invalid_reason is not None:
             raise ValueError(closed.invalid_reason)
+        if closed.halt is not None:
+            raise ValueError("budget_program_halted")

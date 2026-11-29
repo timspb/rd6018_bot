@@ -16,7 +16,7 @@ from runtime.charge.evidence.reviewed_budget_plan import (
 from runtime.charge.strategy.recovery_budget_ledger import (
     BudgetIdentity,BudgetPlan,ElapsedBounds,
     ExposureReservation,OffSettlement,BudgetLedger,ProgramRetirement,
-    reserve_exposure,settle_exposure,retire_program,
+    reserve_exposure,settle_exposure,retire_program,BudgetHalt,halt_program,
 )
 
 _TABLE="recovery_budget_revisions"
@@ -40,7 +40,7 @@ def _encode(value):
 def _initial(payload):
     d=json.loads(payload)
     expected={"plan","origin","initial_off_reference","entries","invalid_reason","retirement"}
-    if set(d) not in (expected,expected|{"reviewed"}) or d["entries"] or d["invalid_reason"] is not None or d["retirement"] is not None:
+    if set(d) not in (expected,expected|{"reviewed"},expected|{"reviewed","halt"}) or d["entries"] or d["invalid_reason"] is not None or d["retirement"] is not None or d.get("halt") is not None:
         raise ValueError("invalid ledger origin")
     plan=d["plan"]
     return BudgetLedger(
@@ -80,6 +80,8 @@ async def _read(db,identity):
             ledger=reserve_exposure(ledger,_reservation(payload))
         elif ledger is not None and index>0 and event=="SETTLE":
             ledger=settle_exposure(ledger,_settlement(payload))
+        elif ledger is not None and index>0 and event=="HALT":
+            ledger=halt_program(ledger,BudgetHalt(**json.loads(payload)))
         elif ledger is not None and index>0 and event=="RETIRE":
             ledger=retire_program(ledger,ProgramRetirement(**json.loads(payload)))
         else:
@@ -95,7 +97,7 @@ async def _begin(db):
 
 
 async def _insert_initial(db, ledger: BudgetLedger):
-    if ledger.entries or ledger.invalid_reason is not None or ledger.retirement is not None:
+    if ledger.entries or ledger.invalid_reason is not None or ledger.retirement is not None or ledger.halt is not None:
         raise ValueError("only a new pre-exposure ledger can be created")
     identity=ledger.plan.identity
     async with db.execute(f"""SELECT r.session_id FROM {_TABLE} r
@@ -165,6 +167,8 @@ async def _advance(identity,expected_revision,event,value, *, binding=None):
             updated=reserve_exposure(ledger,value)
         elif event=="SETTLE":
             updated=settle_exposure(ledger,value)
+        elif event=="HALT":
+            updated=halt_program(ledger,value)
         elif event=="RETIRE":
             updated=retire_program(ledger,value)
         else:
@@ -192,3 +196,6 @@ async def settle_budget(identity,expected_revision,settlement: OffSettlement):
 
 async def retire_budget(identity,expected_revision,retirement: ProgramRetirement):
     return await _advance(identity,expected_revision,"RETIRE",retirement)
+
+async def halt_budget(identity,expected_revision,halt: BudgetHalt):
+    return await _advance(identity,expected_revision,"HALT",halt)

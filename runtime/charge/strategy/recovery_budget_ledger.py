@@ -158,6 +158,15 @@ class ProgramRetirement:
 
 
 @dataclass(frozen=True)
+class BudgetHalt:
+    reason: str
+
+    def __post_init__(self):
+        if not _text(self.reason):
+            raise ValueError("halt reason required")
+
+
+@dataclass(frozen=True)
 class BudgetLedger:
     plan: BudgetPlan
     origin: ElapsedBounds
@@ -166,6 +175,7 @@ class BudgetLedger:
     invalid_reason: str | None = None
     retirement: ProgramRetirement | None = None
     reviewed: bool = False
+    halt: BudgetHalt | None = None
 
     def __post_init__(self):
         if (not isinstance(self.plan,BudgetPlan) or not isinstance(self.origin,ElapsedBounds)
@@ -220,7 +230,7 @@ def _scope(limits,entries,phase_origin_lower_s,proposal):
 
 def assess_reservation(ledger: BudgetLedger, proposal: ExposureReservation):
     """Both scopes are evaluated against cumulative prior reservations."""
-    if ledger.retirement is not None or ledger.invalid_reason is not None or ledger.pending is not None:
+    if ledger.halt is not None or ledger.retirement is not None or ledger.invalid_reason is not None or ledger.pending is not None:
         raise ValueError("unresolved exposure; containment/review required")
     if not _same_clock(ledger,proposal.at):
         raise ValueError("elapsed bounds discontinuous; no restart authorization")
@@ -288,3 +298,9 @@ def retire_program(ledger: BudgetLedger, retirement: ProgramRetirement) -> Budge
     if ledger.pending is not None:
         reason=reason or "unknown_exposure_at_retirement"
     return replace(ledger,retirement=retirement,invalid_reason=reason)
+
+def halt_program(ledger: BudgetLedger, halt: BudgetHalt) -> BudgetLedger:
+    """Stop new exposure, but preserve pending reservation for OFF settlement."""
+    if not isinstance(halt,BudgetHalt) or ledger.halt is not None or ledger.retirement is not None:
+        raise ValueError("invalid program halt")
+    return replace(ledger,halt=halt)

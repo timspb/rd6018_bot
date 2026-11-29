@@ -49,6 +49,10 @@ async def advance_recipe_session(
         raise ValueError("recipe preflight failed: " + "; ".join(report.problems))
     result = tick(session.recipe, session.state, now_s=now_s,
                   measurements=measurements)
+    # Never delay an already-proposed OFF for a budget read or clock failure.
+    # The enclosing existing session owner contains on exceptions.
+    if reviewed_budget is not None and (result.command is None or result.command.operation!="off"):
+        await reviewed_budget.check_tick(session)
     if result.command is None:
         return RecipeSession(session.recipe, session.identity, result.state,
                              session.restored_inactive), None

@@ -250,7 +250,8 @@ class ReviewedPlanTests(unittest.IsolatedAsyncioTestCase):
                     "native_type":"SensorState","status":"ok","connection_generation":2,
                     "subscription_timestamp_monotonic":12.,"device_id":0,"key":10}),
                 10.,13.,0.,clock(13.))
-        budget=ReviewedRecipeBudget(identity,binding,bounds,off_observation)
+        budget=ReviewedRecipeBudget(identity,binding,bounds,off_observation,
+                                    monitor_bounds=lambda:(clock(elapsed[0]),2.))
         port=Port()
         session=RecipeSession(self.recipe,RecipeExecutionIdentity(identity.session_id,"trace"))
         async def tick_at(session,t,ctx=budget):
@@ -271,7 +272,11 @@ class ReviewedPlanTests(unittest.IsolatedAsyncioTestCase):
         session,_=await tick_at(session,100.)
         self.assertEqual(events,["SET"])
         self.assertEqual((await read_budget(identity))[0],1)
-        session,_=await tick_at(session,110.)
+        elapsed[0]=5.
+        session,_=await tick_at(session,105.)
+        self.assertEqual(events,["SET"])
+        # OFF does not depend on a monitoring provider.
+        session,_=await tick_at(session,110.,replace(budget,monitor_bounds=None))
         self.assertEqual(events,["SET","OFF"])
         rev,ledger=await read_budget(identity)
         self.assertEqual(rev,2)
@@ -281,6 +286,17 @@ class ReviewedPlanTests(unittest.IsolatedAsyncioTestCase):
         session,_=await tick_at(session,115.)
         self.assertEqual(events,["SET","OFF","SET"])
         self.assertGreaterEqual((await read_budget(identity))[1].reserved_program_s,60.)
+        elapsed[0]=44.
+        with self.assertRaisesRegex(ValueError,"budget_containment_deadline"):
+            await tick_at(session,120.)
+        rev,halted=await read_budget(identity)
+        self.assertIsNotNone(halted.halt)
+        self.assertIsNotNone(halted.pending)
+        elapsed[0]=20.
+        with self.assertRaisesRegex(ValueError,"budget_program_halted"):
+            await tick_at(session,120.)
+        self.assertEqual((await read_budget(identity))[0],rev)
+        self.assertEqual(events,["SET","OFF","SET"])
         # The OFF operation must happen even when its proof provider is absent.
         with self.assertRaisesRegex(ValueError,"unknown_exposure_or_off"):
             await tick_at(session,125.,replace(budget,observed_off_for=lambda _receipt:None))

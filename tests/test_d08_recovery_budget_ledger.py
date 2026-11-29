@@ -161,3 +161,19 @@ class StoreTests(unittest.IsolatedAsyncioTestCase):
             await db.execute("UPDATE recovery_budget_revisions SET revision=2 WHERE revision=1")
             await db.commit()
         with self.assertRaises(ValueError):await read_budget(self.id)
+
+    async def test_halt_preserves_off_settlement_and_refuses_future_exposure(self):
+        from application.recovery_budget_store import halt_budget
+        from runtime.charge.strategy.recovery_budget_ledger import BudgetHalt
+        await create_budget(self.ledger)
+        rev,pending=await reserve_budget(self.id,0,proposal())
+        rev,halted=await halt_budget(self.id,rev,BudgetHalt("monitor clock lost"))
+        self.assertEqual(halted.pending,pending.pending)
+        self.assertEqual(await read_budget(self.id),(rev,halted))
+        rev,closed=await settle_budget(self.id,rev,off("one",10.))
+        self.assertIsNone(closed.invalid_reason)
+        self.assertIsNone(closed.pending)
+        self.assertEqual(closed.halt,halted.halt)
+        self.assertEqual(await read_budget(self.id),(rev,closed))
+        with self.assertRaises(ValueError):
+            await reserve_budget(self.id,rev,proposal("next","main",20.))
