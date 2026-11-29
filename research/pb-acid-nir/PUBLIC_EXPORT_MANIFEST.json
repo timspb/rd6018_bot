@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 44529,
-      "sha256": "207573cd41ea3949e996a61ad1f2140a06f7ecb19440073fddac0603271de865"
+      "bytes": 45125,
+      "sha256": "92470f3d3d9a978df7539f73d2d39dc89378d782e936b56bee94eda8d58150ad"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -329,8 +329,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 2296,
-      "sha256": "c8fd101499abbba5adb4f8071942f77d6a2f24edec26b26c70dc5659e55c83f6"
+      "bytes": 2311,
+      "sha256": "59ff9d0e8dbb65c97a38aab31c271c4d3b47401d30181c40bd75e821f105e986"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -354,13 +354,13 @@
     },
     {
       "path": "docs/INTEGRATION_RD6018.md",
-      "bytes": 26547,
-      "sha256": "3d18b2655115d4a8e549490adb3a972394497be3397a156711053d0ef261e08f"
+      "bytes": 27514,
+      "sha256": "8d8f310273daf20071422860e6ea8a1a539cca3d9941414673e2b7bbde99f98c"
     },
     {
       "path": "docs/KNOWLEDGE_START.md",
-      "bytes": 7817,
-      "sha256": "80c56d4c9116eb1571dc887d01134e9f743e8266647d32854f77de18bd61883f"
+      "bytes": 8213,
+      "sha256": "25635019680a4af9628063481f2a2dd9a26567f9e8b5e9fb8da4ec348cec4fdb"
     },
     {
       "path": "docs/KNOWLEDGE_SUPPLEMENT.md",
@@ -391,6 +391,11 @@
       "path": "docs/PRACTICAL_DIAGNOSTIC_DECISIONS.md",
       "bytes": 34363,
       "sha256": "93985e797f9e7f5586232e4cee2477f06a2e7d6b4070677f1bda9063c3a7f8bf"
+    },
+    {
+      "path": "docs/PRACTICAL_DISCHARGE_PROGRAMS.md",
+      "bytes": 21267,
+      "sha256": "007588db6d422937b0e4f60b12d3414d7c2f6ea875ceee560b9765243df38eb5"
     },
     {
       "path": "docs/PRACTICAL_ELECTROTRANSPORT.md",
