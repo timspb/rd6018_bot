@@ -319,13 +319,13 @@
     },
     {
       "path": "docs/BW600_INTEGRATION_CONTRACT.md",
-      "bytes": 44690,
-      "sha256": "3199530caffbdcbd1f5f122ee6c296516a04be26b802d0cf139c63aa2714beea"
+      "bytes": 46926,
+      "sha256": "5b679bb69f8cc59dc69a2c38420806351c79bf90731020f2db70f0a902bb1ee5"
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 51366,
-      "sha256": "02873a0d26a1a6d3ae4a10980af5c2736d8862a85c453c6f105e243ffbda7d1a"
+      "bytes": 51710,
+      "sha256": "5c7183464ac3252509f575dda02cf13a10e70674a9d69822e372c4e79d429ac6"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -334,8 +334,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 2269,
-      "sha256": "6e13ef2b2944ca843262b214da8451eb598fade214bf082a42f8682268ac0e2a"
+      "bytes": 2375,
+      "sha256": "956e87a06ec5529dcf647e6318c4c31c7d57451e10bb332384ceb81d11d8b3d9"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -359,8 +359,8 @@
     },
     {
       "path": "docs/INTEGRATION_RD6018.md",
-      "bytes": 35183,
-      "sha256": "468152821f65b30eab441d53bed4c3484c7d7f83fe7c8737ad6dfb9c4a61f00f"
+      "bytes": 35630,
+      "sha256": "e15bd94005a9d1457a30589bf39a7774d102c0201f25aaf9bc399d645e04ed9c"
     },
     {
       "path": "docs/KNOWLEDGE_START.md",
@@ -439,8 +439,8 @@
     },
     {
       "path": "docs/PRACTICAL_WORKFLOW.md",
-      "bytes": 27958,
-      "sha256": "0c599a2b1348a4af8154c5c06070442812fb0b490c1831367d6d8087f0f57ad6"
+      "bytes": 29658,
+      "sha256": "78b71e75e9c85031c114268cca3ddf1bdb843c2ab4143635caa82b6fded30265"
     },
     {
       "path": "docs/README.md",
