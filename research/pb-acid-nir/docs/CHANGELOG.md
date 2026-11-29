@@ -170,3 +170,5 @@ D11 (29.11.2026, решение владельца) — прикладное н�
 29.11.2026 — D11: short-load diagnostics, new Murari2025 full HTML 7 vehicles/DCCAC and two forum observations ET-X01/K03. Distinguish screening, localization, capacity and failure mechanism; no universal thresholds. Graphs/raw traces unavailable in this pass, no hardware changes, no C/H/S elevation.
 
 29.11.2026 — D11: three new partial-discharge capacity estimation sources; Li same-specimen temporal split and B2 correlation discrepancy, Sadabadi reference extrapolation and two-specimen validation, Nispel actual reference and 25% window. Raw traces absent, PDF visual check redirected; no algorithm or new settings adopted. C/H/S unchanged.
+
+29.11.2026 — D11: acquired partial MIT Kumar2019 raw archive (three controls, CRC verified), author docs and code; wrote and ran offline pilot with physical-battery holdout and baseline, identified clock disagreement and file-count mismatch, counter-window sensitivity 417 vs87 selected strict cycles. No full archive checksum, Appendix B not read, no automotive transfer or hardware changes. C/H/S unchanged.
