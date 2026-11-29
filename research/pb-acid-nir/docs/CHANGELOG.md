@@ -208,3 +208,5 @@ D11 (29.11.2026, решение владельца) — прикладное н�
 29.11.2026 — D12: ретроспективный аудит развилок v0.2 по CASE-001/002, ET-KN01, Yuasa NP, Ikeda/Hund, Conradt и TG104246/104280/104321; матрица flooded Ca/Ca/EFB, гибрид/Pb-Sb, AGM, GEL, UNKNOWN. Раздельные причина прекращения, физическая цель, пригодность; безопасность и достоверность на каждом этапе. Не новая независимая валидация, без порогов и вмешательства в RD6018. Бережок — закрытая тематическая ветвь, не цель реализации.
 
 29.11.2026 — D12.1: DESULF v0.1 в PRACTICAL_RECOVERY_METHODS, маршрут v0.3 в PRACTICAL_WORKFLOW; повторная сверка Lee2023, Alipour/Nasseri2025, Shi, AKOM; Baradari2025 кандидат (индекс, 403). Отдельные допуск, выход, повторный MAIN/MIX и оценка. Новых подтвержденных численных порогов нет; оборудование/код не изменены.
+
+29.11.2026 — D12.1: read-only RD6018 main ab084f54 telemetry source and prior BW600-FX/DK protocol documents audited; independent Kelvin/ETS, load response and C20 admission, timing/quantization and nonidentifiability in PRACTICAL_CHARGE_OBSERVABILITY; D08 candidate updated. No live checks, no actual delivered BW600, no new limits or device changes.
