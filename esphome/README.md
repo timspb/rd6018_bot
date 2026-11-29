@@ -71,7 +71,9 @@ The firmware composes four edge packages:
 - `rd6018_intrinsic_safety.yaml`
   - locally enforces the already accepted internal RD/PSU temperature cutoff at
     **55 C**;
-  - a fresh non-zero raw register-16 protection code is local Output-OFF authority;
+  - R16=3 (OPP) and unknown nonzero raw codes trigger local Output OFF;
+    R16=1 (OVP) and R16=2 (OCP) remain observable only and do not create
+    an additional software OFF cause;
   - repeats Output OFF while a positive intrinsic fault remains;
   - is independent of Pb chemistry, charge session, `temp_ext`, HA/Telegram and managed
     lease age;
