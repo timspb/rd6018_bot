@@ -218,3 +218,5 @@ D11 (29.11.2026, решение владельца) — прикладное н�
 29.11.2026 — D12.3: адресный паспортный аудит АКОМ, Banner Technical pp42–43 (text, screenshots cache miss), VARTA EFB PL/EN и Leoch DIN; различия границ, FINISH как часть MAIN, DESULF/MIX как отдельные цели; WORKFLOW v0.5 и паспортный контракт D08. Точные модели Leoch/PITWORK и допустимые восстановительные профили не подтверждены. Никаких новых уставок, физических/программных изменений.
 
 29.11.2026 — D12.4: владелец уточнил раздельные SERVICE/RECOVERY; штатный профиль — базовый компаратор, не исчерпывающий перечень восстановления. Канон, решения, справочники и WORKFLOW v0.6 обновлены; обоснованные нештатные методы исследуются отдельно от обязательных границ безопасности. Нет новых уставок и физического/программного воздействия.
+
+29.11.2026 — D12.5: RECOVERY R1–R7 evidence/decision matrix, WORKFLOW v0.7; targeted recheck Conradt/Mizumoto/Shi/Alipour and previous controlled negative cases; direct publisher 429/403 limits retained. RD6018 read-only preliminary audit of existing ChargeIntent and HV stage grouping, no runtime defect established. No new numerical profiles or physical/code changes.
