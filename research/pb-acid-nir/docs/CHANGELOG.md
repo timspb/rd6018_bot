@@ -264,3 +264,5 @@ D13.3–D13.5: archival headroom replay, fast/slow windows and persistence, 417 
 29.11.2026 D26: actual RD source/fake paired bench, 8 tests PASS, D13/D18/D19/D20/D22 regressions PASS. Mode/STOP invalidate switch evidence; ambiguous pending switch not retried. Existing RD regression 49 PASS +13 subtests; 4 inherited Windows handle errors under MCP launcher, retry pending verification. No live adapter or production changes.
 
 D26 regression resolution: all nine existing optional-module tests PASS after test-process-only subprocess.run wrapper defaults stdin to DEVNULL; no repo or test source modified. Combined distinct focused baseline 53 PASS +13 subtests (four prior failures rerun successfully); not full CI.
+
+29.11.2026 D27: pure load recipe extension and exact temporary RD snapshot test (2c57a5d1), existing Runner/engine/store reused unchanged. 49 PASS, including existing tests and rejection by charge-only Studio/preflight. First fixture temp permission issue corrected by isolated basetemp. No main or production edits. Actual D08 load budget/owner/dual OFF integration remains open.

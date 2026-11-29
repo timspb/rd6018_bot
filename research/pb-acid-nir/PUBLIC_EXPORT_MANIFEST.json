@@ -319,13 +319,13 @@
     },
     {
       "path": "docs/BW600_INTEGRATION_CONTRACT.md",
-      "bytes": 30868,
-      "sha256": "bd0b35b857d56f2b49372cfdb6cd6003c4a4279c966204037c12447bdee07f77"
+      "bytes": 34564,
+      "sha256": "7c0027e05a11e084aa570af5470a2e39a32f9e1efa8aa9c842969867dd3eb52f"
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 49797,
-      "sha256": "7c3f34b5d6acf7ad88f59ff4c48f08de4c1ae8b1a544aa38e8448ca7dc60994b"
+      "bytes": 50179,
+      "sha256": "2b7e731ebcd71c1ab716d45046ed8130a8bb82325aed758eac4b3d20cc4b8b6e"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -334,8 +334,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 2235,
-      "sha256": "470643f18935fab0086c5d58c6b9f70e0571bfe26e931fdf2a87891594a8adde"
+      "bytes": 2252,
+      "sha256": "53ab22dea2795a0f3a4f6a8053356f498961b9991bfc40b44d45cf9892c07d8c"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -359,8 +359,8 @@
     },
     {
       "path": "docs/INTEGRATION_RD6018.md",
-      "bytes": 33231,
-      "sha256": "0e3747afee44cb6fc5861075d1e0f04bc34ae013d7d93e0797f813d7906e46a9"
+      "bytes": 33743,
+      "sha256": "afe3e90e4fbf993ed67aa41bd2ce0bf4e9019a6a52f73314b688097e31f5d0d6"
     },
     {
       "path": "docs/KNOWLEDGE_START.md",
@@ -556,6 +556,21 @@
       "path": "tools/d26_paired_dryrun.py",
       "bytes": 12262,
       "sha256": "d65c971ee55ca3684bba26680fd5ef6ef00f255d7baf5e2287dc89cc7fdbafdc"
+    },
+    {
+      "path": "tools/d27_load_recipe_schema.py",
+      "bytes": 2768,
+      "sha256": "fb1b3ce017abff40109ce792f0107d69d65b16c4757bbbefe3d6213e20d1bb6a"
+    },
+    {
+      "path": "tools/d27_load_recipe_test.py",
+      "bytes": 5675,
+      "sha256": "46cfc5440fc4e05face5e7bfc98f54b0b18b66dd66b304a28ae753fb68c2dc74"
+    },
+    {
+      "path": "tools/d27_recipe_snapshot.py",
+      "bytes": 4058,
+      "sha256": "886525a35627e6f4e9d2abb57f09ec3e857156c485fe4bf8e43b8aa62cf83d42"
     },
     {
       "path": "tools/knowledge_index.py",
