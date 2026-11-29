@@ -8688,3 +8688,8 @@ See docs/acceptance/SLOT29_ACTIVATION_20261129.md. Owner authorized and D145 COM
 ## 2026-11-29 - owner decision: separate main integration from physical acceptance
 
 The owner explicitly removed the P9 restriction on merging the accepted source into main before P3/P8 physical completion. Main is the canonical development/source baseline, not a certificate of physical acceptance. PR #189 is authorized for source integration and obsolete remote branch cleanup, preserving all ancestry and the independent research/pb-acid-nir branch. Installed node104 slot29 remains 181be822; subsequent documentation commits do not require deployment. All unfinished P3/P8 physical tests and safety requirements remain open and unchanged, including fresh Native evidence, independent OFF, 900 s lease, R16 policy, supervised energized tests and separate authorization for hardware actions. Historical merge HOLD statements describe earlier decisions and are superseded only with respect to Git integration. No physical gate is marked PASS by this decision.
+
+
+## 2026-11-29 - main integration completed
+
+Owner-authorized PR #189 MERGED at 06ac73bac49e8f1bd24cbac0d69e234caf61e8d0; merged tree verified identical to 13ce7fa2, complete ancestry retained, no force push. Remote feature ref deleted; remote refs main and research/pb-acid-nir only, zero open PRs. Local active checkout main, fast-forwarded to origin/main. Installed slot29 remains 181be822; no production service, firmware or actuator change. Runtime source unchanged since accepted CI; latest doc-only PR/main CI not yet confirmed at merge. Physical P3/P8 remains open.

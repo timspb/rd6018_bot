@@ -49,3 +49,8 @@ Reviewed #180 MAIN Imin hold (signal analyzer, trace and stability tests identic
 ## Final branch-label reconciliation (2026-11-29)
 
 121 -> 3 remote refs, 118 deleted. Only main, independent research/pb-acid-nir, and feat/rd6018-slot28-physical-acceptance-20261129 remain. Draft PR #189 supersedes all historical open PRs. Full CI PASS at da11da15. Main unchanged pending P3/P8.
+
+
+## 2026-11-29 - main integration completed
+
+Owner-authorized PR #189 MERGED at 06ac73bac49e8f1bd24cbac0d69e234caf61e8d0; merged tree verified identical to 13ce7fa2, complete ancestry retained, no force push. Remote feature ref deleted; remote refs main and research/pb-acid-nir only, zero open PRs. Local active checkout main, fast-forwarded to origin/main. Installed slot29 remains 181be822; no production service, firmware or actuator change. Runtime source unchanged since accepted CI; latest doc-only PR/main CI not yet confirmed at merge. Physical P3/P8 remains open.
