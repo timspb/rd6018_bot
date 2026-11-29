@@ -182,3 +182,5 @@ D11 (29.11.2026, решение владельца) — прикладное н�
 29.11.2026 — D11: diagnostic pause interpretation, Smith2016 additional visual verification and new Smith2018 archived manuscript, DCA vs aging/capacity and current-limit bias; simple polarization counterexample, no quantitative pause rule. No extra physical tests, no settings changes; C/H/S unchanged.
 
 29.11.2026 — owner provided original Piłatowicz2017 thesis, hash-verified local archive. Targeted review: PAM long relaxation, sequential overcharge comparison, history/T/quiescent-current effects, actual teardown and emulated internal failure/plate-disconnection results. Visual checks Figs59/64/65/116, TableXI. No direct independent MAIN/MIX endpoint validation or CASE-002 diagnosis. No hardware changes.
+
+29.11.2026 — D11: detailed Piłatowicz2017 §§5.4–5.6 model and validation review, visual Figs89–90/102 and TableVIII. First-hour exclusion, SOC range and untested history accumulation limit transfer to MAIN/MIX. No new independent source or physical changes; C/H/S unchanged.
