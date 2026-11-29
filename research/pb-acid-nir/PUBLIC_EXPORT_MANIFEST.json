@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 45125,
-      "sha256": "92470f3d3d9a978df7539f73d2d39dc89378d782e936b56bee94eda8d58150ad"
+      "bytes": 45498,
+      "sha256": "ab48f6116973053c63765e47f10e18b4d20f3ed66a7b924dc18bb1ae8303b47f"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -329,8 +329,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 2311,
-      "sha256": "59ff9d0e8dbb65c97a38aab31c271c4d3b47401d30181c40bd75e821f105e986"
+      "bytes": 2252,
+      "sha256": "43dda5628e18536dddf5b88509ba5adf2d5dbc8720c36061fb775a1ce8757ecb"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -394,8 +394,8 @@
     },
     {
       "path": "docs/PRACTICAL_DISCHARGE_PROGRAMS.md",
-      "bytes": 21267,
-      "sha256": "007588db6d422937b0e4f60b12d3414d7c2f6ea875ceee560b9765243df38eb5"
+      "bytes": 25214,
+      "sha256": "87ad9fd083052370b639a260fdaa501d5af17e0a8e7f42323e4d8a4a4b9f914d"
     },
     {
       "path": "docs/PRACTICAL_ELECTROTRANSPORT.md",
@@ -471,6 +471,11 @@
       "path": "tools/d11_mit_kumar_timing.py",
       "bytes": 4338,
       "sha256": "65cb60c81355a8672e9101bd023dd2862c0a2d6999d8abe0f127c9dd52cd5c85"
+    },
+    {
+      "path": "tools/d13_discharge_replay.py",
+      "bytes": 5218,
+      "sha256": "c560de0bad05e97b2344e4b3a9484b5ebca322c2d61b6be1233ea114a90605eb"
     },
     {
       "path": "tools/knowledge_index.py",
