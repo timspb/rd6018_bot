@@ -17,7 +17,9 @@ def main():
     parser.add_argument("repo",type=Path)
     parser.add_argument("--mixed-budget",action="store_true")
     parser.add_argument("--persisted-mixed",action="store_true")
+    parser.add_argument("--service-scenarios",action="store_true")
     args=parser.parse_args()
+    if args.service_scenarios: args.persisted_mixed=True
     if args.persisted_mixed:
         args.mixed_budget=True
     baseline="345035a2cc9ca046f8180603b87b0e9a07049293" if args.persisted_mixed else BASELINE
@@ -64,6 +66,8 @@ def main():
             cmd.extend([str(HERE/"d28_mixed_budget_test.py"),"tests/test_d08_recovery_budget_ledger.py","tests/test_d08_reviewed_budget_plan.py"])
         if args.persisted_mixed:
             cmd.extend([str(HERE/"d29_mixed_plan_test.py"),"tests/test_d08_recipe_budget_identity.py"])
+        if args.service_scenarios:
+            cmd.extend([str(HERE/"d31_service_scenarios.py"),str(HERE/"d30_analytics_test.py"),str(HERE/"d30_2_pulse_test.py"),str(HERE/"d26_paired_dryrun.py")])
         subprocess.run(cmd,cwd=root,env=env,stdin=subprocess.DEVNULL,check=True)
         print("D27_SNAPSHOT_PASS",baseline,flush=True)
 if __name__=="__main__":main()

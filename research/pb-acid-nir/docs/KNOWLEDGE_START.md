@@ -45,3 +45,5 @@ D13.1 — программы разряда и общая аналитика: PR
 D13.6–D18 — PRACTICAL_SERVICE_DECISIONS.md: адаптивный разряд, гипотезы слабой банки, конечный КТЦ, gross/net Ah/Wh, сохраняемость, история и общий выбор программы. Проверяемая модель tools/d18_service_contract.py; документный итог, без физического допуска.
 
 D19 — BW600_INTEGRATION_CONTRACT.md: source protocol audit, pure codec, deterministic fake and 576 interlock combinations. See tools/d19_bw600_codec.py, d19_bw600_emulator.py, d19_bw600_test.py. NIR source/fake only, no new physical owner.
+
+D32 — текущая передача BW600/XH: BW600_ACCEPTANCE_HANDOFF.md, BW600_INTEGRATION_CONTRACT.md и PRACTICAL_ACTIVE_DIAGNOSTICS.md. Первичная оценка до START, активная диагностика по необходимости, обратная связь при исполнении; не обязательная цепочка заряд-разряд. D31 130+41 reference checks; реальная приёмка A1–A7 открыта.

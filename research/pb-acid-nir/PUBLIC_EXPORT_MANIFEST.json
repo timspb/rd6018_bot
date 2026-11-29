@@ -318,14 +318,19 @@
       "sha256": "67bcd5911edb1a6961182c5c7fed449ef9fdc9cbf01d602d9410d72ebc9b20ed"
     },
     {
+      "path": "docs/BW600_ACCEPTANCE_HANDOFF.md",
+      "bytes": 19411,
+      "sha256": "4dfad65fd0c2507aa2f563e343e0acd34a98053064b690cceffc5c447f8d9e77"
+    },
+    {
       "path": "docs/BW600_INTEGRATION_CONTRACT.md",
-      "bytes": 47485,
-      "sha256": "2120d4d4c6a708f4b247c94ce127900ec34ac34b36efe0c5d75ed6151c88c530"
+      "bytes": 53411,
+      "sha256": "254a635240ba90c1bd2be0458f3b83c7a05a2aeefe4d96a474baf874aada6f7e"
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 52055,
-      "sha256": "12ebd92e3d51b9158e0f7fc9c1555ac0b6696efa14eb6b3a5c1285f39bcf2f6f"
+      "bytes": 53436,
+      "sha256": "93e78b820b97c8fd241407a0c365661cc8dbdf463365d09eb3feb1838d1a223d"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -334,8 +339,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 2307,
-      "sha256": "aa63f73b0eb9b7dd4dcf565d3a53702fd440e84a054a93b32f26e5bb0d26d885"
+      "bytes": 2410,
+      "sha256": "148ac00de796c40ced30877cae4786a71939fe58d314d95e86649d76f5d15651"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -349,8 +354,8 @@
     },
     {
       "path": "docs/HANDOFF_NEW_CHAT.md",
-      "bytes": 2995,
-      "sha256": "63ba232887f39e0c5f635702e4807cdeda9da297eaa59de96b95336c16e4cfcd"
+      "bytes": 3828,
+      "sha256": "6d3d4fc959009332dd720d3a29c69598bf3a9311637f67da9e669a86d21b688b"
     },
     {
       "path": "docs/HYPOTHESES.md",
@@ -359,13 +364,13 @@
     },
     {
       "path": "docs/INTEGRATION_RD6018.md",
-      "bytes": 36016,
-      "sha256": "68619875004e35f074e92f16c853ef48f04ac89810d1ba5ed5773c4e34f1236e"
+      "bytes": 36918,
+      "sha256": "d07dabd809e4be4afae7d25f9a9c4a3922c604411c6032e3c2138afd863c4b3e"
     },
     {
       "path": "docs/KNOWLEDGE_START.md",
-      "bytes": 8858,
-      "sha256": "1c260141bf43effaea9de9e2e08cde6d4565a6dcab22a6a6ffbd44220588d048"
+      "bytes": 9333,
+      "sha256": "ed553f725d7ced45c4037ee27a0383ff8c81550602785efb36d4c5e67bb73529"
     },
     {
       "path": "docs/KNOWLEDGE_SUPPLEMENT.md",
@@ -404,8 +409,8 @@
     },
     {
       "path": "docs/PRACTICAL_DISCHARGE_PROGRAMS.md",
-      "bytes": 42933,
-      "sha256": "4bb573fd6880895822e09cb49d17191fd5aa2bf9591929ba26c6c5cd87e2ca23"
+      "bytes": 42941,
+      "sha256": "8bba68692bde8e26a8b4da68a11bc9062cd0d619f334da3d8ea18e2de978347e"
     },
     {
       "path": "docs/PRACTICAL_ELECTROTRANSPORT.md",
@@ -464,8 +469,8 @@
     },
     {
       "path": "docs/RUNBOOK.md",
-      "bytes": 4794,
-      "sha256": "aaa8bf101e16e1ab2c9c1746f5accbe1b83b56962d73c5094e3f062a73f822c2"
+      "bytes": 5426,
+      "sha256": "7ffe652fb42a0a0e4f398284501b43c0389b6933afa5001254731452c0065c5c"
     },
     {
       "path": "docs/TELEGRAM_CONNECTOR.md",
@@ -559,8 +564,8 @@
     },
     {
       "path": "tools/d26_paired_dryrun.py",
-      "bytes": 12262,
-      "sha256": "d65c971ee55ca3684bba26680fd5ef6ef00f255d7baf5e2287dc89cc7fdbafdc"
+      "bytes": 12278,
+      "sha256": "7bc54f16b4a502472835e64f498aae9de8ad32444a233019e9d8a87644d06b23"
     },
     {
       "path": "tools/d27_load_recipe_schema.py",
@@ -574,8 +579,8 @@
     },
     {
       "path": "tools/d27_recipe_snapshot.py",
-      "bytes": 4909,
-      "sha256": "7abae1767a1e4b681bcb1066308db0a550ad9cdd5165a90471b9fdad93c43450"
+      "bytes": 5230,
+      "sha256": "e15216b03692caf22dd787b651bdae614b8eccb81664e961af657cf27dc09625"
     },
     {
       "path": "tools/d28_mixed_budget.py",
@@ -631,6 +636,11 @@
       "path": "tools/d30_observation.py",
       "bytes": 3433,
       "sha256": "b736d8555163ac6e8cb099a0e0f09c123b3c7f33b806cd52fd6e148247a9a402"
+    },
+    {
+      "path": "tools/d31_service_scenarios.py",
+      "bytes": 10510,
+      "sha256": "e29ae7fb4a3c4203008101062296d76a21749e9c8b45d647b8a2113c6048e4ea"
     },
     {
       "path": "tools/knowledge_index.py",

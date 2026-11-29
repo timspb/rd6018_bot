@@ -276,3 +276,9 @@ D26 regression resolution: all nine existing optional-module tests PASS after te
 29.11.2026 D30.1: owner corrected misleading linear D30 diagram; explicit pre-START assessment, ongoing feedback and optional diagnostic intervention, independent protections/budget and final outcome. D31 must cover pre-action decisions/no-action/charge-only as well as combined modes. Existing D12/D18 canon unchanged; no production changes.
 
 29.11.2026 D30.2: active pulse/step diagnostics, primary source audit, explicit metrology and timing qualification, least-dose reviewed candidate selection, independent response features; 8 synthetic tests PASS plus D30/D18 regression. SAE PDF screenshot unavailable, extracted text only. No actual hardware qualification or production change.
+
+30.11.2026 D31: composed pre-START service scenarios and mixed Runner/journal/virtual ExecutionPort tests, explicit load profiles in D26 fixture. 130 PASS +41 subtests; initial KTC test reached budget limit, corrected synthetic matched current/duration and margin. No physical/production action, no complete real service coordinator. D32 handoff/qualification next.
+
+30.11.2026 D32: consolidated BW600_ACCEPTANCE_HANDOFF.md with existing owners, concrete A1–A7 evidence and exit criteria, actual integration gaps and reproduction commands. Corrected two obsolete no-CDC source statements; checkpoint/navigation/handoff/runbook updated. No new physical settings, production changes or hardware actions. D31/D32 local export, last verified GitHub D30.2; publication not confirmed.
+
+30.11.2026 D32.1: штатная общая двунаправленная Kelvin-пара подтверждена по иллюстрациям руководства и обзорам; предварительно 12 AWG/22 AWG, наконечники после A1. Контракт и handoff согласованы. Фактическая распиновка, знак тока, паразитные пути и тепловые пределы R4 не установлены; никаких аппаратных действий. Публикация пока не подтверждена.

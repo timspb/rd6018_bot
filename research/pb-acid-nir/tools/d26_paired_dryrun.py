@@ -67,7 +67,7 @@ class Bench:
         return Facts(rd,self.bw,path,fresh,self.independent_control,
                      not self.fault,admitted,noncond,ready)
 
-    async def configure(self):
+    async def configure(self,profile=PROFILE):
         async def apply():
             f=await self.facts()
             if not f.fresh or f.rd is not State.OFF or f.bw is not State.OFF or self.pending_path is not None: return False
@@ -76,10 +76,10 @@ class Bench:
             self.revision+=1
             self.qualified_settings=False
             self.path=Path.CLOSED
-            plan=self.adapter.setup_plan(PROFILE)
+            plan=self.adapter.setup_plan(profile)
             wires=[c.wire for c in plan]
             settings=(usb_apply if self.adapter.transport is Transport.USB else wifi_apply)(wires)
-            self.qualified_settings=settings_match(PROFILE,settings,bounds_verified=True,
+            self.qualified_settings=settings_match(profile,settings,bounds_verified=True,
                                         target_tolerance=.00001,voltage_tolerance=.00001)
             self.trace.append("MODE")
             return self.qualified_settings
