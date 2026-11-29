@@ -14,8 +14,8 @@
     },
     {
       "path": "docs/01_SOURCES.md",
-      "bytes": 47995,
-      "sha256": "481e0fe4fd5898668adbff5c53fdb0a009feb4426cd359c140814acd66f855af"
+      "bytes": 48733,
+      "sha256": "02ae0fadfb3b79ef5248240bd80e708deb5866995cc592f319e31075d318eb45"
     },
     {
       "path": "docs/02_EXPERIMENTS.md",
@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 30643,
-      "sha256": "17c83a5fed959ff2b107666b122d60ca483177590278aa0df730315cfebaebb8"
+      "bytes": 31052,
+      "sha256": "a07ae07bf8683a490899bf2fd76ad3524d760bbc905880325ccfdf8431a3d85d"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -329,8 +329,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 5550,
-      "sha256": "5e94ff669227d4a145d71b0779399ced0c2f34d3c8821622cbe331c968d35681"
+      "bytes": 5754,
+      "sha256": "9a459d8ceee5451686dec40dd06b046762d04b75755039dfb4d54e594b164ef2"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -379,13 +379,13 @@
     },
     {
       "path": "docs/PRACTICAL_CHARGE_ENDPOINTS.md",
-      "bytes": 15005,
-      "sha256": "1e9974693b9a7b097b0e2cf24641ca03c309b687b5b74f2ff83f2866fbe138e8"
+      "bytes": 19852,
+      "sha256": "0d2ccc9f9d737780a2f69d051b5bbbbb7071f1ee5ded252ac5c55935921d39f3"
     },
     {
       "path": "docs/PRACTICAL_CHARGE_OBSERVABILITY.md",
-      "bytes": 10682,
-      "sha256": "a55ab819e53bf311f5d722ff8300a5213740a6fb95504f8ee565dfc165f46102"
+      "bytes": 11218,
+      "sha256": "87428fa5fbe5bbc01787b198b781107e2cfcdfc2f68d189a2ca59d5af4113b42"
     },
     {
       "path": "docs/PRACTICAL_DIAGNOSTIC_DECISIONS.md",
@@ -399,8 +399,8 @@
     },
     {
       "path": "docs/PRACTICAL_OUTCOME_ASSESSMENT.md",
-      "bytes": 13870,
-      "sha256": "50d90c9e085fcfc25186e78733cbc349c0be4f831c99a9e92709f78b299afdac"
+      "bytes": 14413,
+      "sha256": "d30791cf8a389b9c96b45b3dfb64fdf8dfd84346beb8b33933d3c7e8e9aba4e5"
     },
     {
       "path": "docs/PRACTICAL_RECOVERY_METHODS.md",
