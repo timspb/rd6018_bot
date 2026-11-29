@@ -95,3 +95,40 @@ class BoundedRecipeContainmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["log_event"], "RECIPE_STOP | SAFETY_STOP")
         self.assertTrue(result["turn_off"])
         self.assertEqual(host._existing_recipe_execution_binding.session, updated)
+
+
+    async def test_diagnostic_pause_requires_fresh_off_before_next_step(self):
+        from dataclasses import replace
+        r = parse_recipe({"id":"pause","version":1,"steps":[
+            {"action":"off","params":{},"until":{"after_seconds":10}},
+            {"action":"wait","params":{},"until":{"after_seconds":10}},
+            {"action":"set","params":{"voltage_v":14.5,"current_a":1.},
+             "until":{"after_seconds":10}},
+        ]},max_voltage_v=15.5,max_current_a=7.2)
+        for index in (0,1):
+            for code, reported, stamp, reason in (
+                (1,True,100.,"SAFETY_STOP"), (0,True,100.,"SAFETY_STOP"),
+                (0,False,50.,"DATA_INVALID"), (None,False,100.,"DATA_INVALID"),
+                (0,False,100.,None)):
+                with self.subTest(index=index,code=code,reason=reason):
+                    host, session = self.host()
+                    session = replace(session, recipe=r,
+                                      state=RunnerState(StepState(r.digest,index,80.)))
+                    host._existing_recipe_execution_binding.session=session
+                    live={"output_state_code_v2":code,"_meta":{"output_state_code_v2":{
+                        "source":"esp_native_api","source_key":"output_state_code_v2",
+                        "native_type":"SensorState","status":"ok","connection_generation":5,
+                        "subscription_timestamp_monotonic":stamp}}}
+                    with patch("application.charge_session_tick.time.monotonic",return_value=101.), patch(
+                          "application.recipe_existing_session.advance_in_existing_session",
+                          new_callable=AsyncMock,return_value=(session,None)) as advance:
+                        result=await run_charge_session_tick(host,14.,0.,25.,False,0.,
+                                                           reported,native_live=live)
+                    if reason is None:
+                        advance.assert_awaited_once()
+                        self.assertEqual(result,{})
+                    else:
+                        advance.assert_not_awaited()
+                        self.assertEqual(result["log_event"],"RECIPE_STOP | "+reason)
+                        self.assertTrue(result["turn_off"])
+                        self.assertNotIn("turn_on",result)

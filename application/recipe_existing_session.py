@@ -96,3 +96,28 @@ async def advance_in_existing_session(
         state_path=state_path, journal_path=journal_path,
         measurement_path=measurement_path,
     )
+
+
+def verify_recipe_pause(live: Mapping[str, Any], output_is_on: Any, *,
+                        now_monotonic: float) -> None:
+    """An OFF/WAIT phase requires current Native R18 evidence on every tick."""
+    from rd6018_telemetry import DEFAULT_CRITICAL_MAX_AGE_S, finite_float
+    from runtime.charge.evidence.trace_context import normalize_output_on
+    from runtime.charge.programs.recipe_engine import RecipeStepStop
+
+    meta = live.get("_meta")
+    item = meta.get("output_state_code_v2") if isinstance(meta, Mapping) else None
+    if not isinstance(item, Mapping):
+        raise RecipeStepStop("DATA_INVALID")
+    stamp = finite_float(item.get("subscription_timestamp_monotonic"))
+    code = finite_float(live.get("output_state_code_v2"))
+    if (item.get("source") != "esp_native_api"
+            or item.get("source_key") != "output_state_code_v2"
+            or item.get("native_type") != "SensorState"
+            or item.get("status") != "ok"
+            or type(item.get("connection_generation")) is not int
+            or stamp is None or not 0 <= now_monotonic-stamp <= DEFAULT_CRITICAL_MAX_AGE_S
+            or code not in (0., 1.)):
+        raise RecipeStepStop("DATA_INVALID")
+    if code != 0. or normalize_output_on(output_is_on) is not False:
+        raise RecipeStepStop("SAFETY_STOP")

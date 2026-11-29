@@ -105,12 +105,15 @@ def complete_desulfation_to_safe_wait(
     host: Any, *, main_target_voltage_v: float, main_target_current_a: float,
     now_s: float, ah: float, voltage_v: float, measured_current_a: float,
     temperature_c: float, actions: dict[str, Any],
+    duration_hours: float | None = None,
 ) -> bool:
     """Capture and commit the existing DESULFATION completion in one owner."""
     try:
+        from runtime.charge.strategy.desulfation_variables import desulfation_duration_seconds
+        hours = desulfation_duration_seconds() / 3600.0 if duration_hours is None else duration_hours
         log_event_end = host._make_log_event_end(
             now_s, ah, voltage_v, measured_current_a, temperature_c,
-            "bounded intermediate recovery 2h complete",
+            f"bounded intermediate recovery {hours:g}h complete",
         )
         value = DesulfationCompletionInput(
             session_id=host._v2_trace_session_id,

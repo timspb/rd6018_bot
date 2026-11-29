@@ -53,11 +53,16 @@ def apply_desulfation_authority_tick(
     from runtime.charge.programs.native_recipe_session import native_target_parameters
     params = native_target_parameters(host, "DESULFATION")
     decision = decide_desulfation(
-        active_elapsed_s=max(
-            0.0, float(timestamp_s) - float(host.stage_start_time),
-        ),
+        active_elapsed_s=float(timestamp_s) - float(host.stage_start_time),
         duration_hours=params.get("duration_hours"),
     )
+    if decision.action == DesulfationAction.STOP_AND_DIAGNOSE:
+        from runtime.charge.runtime.stop_diagnose import apply_stop_and_diagnose
+        apply_stop_and_diagnose(
+            host, actions=actions, now=timestamp_s, voltage=voltage,
+            current=current, temp=temp, ah=ah, reason=decision.reason,
+        )
+        return AuthorityDecision(AuthorityAction.STOP_AND_DIAGNOSE, decision.reason)
     if decision.action == DesulfationAction.COMPLETE_TO_SAFE_WAIT:
         target_v, target_i = host._main_target(temp)
         if not complete_desulfation_to_safe_wait(
@@ -65,6 +70,7 @@ def apply_desulfation_authority_tick(
             main_target_current_a=target_i, now_s=timestamp_s, ah=ah,
             voltage_v=voltage, measured_current_a=current,
             temperature_c=temp, actions=actions,
+            duration_hours=params.get("duration_hours"),
         ):
             return AuthorityDecision(
                 AuthorityAction.CONTINUE,
