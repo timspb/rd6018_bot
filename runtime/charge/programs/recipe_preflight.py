@@ -16,6 +16,12 @@ def inspect_recipe(recipe: Recipe) -> Preflight:
     """Check control-flow invariants before asking the existing session owner."""
     errors: list[str] = []
     warnings: list[str] = []
+    # Draft mode allows pure runner previews, never production admission.
+    # Check both the marker and raw steps to defeat manually constructed
+    # Recipe objects with a forged marker.
+    from runtime.discharge.recipe_draft import LOAD_ACTIONS
+    if recipe.draft_only or any(s["action"] in LOAD_ACTIONS for s in recipe.steps):
+        errors.append("load recipe draft is not executable until A1-A7 and mixed-owner review")
     if not recipe.steps:
         errors.append("recipe has no steps")
         return Preflight(False, tuple(errors), tuple(warnings))

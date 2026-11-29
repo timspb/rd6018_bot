@@ -43,9 +43,11 @@ def _initial(payload):
     if set(d) not in (expected,expected|{"reviewed"},expected|{"reviewed","halt"}) or d["entries"] or d["invalid_reason"] is not None or d["retirement"] is not None or d.get("halt") is not None:
         raise ValueError("invalid ledger origin")
     plan=d["plan"]
+    from runtime.discharge.mixed_plan import decode_mixed
     return BudgetLedger(
         BudgetPlan(BudgetIdentity(**plan["identity"]),scope_limits_from_document(plan["program"]),
-                   tuple(phase_limits_from_document(p) for p in plan["phases"])),
+                   tuple(phase_limits_from_document(p) for p in plan["phases"]),
+                   mixed=decode_mixed(plan.get("mixed"))),
         ElapsedBounds(**d["origin"]),d["initial_off_reference"],reviewed=d.get("reviewed",False))
 
 
@@ -59,6 +61,9 @@ def _settlement(payload):
     d=json.loads(payload)
     if d["at"] is not None:
         d["at"]=ElapsedBounds(**d["at"])
+    if d.get("dual") is not None:
+        from runtime.discharge.mixed_plan import DualOff
+        d["dual"]=DualOff(**d["dual"])
     return OffSettlement(**d)
 
 
@@ -77,9 +82,11 @@ async def _read(db,identity):
             if ledger.plan.identity!=identity:
                 raise ValueError("budget identity mismatch")
         elif ledger is not None and index>0 and event=="RESERVE":
-            ledger=reserve_exposure(ledger,_reservation(payload))
+            from runtime.discharge.mixed_plan import reserve_persisted
+            ledger=reserve_persisted(ledger,_reservation(payload))
         elif ledger is not None and index>0 and event=="SETTLE":
-            ledger=settle_exposure(ledger,_settlement(payload))
+            from runtime.discharge.mixed_plan import settle_persisted
+            ledger=settle_persisted(ledger,_settlement(payload))
         elif ledger is not None and index>0 and event=="HALT":
             ledger=halt_program(ledger,BudgetHalt(**json.loads(payload)))
         elif ledger is not None and index>0 and event=="RETIRE":
@@ -164,9 +171,11 @@ async def _advance(identity,expected_revision,event,value, *, binding=None):
                 await _require_current_binding(db,ledger.plan,*binding)
                 from application.recovery_budget_binding import validate_reviewed_step_reservation
                 validate_reviewed_step_reservation(ledger,value,binding[1])
-            updated=reserve_exposure(ledger,value)
+            from runtime.discharge.mixed_plan import reserve_persisted
+            updated=reserve_persisted(ledger,value)
         elif event=="SETTLE":
-            updated=settle_exposure(ledger,value)
+            from runtime.discharge.mixed_plan import settle_persisted
+            updated=settle_persisted(ledger,value)
         elif event=="HALT":
             updated=halt_program(ledger,value)
         elif event=="RETIRE":

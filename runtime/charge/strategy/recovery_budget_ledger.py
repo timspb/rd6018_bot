@@ -5,7 +5,7 @@ ledger never treats a sampled Ah/Wh total, wall-clock subtraction, command
 ACK, or nominal lease setting as proof of bounded physical exposure.
 """
 from __future__ import annotations
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, replace, asdict, is_dataclass
 import math
 
 from .recovery_budget import (
@@ -75,11 +75,27 @@ class BudgetPlan:
     identity: BudgetIdentity
     program: ScopeLimits
     phases: tuple[PhaseLimits,...]
+    # Draft-only D28/D29 mixed preview. Real reviewed D08 owner remains
+    # charge-only until BW600-FX A1-A7 and dual physical OFF acceptance.
+    mixed: object | None = None
 
     def __post_init__(self):
         if not isinstance(self.identity,BudgetIdentity):
             raise ValueError("invalid budget identity")
         validate_plan_limits(self.program,self.phases)
+        if self.mixed is not None:
+            from runtime.discharge.mixed_plan import MixedPlan,decode_mixed
+            if not isinstance(self.mixed,MixedPlan):
+                # D29 research fixtures are a separate frozen dataclass.
+                # Decode their exact documented shape into our single
+                # canonical type; arbitrary dicts/unknown fields are denied.
+                if not is_dataclass(self.mixed) or isinstance(self.mixed,type):
+                    raise ValueError("mixed preview needs typed immutable plan")
+                try:
+                    canonical=decode_mixed(asdict(self.mixed))
+                except (TypeError,KeyError,ValueError,AttributeError) as exc:
+                    raise ValueError("mixed preview plan cannot be normalized") from exc
+                object.__setattr__(self,"mixed",canonical)
 
 
 @dataclass(frozen=True)
@@ -129,6 +145,8 @@ class OffSettlement:
     evidence_reference: str
     receipt_key: str | None = None
     request_started_elapsed_s: float | None = None
+    # Typed, source-only D29 dual OFF receipt. No sensor/driver here.
+    dual: object | None = None
 
     def __post_init__(self):
         if (not _text(self.operation_id) or type(self.verified_off) is not bool
@@ -137,6 +155,16 @@ class OffSettlement:
                 or (self.request_started_elapsed_s is not None and not _number(self.request_started_elapsed_s))
                 or (self.at is not None and not isinstance(self.at,ElapsedBounds))):
             raise ValueError("invalid settlement")
+        if self.dual is not None:
+            from runtime.discharge.mixed_plan import DualOff
+            if not isinstance(self.dual,DualOff):
+                if not is_dataclass(self.dual) or isinstance(self.dual,type):
+                    raise ValueError("invalid dual OFF type")
+                try:
+                    canonical=DualOff(**asdict(self.dual))
+                except (TypeError,ValueError,AttributeError) as exc:
+                    raise ValueError("invalid dual OFF document") from exc
+                object.__setattr__(self,"dual",canonical)
 
 
 @dataclass(frozen=True)
@@ -182,6 +210,9 @@ class BudgetLedger:
                 or self.origin.lower_s!=0 or self.origin.upper_s!=0
                 or not _text(self.initial_off_reference) or type(self.reviewed) is not bool):
             raise ValueError("pre-exposure origin and OFF proof required")
+        if self.plan.mixed is not None:
+            from runtime.discharge.mixed_plan import check_plan
+            check_plan(self)
 
     @property
     def pending(self):
@@ -292,6 +323,10 @@ def retire_program(ledger: BudgetLedger, retirement: ProgramRetirement) -> Budge
     If a reservation was unresolved, physical OFF now does not prove
     when OFF occurred. Keep its exposure unknown permanently.
     """
+    # A draft mixed journal is not a substitute for accepted independent
+    # physical BW/RD/XH OFF. Never retire it on a charge-only receipt.
+    if ledger.plan.mixed is not None:
+        raise ValueError("mixed retirement needs accepted dual physical OFF owner")
     if not isinstance(retirement,ProgramRetirement) or ledger.retirement is not None:
         raise ValueError("invalid terminal retirement")
     reason=ledger.invalid_reason

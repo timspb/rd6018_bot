@@ -29,6 +29,11 @@ async def check_budget_binding(plan: BudgetPlan, *, session_review: SessionServi
     def deny(reason):
         return BudgetBindingCheck(False,reason)
     try:
+        # Load-preview budgets are recorded for deterministic research
+        # only; until BW600-FX A1-A7, no current battery review may turn
+        # them into hardware admission even with a valid digest.
+        if plan.mixed is not None:
+            return deny("mixed_budget_production_requires_A1_A7")
         identity=plan.identity
         if not isinstance(session_review,SessionServiceReview) or (
             identity.session_id,identity.battery_id,identity.review_id,identity.recipe_scope)!=(

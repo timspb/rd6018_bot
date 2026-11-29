@@ -38,7 +38,11 @@ def propose_action(recipe: Recipe, decision: StepDecision) -> PendingAction | No
         raise ValueError("recipe revision mismatch")
     operation = decision.proposed_action
     if operation not in {"set", "off", "wait"}:
-        raise ValueError("unsupported operation")
+        # Only offline preview proposals; the actual action adapter rejects
+        # every load_* operation and preflight rejects the whole draft.
+        from runtime.discharge.recipe_draft import LOAD_ACTIONS
+        if not recipe.draft_only or operation not in LOAD_ACTIONS:
+            raise ValueError("unsupported operation")
     body = {"digest": recipe.digest, "step": decision.state.step_index,
             "operation": operation, "params": decision.parameters}
     encoded = json.dumps(body, sort_keys=True, separators=(",", ":"))
