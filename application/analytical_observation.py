@@ -147,3 +147,12 @@ def invalidate_recipe_observation(host, *, after_monotonic=None):
     tracker=getattr(getattr(host,"_v2_runtime",None),"tracker",None)
     if tracker is not None:
         tracker.break_observation_window()
+
+
+def attach_manual_delta_result(session, result):
+    """Reuse the exact operator-condition result; never recompute extrema."""
+    from dataclasses import replace
+    from runtime.charge.evidence.analytical_conclusion import AnalyticalConclusion
+    conclusion=getattr(session,"_analytical_conclusion",None)
+    if isinstance(conclusion,AnalyticalConclusion) and conclusion.source=="manual":
+        session._analytical_conclusion=replace(conclusion,operator_delta=result)

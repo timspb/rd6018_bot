@@ -6,6 +6,9 @@ from collections import deque
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Deque, FrozenSet, Iterable, Optional
+from runtime.charge.evidence.reversal import (
+    Confirmation, advance_confirmation, extreme_updated, reversal_delta, reversal_reached,
+)
 
 
 class SignalEvent(str, Enum):
@@ -298,7 +301,7 @@ class SignalAnalyzer:
         if not sample.is_cv:
             return
         hysteresis = max(0.0, float(self.config.current_min_update_hysteresis_a))
-        if self._current_min_a is None or sample.current_a < self._current_min_a - hysteresis:
+        if extreme_updated(self._current_min_a,sample.current_a,minimum=True,hysteresis=hysteresis):
             self._current_min_a = sample.current_a
             self._current_min_time_s = sample.timestamp_s
             if (self.stage_name or "").strip().casefold() == "main charge":
@@ -334,7 +337,7 @@ class SignalAnalyzer:
         if not sample.is_cc:
             return
         hysteresis = max(0.0, float(self.config.voltage_max_update_hysteresis_v))
-        if self._voltage_max_v is None or sample.voltage_v > self._voltage_max_v + hysteresis:
+        if extreme_updated(self._voltage_max_v,sample.voltage_v,minimum=False,hysteresis=hysteresis):
             self._voltage_max_v = sample.voltage_v
             self._voltage_max_time_s = sample.timestamp_s
             self._voltage_reversal_confirmations = 0
@@ -353,22 +356,16 @@ class SignalAnalyzer:
         threshold = self._reversal_threshold_a()
         if threshold is None:
             return
-        delta = sample.current_a - self._current_min_a
-        qualifies = delta >= threshold
-
+        delta = reversal_delta(self._current_min_a,sample.current_a,minimum=True)
+        qualifies = reversal_reached(self._current_min_a,sample.current_a,threshold,minimum=True)
+        confirmation = advance_confirmation(
+            Confirmation(self._reversal_confirmations,self._last_reversal_confirmation_s),
+            now=sample.timestamp_s,spacing=self.config.reversal_confirmation_spacing_s,
+            candidate=qualifies,reset=delta < threshold*0.5,clear_clock_on_reset=True)
+        self._reversal_confirmations = confirmation.count
+        self._last_reversal_confirmation_s = confirmation.last_at
         if not qualifies:
-            if delta < threshold * 0.5:
-                self._reversal_confirmations = 0
-                self._last_reversal_confirmation_s = None
             return
-
-        if (
-            self._last_reversal_confirmation_s is None
-            or sample.timestamp_s - self._last_reversal_confirmation_s
-            >= self.config.reversal_confirmation_spacing_s
-        ):
-            self._reversal_confirmations += 1
-            self._last_reversal_confirmation_s = sample.timestamp_s
 
         if (
             self._reversal_confirmations >= self.config.reversal_confirmations
@@ -395,22 +392,16 @@ class SignalAnalyzer:
         threshold = self._voltage_reversal_threshold_v()
         if threshold is None:
             return
-        delta = self._voltage_max_v - sample.voltage_v
-        qualifies = delta >= threshold
-
+        delta = reversal_delta(self._voltage_max_v,sample.voltage_v,minimum=False)
+        qualifies = reversal_reached(self._voltage_max_v,sample.voltage_v,threshold,minimum=False)
+        confirmation = advance_confirmation(
+            Confirmation(self._voltage_reversal_confirmations,self._last_voltage_reversal_confirmation_s),
+            now=sample.timestamp_s,spacing=self.config.voltage_reversal_confirmation_spacing_s,
+            candidate=qualifies,reset=delta < threshold*0.5,clear_clock_on_reset=True)
+        self._voltage_reversal_confirmations = confirmation.count
+        self._last_voltage_reversal_confirmation_s = confirmation.last_at
         if not qualifies:
-            if delta < threshold * 0.5:
-                self._voltage_reversal_confirmations = 0
-                self._last_voltage_reversal_confirmation_s = None
             return
-
-        if (
-            self._last_voltage_reversal_confirmation_s is None
-            or sample.timestamp_s - self._last_voltage_reversal_confirmation_s
-            >= self.config.voltage_reversal_confirmation_spacing_s
-        ):
-            self._voltage_reversal_confirmations += 1
-            self._last_voltage_reversal_confirmation_s = sample.timestamp_s
 
         if (
             self._voltage_reversal_confirmations >= self.config.voltage_reversal_confirmations
@@ -468,7 +459,7 @@ class SignalAnalyzer:
             else None
         )
         delta_from_min = (
-            sample.current_a - self._current_min_a
+            reversal_delta(self._current_min_a,sample.current_a,minimum=True)
             if self._current_min_a is not None
             else None
         )
@@ -491,7 +482,7 @@ class SignalAnalyzer:
             else None
         )
         delta_from_vmax = (
-            self._voltage_max_v - sample.voltage_v
+            reversal_delta(self._voltage_max_v,sample.voltage_v,minimum=False)
             if self._voltage_max_v is not None
             else None
         )

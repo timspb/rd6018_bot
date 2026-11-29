@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from runtime.charge.evidence.service_assessment import FunctionalResult
 from signal_analyzer import SignalAnalysis, SignalEvent
 from runtime.charge.evidence.relaxation import RelaxationObservation
+from runtime.charge.evidence.manual_delta import ManualDeltaEvidenceResult
 from recovery_session import RecoveryTracePoint
 
 if TYPE_CHECKING:
@@ -34,6 +35,7 @@ class AnalyticalConclusion:
     additional_diagnostics_needed: bool | None
     source: str = "automatic"
     relaxation: RelaxationObservation | None = None
+    operator_delta: ManualDeltaEvidenceResult | None = None
 
 
 def project_analytical_conclusion(record: ShadowRecoveryRecord, *,
@@ -92,6 +94,7 @@ def conclusion_metadata(conclusion: AnalyticalConclusion) -> dict:
     history already have existing trace fields and are not recorded twice."""
     from dataclasses import asdict
     return {
+        "operator_delta": asdict(conclusion.operator_delta) if conclusion.operator_delta is not None else None,
         "relaxation": asdict(conclusion.relaxation) if conclusion.relaxation is not None else None,
         "source": conclusion.source,
         "sample_valid": conclusion.sample_valid,

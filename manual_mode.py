@@ -444,6 +444,8 @@ class ManualSessionManager:
         self._vmax = result.state.vmax
         self._delta_confirmations = result.state.confirmations
         self._last_delta_confirmation = result.state.last_confirmation_at
+        from application.analytical_observation import attach_manual_delta_result
+        attach_manual_delta_result(self,result)
         return result.reason
 
     def _main_tail_reason(self, live: dict[str, Any]) -> Optional[str]:

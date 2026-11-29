@@ -5,6 +5,9 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, replace
 from typing import Optional
+from runtime.charge.evidence.reversal import (
+    Confirmation, advance_confirmation, extreme_updated, reversal_reached,
+)
 
 
 MANUAL_DELTA_BLANKING_SEC = 120.0
@@ -73,7 +76,7 @@ def evaluate_manual_delta_evidence(
     next_state = state
     candidate = False
     if sample.mode == "cv":
-        if state.imin is None or current < state.imin:
+        if extreme_updated(state.imin,current,minimum=True):
             next_state = replace(
                 state,
                 imin=current,
@@ -85,10 +88,10 @@ def evaluate_manual_delta_evidence(
                 current,
                 now,
             )
-        elif current >= state.imin + threshold:
+        elif reversal_reached(state.imin,current,threshold,minimum=True,absolute_boundary=True):
             candidate = True
     elif sample.mode == "cc":
-        if state.vmax is None or voltage > state.vmax:
+        if extreme_updated(state.vmax,voltage,minimum=False):
             next_state = replace(
                 state,
                 vmax=voltage,
@@ -100,28 +103,24 @@ def evaluate_manual_delta_evidence(
                 voltage,
                 now,
             )
-        elif voltage <= state.vmax - threshold:
+        elif reversal_reached(state.vmax,voltage,threshold,minimum=False,absolute_boundary=True):
             candidate = True
     else:
         return ManualDeltaEvidenceResult(
             state=replace(state, confirmations=0)
         )
 
+    confirmation = advance_confirmation(
+        Confirmation(next_state.confirmations,next_state.last_confirmation_at or None),
+        now=now,spacing=policy.confirmation_interval_seconds,
+        candidate=candidate,reset=True,clear_clock_on_reset=False)
     if not candidate:
         return ManualDeltaEvidenceResult(
-            state=replace(next_state, confirmations=0)
-        )
-    if (
-        next_state.last_confirmation_at
-        and now - next_state.last_confirmation_at < policy.confirmation_interval_seconds
-    ):
+            state=replace(next_state,confirmations=confirmation.count))
+    if confirmation.count == next_state.confirmations:
         return ManualDeltaEvidenceResult(state=next_state)
-
-    confirmed_state = replace(
-        next_state,
-        last_confirmation_at=now,
-        confirmations=next_state.confirmations + 1,
-    )
+    confirmed_state = replace(next_state,confirmations=confirmation.count,
+                              last_confirmation_at=confirmation.last_at)
     logger.info(
         "MANUAL_EVIDENCE kind=delta event=confirmation mode=%s count=%d reference=%.3f threshold=%.3f timestamp=%.3f",
         sample.mode,
