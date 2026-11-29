@@ -14,8 +14,8 @@
     },
     {
       "path": "docs/01_SOURCES.md",
-      "bytes": 43156,
-      "sha256": "0346fe2f7db31c335b498389e4beac2c4a8a1959719eaaacf1adf2d466fbd6f5"
+      "bytes": 43814,
+      "sha256": "1ffb7a5dd29378dfb85f6113959c59e20a0ab626b7c1cb91d327ac858c87027e"
     },
     {
       "path": "docs/02_EXPERIMENTS.md",
@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 27170,
-      "sha256": "f14e2cf7cc5fc780e25d7aee09bab5941844726cc8a634f0c9c7504e58dda3c3"
+      "bytes": 27708,
+      "sha256": "0282aef33a07734fc406bbf59f9eac5aa9f198da8fdf549ed2e7d1ba72926a1c"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -329,8 +329,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 3430,
-      "sha256": "5f9fceccdda1076f5c8aca9807ca1d8e2df2165e2ab6d6a037a5141bbb7a13f2"
+      "bytes": 3655,
+      "sha256": "c5696c2e9d7f321e8d3d65a2f56f83624fb9cadbcc3242bbe75eee0d057922d4"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -379,8 +379,8 @@
     },
     {
       "path": "docs/PRACTICAL_CHARGE_ENDPOINTS.md",
-      "bytes": 12836,
-      "sha256": "00d4f778c50cc1d09ff21bc144f69ec57f51a8c416a28944b93a855c52100edb"
+      "bytes": 13347,
+      "sha256": "f8737a12917e7fc406ab15e12faf466837f34e3e302ea2d1aabf59320e2ac1ff"
     },
     {
       "path": "docs/PRACTICAL_CHARGE_OBSERVABILITY.md",
@@ -394,13 +394,13 @@
     },
     {
       "path": "docs/PRACTICAL_ELECTROTRANSPORT.md",
-      "bytes": 33942,
-      "sha256": "169f59d12574cd20e9f81023f8416d05208fccd4ddd4449b384e1790c736accb"
+      "bytes": 41163,
+      "sha256": "47b421eeb4042908edd98940102f3c49d437afc3eb8cd47cb07938c0b31a862b"
     },
     {
       "path": "docs/PRACTICAL_OUTCOME_ASSESSMENT.md",
-      "bytes": 10460,
-      "sha256": "07be444216dc94dfe01ee47fa68c23013ba57d042df7f61f8b51e924e56a6420"
+      "bytes": 11043,
+      "sha256": "6182e03eaf49c519f82ee12033f386eb461a2d43944d98c841f911e3dc7fb815"
     },
     {
       "path": "docs/PRACTICAL_RECOVERY_METHODS.md",
