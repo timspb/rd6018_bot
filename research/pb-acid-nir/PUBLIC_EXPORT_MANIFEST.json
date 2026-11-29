@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/BW600_ACCEPTANCE_HANDOFF.md",
-      "bytes": 19411,
-      "sha256": "4dfad65fd0c2507aa2f563e343e0acd34a98053064b690cceffc5c447f8d9e77"
+      "bytes": 19414,
+      "sha256": "35bb8e968770fa5c33ed2cb7d02260a4c459cacca08182cdbdfac487441044a8"
     },
     {
       "path": "docs/BW600_INTEGRATION_CONTRACT.md",
@@ -329,8 +329,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 53436,
-      "sha256": "93e78b820b97c8fd241407a0c365661cc8dbdf463365d09eb3feb1838d1a223d"
+      "bytes": 53722,
+      "sha256": "1baa1cdbb88dc74bcd46c84a816cd65f4063ae092f468daf1b4126645dbc4496"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -339,8 +339,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 2410,
-      "sha256": "148ac00de796c40ced30877cae4786a71939fe58d314d95e86649d76f5d15651"
+      "bytes": 2519,
+      "sha256": "c21ba30b5509e6a66882be97d696c8f7993edba04cdc323c29eeac829fab8119"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -354,8 +354,8 @@
     },
     {
       "path": "docs/HANDOFF_NEW_CHAT.md",
-      "bytes": 3828,
-      "sha256": "6d3d4fc959009332dd720d3a29c69598bf3a9311637f67da9e669a86d21b688b"
+      "bytes": 3899,
+      "sha256": "ecf0d70f082fc43af577f046239f06a871a675e62e3ea77a1ef2339f5f4ddf47"
     },
     {
       "path": "docs/HYPOTHESES.md",

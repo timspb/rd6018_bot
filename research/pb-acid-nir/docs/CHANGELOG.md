@@ -282,3 +282,5 @@ D26 regression resolution: all nine existing optional-module tests PASS after te
 30.11.2026 D32: consolidated BW600_ACCEPTANCE_HANDOFF.md with existing owners, concrete A1–A7 evidence and exit criteria, actual integration gaps and reproduction commands. Corrected two obsolete no-CDC source statements; checkpoint/navigation/handoff/runbook updated. No new physical settings, production changes or hardware actions. D31/D32 local export, last verified GitHub D30.2; publication not confirmed.
 
 30.11.2026 D32.1: штатная общая двунаправленная Kelvin-пара подтверждена по иллюстрациям руководства и обзорам; предварительно 12 AWG/22 AWG, наконечники после A1. Контракт и handoff согласованы. Фактическая распиновка, знак тока, паразитные пути и тепловые пределы R4 не установлены; никаких аппаратных действий. Публикация пока не подтверждена.
+
+30.11.2026 D32.1 publication: fast-forward 5c5d8427 → 2ffbb6595076d3a67b1cac05cd78c3e46d8c087b, 40 changed paths only under research/pb-acid-nir; fresh remote clone all 186 files (185 + manifest) byte-identical and exact membership. No main or physical actions. A1–A7 remain open.
