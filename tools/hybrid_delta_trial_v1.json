@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "enabled": true,
+  "window_seconds": 300.0,
+  "trend_seconds": 900.0,
+  "sustained_seconds": 900.0,
+  "max_gap_seconds": 120.0,
+  "min_samples_per_window": 5,
+  "cc_delta_abs_v": 0.10,
+  "cc_delta_relative": 0.005,
+  "cv_delta_abs_a": 0.03,
+  "cv_delta_relative": 0.30,
+  "cc_min_slope_v_per_min": 0.001,
+  "cv_min_slope_a_per_min": 0.001
+}
