@@ -70,7 +70,7 @@ class V3AnalysisUICutoverTests(unittest.TestCase):
         screen = build_analysis_screen("<b>🧠 AI Анализ</b>\nТестовый вывод")
         self.assertEqual(screen.screen_id, ScreenId.ANALYSIS)
         self.assertEqual(screen.title, "🧠 AI Анализ")
-        self.assertEqual(render_screen_text(screen), "<b>🧠 AI Анализ</b>\n\nТестовый вывод")
+        self.assertEqual(render_screen_text(screen), "<b>🧠 AI Анализ</b>\nТестовый вывод")
         self.assertEqual(screen.buttons[0][0].action, UIAction.OPEN_HOME)
 
         button = analysis_button_spec()
@@ -144,7 +144,7 @@ class V3AnalysisTelegramRouteTests(unittest.IsolatedAsyncioTestCase):
         await app._v3_analysis_handler(call)
         self.assertEqual(provider_calls, [True])
         text, kwargs = call.message.answers[0]
-        self.assertEqual(text, "<b>🧠 AI Анализ</b>\n\nРезультат")
+        self.assertEqual(text, "<b>🧠 AI Анализ</b>\nРезультат")
         self.assertEqual(
             kwargs["reply_markup"].inline_keyboard[0][0].callback_data,
             HOME_CALLBACK_DATA,
@@ -154,7 +154,7 @@ class V3AnalysisTelegramRouteTests(unittest.IsolatedAsyncioTestCase):
         message = _Message()
         await command(message)
         self.assertEqual(provider_calls, [True, True])
-        self.assertEqual(message.answers[0][0], "<b>🧠 AI Анализ</b>\n\nРезультат")
+        self.assertEqual(message.answers[0][0], "<b>🧠 AI Анализ</b>\nРезультат")
 
         await app._v3_home_handler(call)
         self.assertEqual(home_calls, [call])

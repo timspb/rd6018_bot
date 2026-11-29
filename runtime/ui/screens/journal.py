@@ -39,7 +39,7 @@ def build_journal_screen(view: JournalView, *, offset: int = 0, page_size: int =
         prefix = "<b>📝 Логи событий</b>\n"
         body = text[len(prefix):].lstrip("\n") if text.startswith(prefix) else text
         if len(events) > page_size:
-            body = f"<i>События {start + 1}–{end} из {len(events)} · новые внизу</i>\n\n{body}"
+            body = f"<i>События {start + 1}–{end} из {len(events)} · новые внизу</i>\n{body}"
     rows = []
     if offset + page_size < len(events):
         rows.append(ButtonSpec(

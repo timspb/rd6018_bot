@@ -59,9 +59,10 @@ class V3HelpUICutoverTests(unittest.TestCase):
         text = render_screen_text(screen)
         self.assertEqual(screen.screen_id, ScreenId.HELP)
         self.assertIn("<b>RD6018: быстрые команды</b>", text)
-        self.assertIn("• /modes — режимы заряда", text)
-        self.assertIn("• <b>AGM</b>", text)
-        self.assertIn("⚠️ Перед высоким напряжением (до 16.5В)", text)
+        self.assertIn("• /modes — программы заряда", text)
+        self.assertIn("/off", text)
+        self.assertNotIn("\n\n", text)
+        self.assertIn("⚠️ Перед высоковольтным этапом отключите АКБ", text)
 
     def test_help_action_is_registered_navigation_only(self):
         from runtime.ui.routing.registry import route_for

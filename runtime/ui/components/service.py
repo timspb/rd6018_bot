@@ -15,15 +15,15 @@ def _value(value: Optional[float], digits: int, suffix: str) -> str:
 def render_service_details_body(view: ServiceDetailsView) -> str:
     return "\n".join(
         [
-            f"Authority: <code>{html.escape(view.authority)}</code>",
-            f"Output: <code>{'ON' if view.output_on else 'OFF'}</code>",
+            f"Управление: <code>{html.escape(view.authority)}</code>",
+            f"Выход: <code>{'ON' if view.output_on else 'OFF'}</code>",
             f"Режим: <code>{html.escape(view.regulator or '—')}</code>",
             f"Этап: <code>{html.escape(view.stage)}</code>",
-            f"V2 analysis: <code>{html.escape(view.v2_analysis)}</code>",
-            f"Decision: <code>{html.escape(view.decision)}</code>",
-            f"Protection/Regulation: <code>{html.escape(view.protection)} / {html.escape(view.regulation)}</code>",
-            f"Heartbeat: <code>{html.escape(view.heartbeat)}</code>",
-            "Lease/Modbus details доступны в диагностическом экране.",
+            f"Анализ: <code>{html.escape(view.v2_analysis)}</code>",
+            f"Решение: <code>{html.escape(view.decision)}</code>",
+            f"Защита/режим: <code>{html.escape(view.protection)} / {html.escape(view.regulation)}</code>",
+            f"Связь: <code>{html.escape(view.heartbeat)}</code>",
+            "Таймер безопасности и Modbus — в диагностике.",
         ]
     )
 

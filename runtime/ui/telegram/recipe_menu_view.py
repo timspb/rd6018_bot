@@ -27,7 +27,7 @@ def native_recipe_markup() -> InlineKeyboardMarkup:
         for entry in native_recipes()
     ]
     rows.append([InlineKeyboardButton(
-        text="Мои копии штатных программ", callback_data="recipes:nd:list",
+        text="Мои программы", callback_data="recipes:nd:list",
     )])
     rows.append([InlineKeyboardButton(
         text="⬅️ Мои рецепты", callback_data="recipes:list",
@@ -61,7 +61,7 @@ def step_summary(recipe, *, archived: bool, latest: int,
         description = (f"SET · U {params['voltage_v']:g} В · I {params['current_a']:g} А"
                        if action == "set" else
                        "OFF · выход выключен" if action == "off"
-                       else "WAIT · ожидание после OFF")
+                       else "Ожидание после отключения")
         predicate, target = next(iter(step["until"].items()))
         condition, unit = predicates[predicate]
         lines.append(f"{number + 1}. <b>{html.escape(description)}</b> → "
@@ -205,8 +205,8 @@ def catalog_markup(catalog: RecipeCatalog, *, page: int = 0,
         callback_data="recipes:native:list",
     )])
     rows.append([InlineKeyboardButton(
-        text="Мои копии штатных программ", callback_data="recipes:nd:list")])
-    rows.append([InlineKeyboardButton(text="Создать пошаговый черновик", callback_data="recipes:create")])
+        text="Мои программы", callback_data="recipes:nd:list")])
+    rows.append([InlineKeyboardButton(text="Создать программу", callback_data="recipes:create")])
     rows.append([InlineKeyboardButton(text="Обновить", callback_data=f"recipes:list:{page}")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 

@@ -70,10 +70,10 @@ def install_off_conditions_screen(
         try:
             action, payload = decode_callback_data(str(call.data or ""))
         except ValueError:
-            await call.answer("Некорректный preset", show_alert=True)
+            await call.answer("Неверное условие", show_alert=True)
             return
         if action is not UIAction.SET_OFF_PRESET:
-            await call.answer("Некорректный preset", show_alert=True)
+            await call.answer("Неверное условие", show_alert=True)
             return
         preset = str(payload.get("preset") or "")
         user = str(getattr(getattr(call, "from_user", None), "id", "0"))
@@ -88,7 +88,7 @@ def install_off_conditions_screen(
         status = getattr(result, "status", "")
         status_value = str(getattr(status, "value", status))
         if status_value == "rejected":
-            await call.answer("Preset недоступен", show_alert=True)
+            await call.answer("Условие недоступно", show_alert=True)
             return
         await call.answer()
         detail = str(getattr(result, "reason", "") or "")

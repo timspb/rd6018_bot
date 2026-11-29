@@ -71,7 +71,7 @@ def install_native_draft_buttons(app, native_drafts: NativeRecipeDraftLibrary) -
             return
         await call.answer()
         await call.message.answer(
-            f"Мои копии штатных рецептов · {count} шт. · страница {page + 1}/{pages}."
+            f"Мои программы · {count} шт. · страница {page + 1}/{pages}."
             " Изменения не активируют зарядку.",
             reply_markup=markup,
         )
@@ -145,7 +145,7 @@ def install_native_draft_buttons(app, native_drafts: NativeRecipeDraftLibrary) -
             version, page = int(raw_version), int(raw_page)
             versions = native_drafts.versions(name)
             if not versions or version != versions[-1]:
-                raise ValueError("Открыта устаревшая версия; обновите рецепт")
+                raise ValueError("Откройте актуальную версию")
             if (native_drafts.root / name / ".archived").exists():
                 raise ValueError("Копия в архиве")
             draft = native_drafts.load(name, version)
@@ -156,7 +156,7 @@ def install_native_draft_buttons(app, native_drafts: NativeRecipeDraftLibrary) -
             total_pages = max(1, (len(specs) + page_size - 1) // page_size)
             lines = [f"<b>Настройка · {html.escape(name)} v{version}</b>",
                      f"Страница {page + 1}/{total_pages} · каждое изменение сохраняет новую версию.",
-                     "Команды зарядки не отправляются."]
+                     "Заряд не запускается."]
             rows = []
             for index in range(page * page_size, min((page + 1) * page_size, len(specs))):
                 spec = specs[index]
@@ -233,7 +233,7 @@ def install_native_draft_buttons(app, native_drafts: NativeRecipeDraftLibrary) -
             f"<b>{html.escape(name)} · v{version + 1}</b>\n"
             f"{html.escape(spec.description)}: <b>{html.escape(str(value))} "
             f"{html.escape(spec.unit)}</b>\n"
-            "Сохранена новая версия. Зарядка не запускалась.",
+            "Новая версия сохранена. Заряд не запущен.",
             parse_mode=app.ParseMode.HTML,
             reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
 

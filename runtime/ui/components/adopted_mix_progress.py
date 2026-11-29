@@ -5,9 +5,9 @@ from typing import Any
 def _observer_progress(observer: Any, state: str, regulator: str, *, hold_seconds: float, now_s: float) -> str:
     hold_label = f"{hold_seconds / 3600.0:g}ч"
     if state == "off_pending":
-        return "Финиш подтверждён · Output OFF ожидает подтверждения"
+        return "Финиш подтверждён · ожидаем подтверждение OFF"
     if state == "interrupted":
-        return "Подхват прерван перезапуском · требуется новое подтверждение"
+        return "Подхват прерван · подтвердите продолжение"
     hold_started = getattr(observer, "finish_hold_started_at_s", None)
     if hold_started is not None:
         held_s = max(0.0, now_s - float(hold_started))

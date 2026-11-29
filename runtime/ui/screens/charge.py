@@ -26,14 +26,7 @@ def _profile(button_id: str, label: str, profile: str) -> ButtonSpec:
 
 
 def build_charge_program_screen(*, manual_interrupted: bool = False) -> ScreenSpec:
-    body = (
-        "Сначала выберите химию или сохранённую физическую батарею, затем <b>intent</b>.\n\n"
-        "⚡ Normal — полный штатный AUTO; Recovery/Mix включаются только по критериям V2.\n"
-        "🛠 Recovery — восстановительный intent с HV только в разрешённом recipe/diagnostic envelope.\n"
-        "🔄 Conditioning — сервисный режим в recipe envelope.\n"
-        "🔬 Diagnostic — без автоматической HV-эскалации.\n\n"
-        "В CV финиш оценивается по <b>Imin→ΔI</b>, в CC — по <b>Vmax→ΔV</b>."
-    )
+    body = "Выберите тип аккумулятора или сохранённую АКБ."
     rows: list[tuple[ButtonSpec, ...]] = [
         (
             _profile("charge.profile.caca", "🟦 Ca/Ca", "Ca/Ca"),
@@ -49,7 +42,7 @@ def build_charge_program_screen(*, manual_interrupted: bool = False) -> ScreenSp
             ),
             ButtonSpec(
                 button_id="charge.battery_add",
-                label="➕ АКБ",
+                label="➕ Добавить АКБ",
                 action=UIAction.OPEN_BATTERY_ADD,
                 target_screen=ScreenId.BATTERIES.value,
             ),
@@ -63,7 +56,7 @@ def build_charge_program_screen(*, manual_interrupted: bool = False) -> ScreenSp
             ),
             ButtonSpec(
                 button_id="charge.off_conditions",
-                label="⏹ Off по условию",
+                label="⏹ Автоотключение",
                 action=UIAction.OPEN_OFF_CONDITIONS,
                 target_screen=ScreenId.OFF_CONDITIONS.value,
             ),
@@ -74,7 +67,7 @@ def build_charge_program_screen(*, manual_interrupted: bool = False) -> ScreenSp
             (
                 ButtonSpec(
                     button_id="charge.manual_interrupted",
-                    label="↻ Прерванный Manual",
+                    label="↻ Прерванный заряд",
                     action=UIAction.OPEN_INTERRUPTED_MANUAL,
                     target_screen=ScreenId.MANUAL.value,
                 ),
@@ -92,7 +85,7 @@ def build_charge_program_screen(*, manual_interrupted: bool = False) -> ScreenSp
     )
     return ScreenSpec(
         screen_id=ScreenId.CHARGE,
-        title="🧭 V2 · программа заряда",
+        title="🔋 Программа заряда",
         body=body,
         buttons=tuple(rows),
     )

@@ -129,9 +129,9 @@ def format_active_evidence_pretty(
         elif mode == "CC" and reference is not None and delta is not None:
             lines.append(f"<b>Delta подтверждена</b> · Vmax {reference:.2f} V · ΔV {delta:+.2f} V")
         else:
-            lines.append("<b>Delta подтверждена ранее</b> · Evidence unavailable после восстановления")
+            lines.append("<b>Delta подтверждена ранее</b> · Данные до перезапуска недоступны")
     elif hold_active and "finish_evidence" in snapshot:
-        lines.append(f"<b>Delta подтверждена ранее · {expected_mode or evidence_mode}</b> · Evidence unavailable после восстановления")
+        lines.append(f"<b>Delta подтверждена ранее · {expected_mode or evidence_mode}</b> · Данные до перезапуска недоступны")
     elif not runtime_available:
         lines.append("Анализ после восстановления недоступен")
     elif is_cv:

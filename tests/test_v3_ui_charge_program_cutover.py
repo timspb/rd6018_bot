@@ -88,12 +88,12 @@ class V3ChargeProgramCutoverTests(unittest.TestCase):
     def test_charge_screen_is_declarative_and_preserves_program_choices(self):
         screen = build_charge_program_screen(manual_interrupted=True)
         self.assertEqual(screen.screen_id, ScreenId.CHARGE)
-        self.assertEqual(screen.title, "🧭 V2 · программа заряда")
+        self.assertEqual(screen.title, "🔋 Программа заряда")
         text = render_screen_text(screen)
-        self.assertIn("Normal", text)
-        self.assertIn("Recovery", text)
-        self.assertIn("Imin→ΔI", text)
-        self.assertIn("Vmax→ΔV", text)
+        self.assertIn("Выберите тип аккумулятора", text)
+        self.assertNotIn("intent", text)
+        self.assertNotIn("\n\n", text)
+        self.assertLessEqual(len(text.splitlines()), 2)
 
         actions = [button.action for row in screen.buttons for button in row]
         self.assertIn(UIAction.SELECT_PROFILE, actions)
@@ -273,13 +273,13 @@ class V3ChargeProgramTelegramTests(unittest.IsolatedAsyncioTestCase):
 
         message = _Message()
         await app._v3_modes_command_handler(message)
-        self.assertIn("программа заряда", message.answers[0][0])
+        self.assertIn("Программа заряда", message.answers[0][0])
         self.assertEqual(scheduled, [])
         self.assertEqual(app.restored, [])
 
         call = _Call(CHARGE_CALLBACK_DATA)
         await app._v3_charge_program_handler(call)
-        self.assertIn("программа заряда", call.message.answers[0][0])
+        self.assertIn("Программа заряда", call.message.answers[0][0])
         self.assertEqual(app.last_chat_id, 10)
         self.assertEqual(app.last_user_id, 7)
         self.assertEqual(app.restored, [])

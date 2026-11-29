@@ -238,18 +238,16 @@ def parse_manual_command(text: str, *, battery_id: str | None = None) -> Optiona
 
 def manual_help_text() -> str:
     return (
-        "<b>Ручной режим MAIN → MIX</b>\n"
-        "Параметры задаются отдельно в <code>config/charge/manual.yaml</code>.\n"
-        "MAIN: ток, напряжение, подтверждённый нижний порог, выдержка.\n"
-        "Нижний порог MAIN: <code>I&lt;=0.30 A</code> подтверждается перед выдержкой.\n"
-        "После подтверждения минимума и выдержки запускается MIX.\n"
-        "MIX: ток, напряжение, ΔV, ΔI, выдержка.\n"
-        "Скопируйте блок, при необходимости измените значения и отправьте его целиком:\n"
+        "<b>Ручной MAIN → MIX</b>\n"
+        "MAIN — заряд до Imin и окончания выдержки.\n"
+        "MIX — до ΔV/ΔI и окончания выдержки.\n"
+        "Настройка: отправьте две строки (В, А, часы):\n"
         "<code>MAIN: U=14.7 I=5.0 Imin=0.30 hold=0.5\n"
         "MIX: U=16.5 I=1.5 dV=0.03 dI=0.03 hold=2</code>\n"
-        "После записи профиль запускается командой <code>MANUAL</code>.\n"
-        "Старый формат одной строки отключён.\n"
-        f"Envelope: U &lt;= <b>{MAX_MANUAL_VOLTAGE:.1f} V</b>, I &lt;= <b>{MAX_STAGE_CURRENT:.1f} A</b>."
+        "Imin — порог тока; dV/dI — изменение напряжения/тока; hold — выдержка.\n"
+        "Запуск сохранённых настроек: <code>MANUAL</code>.\n"
+        "Однострочный формат отключён.\n"
+        f"Пределы: ≤ {MAX_MANUAL_VOLTAGE:.1f} В · ≤ {MAX_STAGE_CURRENT:.1f} А."
     )
 
 
@@ -309,7 +307,7 @@ def _format_start(parsed: ParsedManualCommand, *, replaced: bool) -> str:
         f"<b>🛠 {request.operation_mode_label} {verb.lower()}</b>\n"
         f"U={request.voltage_v:.2f} V · I={request.current_a:.2f} A\n"
         f"Stop: <code>{html.escape(suffix)}</code>\n"
-        "Автоматическая химическая FSM не имеет authority в этом режиме."
+        "В ручном режиме автоматические этапы не применяются."
     )
 
 
@@ -368,7 +366,7 @@ class ManualTextMiddleware(BaseMiddleware):
 
         manager = getattr(self.app, "manual_session_manager", None)
         if not isinstance(manager, ProductionManualSessionManager):
-            await event.answer("❌ Manual owner не инициализирован.")
+            await event.answer("❌ Ручное управление недоступно.")
             return False
 
         if self._carries_stop(parsed):
@@ -378,7 +376,7 @@ class ManualTextMiddleware(BaseMiddleware):
 
         route = getattr(self.app, "manual_ui_route", None)
         if not isinstance(route, ProductionManualUIRoute) or route.manager is not manager:
-            await event.answer("Manual application route unavailable.")
+            await event.answer("Ручное управление недоступно.")
             return False
         replaced = manager.is_active
         result = await route.submit_request(
@@ -392,7 +390,7 @@ class ManualTextMiddleware(BaseMiddleware):
         enabled = result.accepted
         if not enabled:
             await event.answer(
-                "❌ Manual не запущен: безопасное программирование/включение RD6018 не подтверждено."
+                "❌ Запуск не подтверждён: проверьте RD6018."
             )
             return False
 
@@ -400,7 +398,7 @@ class ManualTextMiddleware(BaseMiddleware):
         self.app.last_chat_id = event.chat.id
         self.app.last_user_id = user_id
         suffix = (
-            f"\nАКБ: <code>{html.escape(parsed.request.battery_id)}</code> (только history identity)"
+            f"\nАКБ: <code>{html.escape(parsed.request.battery_id)}</code> (для истории)"
             if parsed.request.battery_id
             else ""
         )
@@ -442,7 +440,7 @@ class ManualTextMiddleware(BaseMiddleware):
                 return None
             if parsed is None:
                 self.pending_battery.pop(user_id, None)
-                await event.answer("❌ Не распознал параметры Manual.\n\n" + manual_help_text())
+                await event.answer("❌ Проверьте параметры ручной программы.\n" + manual_help_text())
                 return None
 
             self.pending_battery.pop(user_id, None)
@@ -494,7 +492,7 @@ class ManualTextMiddleware(BaseMiddleware):
         if parsed is None:
             if user_id in self.pending_users:
                 self.pending_users.discard(user_id)
-                await event.answer("❌ Не распознал параметры.\n\n" + manual_help_text())
+                await event.answer("❌ Проверьте параметры.\n" + manual_help_text())
                 return None
             return await handler(event, data)
 

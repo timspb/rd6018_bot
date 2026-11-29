@@ -43,7 +43,7 @@ def _compact_transition(state: OperatorHmiState) -> str:
     # internal detail (for example ``<b>Обычный заряд</b> Температура: ...``).
     # Keep only the operator-facing intent and build the markup here; passing
     # the original markup through would make the outer renderer escape it.
-    for intent in ("Восстановление", "Обычный заряд", "Кондиционирование", "Диагностика"):
+    for intent in ("Восстановление", "Обычный заряд", "Обслуживание", "Кондиционирование", "Диагностика"):
         if plain_progress.startswith(intent):
             return f"➡️ <b>{html.escape(intent)}</b>"
     if "Imin" in progress or "I<" in progress:
@@ -68,8 +68,8 @@ def _compact_stage_label(state: OperatorHmiState) -> str:
         return "MAIN"
     if "ВОССТАНОВЛЕНИ" in title:
         return "ВОССТАНОВЛЕНИЕ"
-    if "КОНДИЦИ" in title:
-        return "КОНДИЦИОНИРОВАНИЕ"
+    if "КОНДИЦИ" in title or "ОБСЛУЖИВАНИЕ" in title:
+        return "ОБСЛУЖИВАНИЕ"
     if "ДИАГНОСТ" in title:
         return "ДИАГНОСТИКА"
     if state.process_state is HmiProcessState.PAUSED:
@@ -125,4 +125,4 @@ def _durable_finish_status(snapshot: Mapping[str, Any], live_mode: str = "") -> 
             return f"✅ Delta подтверждена · Imin {reference:.2f} A · ΔI {delta:+.2f} A"
         if mode == expected_mode == "CC" and reference is not None and delta is not None:
             return f"✅ Delta подтверждена · Vmax {reference:.2f} V · ΔV {delta:+.2f} V"
-    return "✅ Delta подтверждена ранее · Evidence unavailable после восстановления"
+    return "✅ Delta подтверждена ранее · Данные до перезапуска недоступны"

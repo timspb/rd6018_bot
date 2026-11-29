@@ -85,10 +85,10 @@ def _intent_keyboard(prefix: str) -> InlineKeyboardMarkup:
         inline_keyboard=[
             [
                 InlineKeyboardButton(text="⚡ Обычный", callback_data=f"{prefix}_normal"),
-                InlineKeyboardButton(text="🛠 Recovery", callback_data=f"{prefix}_recovery"),
+                InlineKeyboardButton(text="🛠 Восстановление", callback_data=f"{prefix}_recovery"),
             ],
             [
-                InlineKeyboardButton(text="🔄 Condition", callback_data=f"{prefix}_conditioning"),
+                InlineKeyboardButton(text="🔄 Обслуживание", callback_data=f"{prefix}_conditioning"),
                 InlineKeyboardButton(text="🔬 Диагностика", callback_data=f"{prefix}_diagnostic"),
             ],
             [InlineKeyboardButton(text="⬅️ Режимы", callback_data=CHARGE_CALLBACK_DATA)],
@@ -173,15 +173,7 @@ def install_ui_support(
         return InlineKeyboardMarkup(inline_keyboard=rows)
 
     def charge_modes_text() -> str:
-        return (
-            "<b>🧭 Программа заряда</b>\n\n"
-            "Сначала выберите химию или сохранённую физическую батарею, затем <b>intent</b>.\n\n"
-            "⚡ Normal — полный штатный AUTO; Recovery/Mix включаются только по критериям стратегии.\n"
-            "🛠 Recovery — восстановительный intent с HV только в разрешённом recipe/diagnostic envelope.\n"
-            "🔄 Conditioning — сервисный режим в recipe envelope.\n"
-            "🔬 Diagnostic — без автоматической HV-эскалации.\n\n"
-            "В CV финиш оценивается по <b>Imin→ΔI</b>, в CC — по <b>Vmax→ΔV</b>."
-        )
+        return "<b>🔋 Программа заряда</b>\nВыберите тип аккумулятора или сохранённую АКБ."
 
     def build_charge_modes_keyboard() -> InlineKeyboardMarkup:
         return InlineKeyboardMarkup(
@@ -307,7 +299,7 @@ def install_ui_support(
         if not records:
             await answer(
                 call,
-                "<b>🔋 Реестр АКБ пуст.</b>\nДобавьте физическую батарею или используйте быстрый профиль.",
+                "<b>Нет сохранённых АКБ.</b>\nДобавьте АКБ или выберите её тип.",
                 reply_markup=InlineKeyboardMarkup(
                     inline_keyboard=[
                         [InlineKeyboardButton(text="➕ Добавить АКБ", callback_data="v2_battery_add")],
@@ -321,7 +313,7 @@ def install_ui_support(
         rows.append([InlineKeyboardButton(text="⬅️ Режимы", callback_data=CHARGE_CALLBACK_DATA)])
         await answer(
             call,
-            "<b>🔋 Физические аккумуляторы</b>\nВыберите батарею:",
+            "<b>🔋 Мои аккумуляторы</b>\nВыберите батарею:",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
         )
 
@@ -342,7 +334,7 @@ def install_ui_support(
             if record is None:
                 await answer(
                     call,
-                    "<b>Список АКБ устарел.</b> Откройте раздел АКБ заново.",
+                    "<b>Откройте список АКБ заново.</b>",
                     reply_markup=InlineKeyboardMarkup(
                         inline_keyboard=[
                             [InlineKeyboardButton(text="🔄 АКБ", callback_data="v2_batteries")],
@@ -364,7 +356,7 @@ def install_ui_support(
         if idx < 0 or idx >= len(records):
             await answer(
                 call,
-                "<b>Список АКБ устарел.</b> Откройте раздел АКБ заново.",
+                "<b>Откройте список АКБ заново.</b>",
                 reply_markup=InlineKeyboardMarkup(
                     inline_keyboard=[
                         [InlineKeyboardButton(text="🔄 АКБ", callback_data="v2_batteries")],
@@ -378,12 +370,12 @@ def install_ui_support(
         manual_button = []
         if has_manual_profile(MANUAL_PROFILE_PATH, record.identity.battery_id):
             manual_button = [[InlineKeyboardButton(
-                text="▶️ Запустить сохранённый Manual",
+                text="▶️ Ручная программа",
                 callback_data="v2_battery_manual",
             )]]
         await answer(
             call,
-            f"{format_battery_card(record)}\n\n<b>Что делаем?</b>",
+            f"{format_battery_card(record)}\n<b>Цель заряда</b>\n⚡ Обычный — заряд, восстановление при необходимости.\n🛠 Восстановление — восстановительные этапы.\n🔄 Обслуживание — профилактический цикл.\n🔬 Диагностика — без автоматического повышения напряжения.",
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=manual_button + build_intent_keyboard("v2_bat_intent").inline_keyboard
             ),
@@ -401,7 +393,7 @@ def install_ui_support(
         _pending_profile[user_id] = profile
         await answer(
             call,
-            f"<b>{html.escape(profile)}</b>\nВыберите intent. Normal — полный штатный AUTO; стандартный Recovery/Mix используется только по критериям стратегии.",
+            f"<b>{html.escape(profile)}</b>\nВыберите цель заряда.\n⚡ Обычный — заряд, восстановление при необходимости.\n🛠 Восстановление — восстановительные этапы.\n🔄 Обслуживание — профилактический цикл.\n🔬 Диагностика — без автоматического повышения напряжения.",
             reply_markup=build_intent_keyboard("v2_quick_intent"),
         )
 
@@ -429,7 +421,7 @@ def install_ui_support(
         app.awaiting_ah[user_id] = profile
         await answer(
             call,
-            f"{html.escape(intent_label(intent))} · <b>{html.escape(profile)}</b>\n\nВведите ёмкость АКБ в Ah. После ввода покажу программу перед запуском.",
+            f"{html.escape(intent_label(intent))} · <b>{html.escape(profile)}</b>\nВведите ёмкость АКБ в А·ч, например: 72.",
         )
 
     @app.router.callback_query(F.data == "v2_quick_start")
@@ -564,6 +556,6 @@ def install_ui_support(
         )
         await answer(
             call,
-            f"{format_battery_card(record)}\n\n{preview.text}",
+            f"{format_battery_card(record)}\n{preview.text}",
             reply_markup=_recipe_preview_keyboard(app, "v2_battery_start"),
         )

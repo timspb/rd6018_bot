@@ -504,7 +504,7 @@ def install_rd_control_mode(app: Any, *, install_ui: bool = True) -> RdControlMo
                 return body
             return (
                 "<b>🔓 РЕЖИМ РД — НЕ ЛЕЗЬ</b>\n"
-                "Pb-автоматика отключена; бот не меняет Output/уставки.\n"
+                "Бот не меняет уставки и состояние выхода.\n"
                 f"{body}"
             )
 
@@ -528,8 +528,8 @@ def install_rd_control_mode(app: Any, *, install_ui: bool = True) -> RdControlMo
             return
         await call.message.answer(
             "🔓 <b>Режим РД — не лезь включён.</b>\n"
-            "Pb-автоматика и все bot-актуаторы отключены. "
-            "Текущий Output и уставки не изменялись.",
+            "Управляете зарядником вы. "
+            "Выход и уставки не изменены.",
             parse_mode=app.ParseMode.HTML,
         )
 
@@ -545,8 +545,8 @@ def install_rd_control_mode(app: Any, *, install_ui: bool = True) -> RdControlMo
             return
         await call.message.answer(
             "🔒 <b>Контроль заряда возвращён.</b>\n"
-            "Pb safety снова активна. Output остаётся подтверждённо OFF; "
-            "старый AUTO-сеанс не восстанавливается автоматически.",
+            "Защиты зарядки активны. Выход подтверждённо выключен; "
+            "предыдущий заряд не возобновится.",
             parse_mode=app.ParseMode.HTML,
         )
 
@@ -561,7 +561,7 @@ def install_rd_control_mode(app: Any, *, install_ui: bool = True) -> RdControlMo
             await call.answer(str(exc), show_alert=True)
             return
         await call.message.answer(
-            "⏹ Output подтверждён OFF. Режим РД — не лезь остаётся включённым."
+            "⏹ Выход выключен. Ручное управление сохранено."
         )
 
     return manager

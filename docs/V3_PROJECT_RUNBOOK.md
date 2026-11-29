@@ -8693,3 +8693,13 @@ The owner explicitly removed the P9 restriction on merging the accepted source i
 ## 2026-11-29 - main integration completed
 
 Owner-authorized PR #189 MERGED at 06ac73bac49e8f1bd24cbac0d69e234caf61e8d0; merged tree verified identical to 13ce7fa2, complete ancestry retained, no force push. Remote feature ref deleted; remote refs main and research/pb-acid-nir only, zero open PRs. Local active checkout main, fast-forwarded to origin/main. Installed slot29 remains 181be822; no production service, firmware or actuator change. Runtime source unchanged since accepted CI; latest doc-only PR/main CI not yet confirmed at merge. Physical P3/P8 remains open.
+
+
+## 2026-11-29 - compact Telegram UI editorial pass
+
+Owner approved compact Russian operator copy, no unnecessary blank lines, technical details only where needed. Presentation-only changes in 27 source files and 8 test files (35 total). Charge/menu/intent, preview, Manual, OFF conditions, HA/Native mode prompts, recovery clearance, electrolyte density, recipe menus, operator and service detail copy updated. Callback/action/payload/target-screen AST contracts checked unchanged across every modified production file. Five structural AST differences limited to presentation construction. Initial broad UI regression 435 PASS / 8 failures / 65 subtests; all eight resolved, focused rerun 78 PASS. Full isolated regression started; no release or production acceptance claimed. Slot29 remains installed unchanged. Final UI consistency and full suite result required before publication.
+
+
+## 2026-11-29 - compact UI final editorial pass
+
+Production bootstrap overrides and separate Auto MIX menu/preview aligned to compact text; Conditioning is displayed as Obsluzhivanie (domain value and callback unchanged). Main selection screen has 2 lines, all twelve profile/intent previews have no blank lines, high-voltage warning retained. Callback contract AST checks across all changed production files PASS. Focused regression 160 PASS +4 subtests, latest focused 86 PASS +12 subtests, previous diagnostic/UI repair 78 PASS. Initial full Windows preflight failed solely on CRLF/LF mismatch in three ignored historical fixtures; content equality verified and local test copies aligned with tracked fixture bytes. Full isolated rerun in progress on earlier UI snapshot; final source revision needs full CI before deployment. No actuation or production changes.

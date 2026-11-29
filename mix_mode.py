@@ -65,18 +65,15 @@ def build_mix_only_preview(pending: PendingMixStart) -> str:
     target_i = _mix_current_a(pending.capacity_ah)
     limit_h = MIX_LIMIT_HOURS[pending.profile]
     return (
-        f"<b>Автоматический Mix · {html.escape(pending.profile)} {pending.capacity_ah:g} Ah</b>\n\n"
-        "<b>Старт сразу с Mix.</b> PREP, Main и промежуточные Recovery/Desulfation "
-        "в этой программе не выполняются.\n"
-        f"Минимальное Uакб для запуска: <b>{MIX_ONLY_MIN_START_V:.1f} V</b>. "
-        "Ниже этого порога запуск отклоняется, без скрытого перехода в PREP.\n\n"
-        f"Mix: до <b>{target_v:.1f} V</b> · ток ~0.03C ({target_i:.2f} A, max 12 A).\n"
-        "CV: Imin → подтверждённый ΔI. CC: Vmax → подтверждённый ΔV.\n"
-        "Нужно 3 разнесённых подтверждения; затем sticky-выдержка 2 ч.\n"
-        f"Если Delta не сформировалась: максимум <b>{limit_h:g} ч активного Mix</b>, "
-        "затем MIX_TIMEOUT → Output OFF и ручная диагностика.\n\n"
-        "Нормальное завершение по Delta: Mix → SAFE_WAIT (до 2 ч) → Storage ~13.8 V / 1 A, Output ON.\n"
-        "Перед включением действуют обычные V2 safety/readback/watchdog и diagnostic HV veto."
+        f"<b>Авто MIX · {html.escape(pending.profile)} {pending.capacity_ah:g} А·ч</b>\n"
+        "Старт сразу с MIX, без PREP, MAIN и восстановления.\n"
+        f"Старт при U АКБ ≥ <b>{MIX_ONLY_MIN_START_V:.1f} В</b>.\n"
+        f"Уставки: до <b>{target_v:.1f} В</b> · {target_i:.2f} А (0,03C, не более 12 А).\n"
+        "Финиш: CV — Imin → ΔI; CC — Vmax → ΔV.\n"
+        "3 разнесённых подтверждения Δ, затем выдержка 2 ч.\n"
+        f"Без Δ за <b>{limit_h:g} ч MIX</b> — OFF и ручная диагностика.\n"
+        "После Δ и выдержки: ожидание до 2 ч → Storage (~13,8 В / 1 А, выход ON).\n"
+        "Защиты действуют. ⚠️ Отключите АКБ от бортсети авто."
     )
 
 
@@ -384,8 +381,7 @@ def install_mix_only_mode(app: Any) -> None:
     def modes_text() -> str:
         return (
             original_modes_text()
-            + "\n\n<b>Auto Mix</b> — отдельная автоматическая программа: сразу Mix, "
-            "без PREP/Main/Recovery; ниже 12.0 V старт запрещён."
+            + "\n<b>Авто MIX:</b> сразу перемешивание; старт от 12,0 В."
         )
 
     async def handle_ah_input(message: Any, profile: str, user_id: int) -> None:
@@ -434,10 +430,9 @@ def install_mix_only_mode(app: Any) -> None:
         _mix_battery_pages[user_id] = records
         await _answer(
             call,
-            "<b>⚗ Автоматический Mix</b>\n\n"
-            "Старт сразу с Mix без PREP/Main/Recovery. "
-            "Выберите сохранённую АКБ или химию для разового запуска.\n"
-            "Для ручных V/I и редактируемого Δ используйте Manual.",
+            "<b>⚗ Авто MIX</b>\n"
+            "Перемешивание без основного заряда.\n"
+            "Выберите АКБ или её тип.",
             reply_markup=_mix_menu_keyboard(records),
         )
 
@@ -454,8 +449,8 @@ def install_mix_only_mode(app: Any) -> None:
         app.awaiting_ah[user_id] = profile
         await _answer(
             call,
-            f"<b>Auto Mix · {html.escape(profile)}</b>\n\n"
-            "Введите ёмкость АКБ в Ah. После ввода покажу точную программу перед запуском.",
+            f"<b>Авто MIX · {html.escape(profile)}</b>\n"
+            "Введите ёмкость АКБ в А·ч, например: 72.",
         )
 
     @app.router.callback_query(F.data.startswith("v2_mix_bat_"))

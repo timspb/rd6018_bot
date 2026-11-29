@@ -51,7 +51,7 @@ class V2UiPolishTests(unittest.TestCase):
             "delta_reported": True, "finish_hold_started_at": 100.0,
             "finish_evidence": None, "metrics": {},
         })
-        self.assertIn("Evidence unavailable", text)
+        self.assertIn("Данные до перезапуска недоступны", text)
         self.assertNotIn("Imin: ищем", text)
 
     def test_empty_runtime_after_restore_does_not_claim_minimum_missing(self):

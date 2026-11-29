@@ -6,15 +6,31 @@ from ui_support import battery_button_label, build_program_preview, format_activ
 
 
 class V2UiTests(unittest.TestCase):
+    def test_all_previews_compact_and_conditioning_label(self):
+        from ui_support import intent_label
+        self.assertEqual(intent_label(ChargeIntent.CONDITIONING), "Обслуживание")
+        for profile in ("Ca/Ca", "EFB", "AGM"):
+            for intent in ChargeIntent:
+                with self.subTest(profile=profile, intent=intent):
+                    text = build_program_preview(profile=profile, capacity_ah=72, intent=intent).text
+                    self.assertNotIn("\n\n", text)
+                    self.assertIn("72 А·ч", text)
+                    self.assertNotIn("V1-compatible", text)
+                    self.assertIn("MAIN:", text)
+                    if intent == ChargeIntent.DIAGNOSTIC:
+                        self.assertIn("запрещён", text)
+                    else:
+                        self.assertIn("Перед MIX", text)
+
     def test_normal_preview_preserves_standard_auto_hv_chain(self):
         preview = build_program_preview(
             profile="AGM", capacity_ah=70, intent=ChargeIntent.NORMAL,
             condition=BatteryCondition.HEALTHY,
         )
         self.assertIn("Высоковольтный этап", preview.text)
-        self.assertIn("V1-compatible", preview.text)
-        self.assertIn("Mix: до <b>16.3 V</b>", preview.text)
-        self.assertIn("Ограничение профиля: <b>16.30 V</b>", preview.text)
+        self.assertIn("Восстановление и MIX — при необходимости.", preview.text)
+        self.assertIn("MIX: до <b>16.3 В</b>", preview.text)
+        self.assertIn("Предел профиля: <b>16.30 В</b>", preview.text)
 
     def test_diagnostic_preview_explicitly_forbids_high_voltage_stage(self):
         preview = build_program_preview(
@@ -22,7 +38,7 @@ class V2UiTests(unittest.TestCase):
             condition=BatteryCondition.HEALTHY,
         )
         self.assertIn("Высоковольтный этап: запрещён", preview.text)
-        self.assertIn("Ограничение профиля: <b>15.00 V</b>", preview.text)
+        self.assertIn("Предел профиля: <b>15.00 В</b>", preview.text)
 
     def test_recovery_preview_exposes_hv_and_mode_specific_finish(self):
         preview = build_program_preview(
@@ -30,7 +46,7 @@ class V2UiTests(unittest.TestCase):
             condition=BatteryCondition.SULFATED_SUSPECTED,
         )
         self.assertIn("Высоковольтный этап", preview.text)
-        self.assertIn("16.5 V", preview.text)
+        self.assertIn("16.5 В", preview.text)
         self.assertIn("24 ч", preview.text)
         self.assertIn("Imin → ΔI", preview.text)
         self.assertIn("Vmax → ΔV", preview.text)
@@ -95,7 +111,7 @@ class V2UiTests(unittest.TestCase):
             "delta_reported": True, "finish_hold_started_at": 100.0,
             "finish_evidence": None, "metrics": {},
         })
-        self.assertIn("Evidence unavailable", text)
+        self.assertIn("Данные до перезапуска недоступны", text)
         self.assertNotIn("Imin не достигнут", text)
 
     def test_restored_finish_mode_mismatch_does_not_show_old_extremum(self):
@@ -107,7 +123,7 @@ class V2UiTests(unittest.TestCase):
                 "accepted_delta": 0.21, "accepted_at": 100.0,
             }, "metrics": {},
         })
-        self.assertIn("Evidence unavailable", text)
+        self.assertIn("Данные до перезапуска недоступны", text)
         self.assertNotIn("Imin", text)
 
     def test_empty_runtime_after_restore_is_explicitly_unavailable(self):
@@ -148,7 +164,7 @@ class V2UiTests(unittest.TestCase):
             lifecycle=lifecycle,
         )
         card = format_battery_card(record)
-        self.assertIn("rehydrated", card)
+        self.assertIn("после доливки", card)
         self.assertIn("240 мл", card)
         self.assertIn("Ёмкость 61 Ah", card)
         self.assertIn("CCA 610 A", card)

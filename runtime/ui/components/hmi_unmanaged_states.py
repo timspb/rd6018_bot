@@ -25,9 +25,9 @@ def unmanaged_hmi_state(
             target_voltage_v=set_v,
             current_limit_a=set_i,
             progress=(
-                "Внешняя сессия · автоматика не меняет Output и уставки"
+                "Бот не управляет выходом и уставками"
                 if output_on
-                else "RD свободен от Pb-автоматики"
+                else "Ручное управление"
             ),
             safety=safety,
             attention=attention,
@@ -37,7 +37,7 @@ def unmanaged_hmi_state(
         return OperatorHmiState(
             process_state=HmiProcessState.CONTAINMENT,
             authority=HmiAuthority.CONTAINMENT,
-            title="RD6018 · OUTPUT ВНЕ СЕССИИ",
+            title="RD6018 · ВЫХОД ВНЕ ПРОГРАММЫ",
             output_on=True,
             regulator=regulator,
             battery_label="",
@@ -48,8 +48,8 @@ def unmanaged_hmi_state(
             psu_temp_c=temp_int,
             target_voltage_v=set_v,
             current_limit_a=set_i,
-            progress="Нет подтверждённой управляемой сессии",
-            safety="⚠️ Требуется проверка ownership",
+            progress="Выход включён вне программы",
+            safety="⚠️ Проверьте режим управления",
             attention="alarm",
         )
 

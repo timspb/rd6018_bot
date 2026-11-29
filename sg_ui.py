@@ -212,21 +212,20 @@ def _format_assessment(
             correction_line = f"\nАреометр: температурно-компенсированный; reported SG: {corrected_text}"
         else:
             correction_line = (
-                f"\nExplicit correction <code>{metadata.correction_profile.value}</code>: "
+                f"\nПоправка по методике <code>{metadata.correction_profile.value}</code>: "
                 f"{corrected_text}"
             )
     else:
-        correction_line = "\nТемпературная software-коррекция не применялась; сохранены raw SG."
+        correction_line = "\nСохранена измеренная плотность без температурной поправки."
 
     return (
         f"<b>🧪 Плотность сохранена</b>\n"
         f"<code>{html.escape(measurement.battery_id)}</code>\n"
-        f"raw: {cells}\n"
-        f"spread = <b>{spread}</b>; низкие outlier-банки: <b>{outliers}</b>"
+        f"Плотность: {cells}\n"
+        f"Разброс: <b>{spread}</b>; низкая плотность в банках: <b>{outliers}</b>"
         f"{correction_line}\n"
-        f"Статус: {html.escape(interpretation)}.\n\n"
-        "Один SG-замер не объявляется КЗ банки. Широкий разброс после полного заряда — "
-        "evidence дисбаланса/стратификации и повод для manufacturer-appropriate corrective cycle + retest."
+        f"Статус: {html.escape(interpretation)}.\n"
+        "Большой разброс после полного заряда требует проверки и повторного замера. Одного замера недостаточно для вывода о КЗ банки."
     )
 
 
@@ -242,17 +241,16 @@ def install_sg_ui(app: Any) -> None:
         chemistry = record.identity.chemistry
         warning = ""
         if chemistry is BatteryChemistry.EFB:
-            warning = "\nEFB: SG разрешён только потому, что для этой физической АКБ вы подтвердили доступ к банкам."
+            warning = "\nEFB: доступ к банкам подтверждён."
         await call.message.answer(
-            "<b>Введите 6 значений одним сообщением</b>\n"
-            "Пример raw-замера без software-коррекции:\n"
-            "<code>1.275 1.272 1.270 1.180 1.274 1.271; t=25; context=post_charge; hydrometer=raw</code>\n\n"
-            "Если нужен явный manufacturer profile:\n"
-            "<code>...; t=25; hydrometer=raw; profile=trojan80</code>\n"
-            "или <code>profile=rolls25</code>.\n"
-            "Температурно-компенсированный прибор: <code>hydrometer=tc</code> без profile.\n\n"
-            "Недоступная отдельная банка: <code>-</code>. Можно добавить <code>note=...</code>.\n"
-            "Профиль никогда не выбирается автоматически по названию производителя."
+            "<b>Плотность по банкам</b>\n"
+            "Шесть значений и температура электролита, например:\n"
+            "<code>1.275 1.272 1.270 1.180 1.274 1.271; t=25; context=post_charge; hydrometer=raw</code>\n"
+            "Обычный ареометр: <code>hydrometer=raw</code>.\n"
+            "С термокомпенсацией: <code>hydrometer=tc</code>, без profile.\n"
+            "Поправка по методике: <code>profile=trojan80</code> или <code>profile=rolls25</code> (только raw с t).\n"
+            "Недоступная банка: <code>-</code>. Примечание: <code>note=...</code>.\n"
+            "Методика выбирается вручную."
             + warning,
             parse_mode=ParseMode.HTML,
         )
@@ -272,12 +270,12 @@ def install_sg_ui(app: Any) -> None:
         _sg_catalog[user_id] = eligible[:20]
         if not eligible:
             await call.message.answer(
-                "Нет сохранённых не-AGM АКБ для побаночного SG. Для AGM ввод плотности не предлагается."
+                "Нет АКБ для замера плотности. Для AGM замер недоступен."
             )
             return
         await call.message.answer(
-            "<b>🧪 Побаночная плотность</b>\n"
-            "Выберите физическую АКБ. Если доступ к банкам ещё не подтверждён, V2 сначала спросит это отдельно:",
+            "<b>🧪 Плотность по банкам</b>\n"
+            "Выберите АКБ. При необходимости подтвердите доступ к банкам:",
             parse_mode=ParseMode.HTML,
             reply_markup=_catalog_keyboard(eligible),
         )
@@ -361,7 +359,7 @@ def install_sg_ui(app: Any) -> None:
             return
         access = await get_sg_access(record.identity.battery_id)
         if access is not SGAccess.SERVICEABLE:
-            await message.answer("SG не принимается, пока доступ к банкам не подтверждён как SERVICEABLE.")
+            await message.answer("Сначала подтвердите доступ к банкам.")
             return
         try:
             parsed = parse_sg_input(message.text or "")

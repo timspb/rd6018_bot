@@ -380,7 +380,7 @@ def format_journal_event(event_line: str) -> str:
 def render_journal_text(events: Iterable[str], *, shown: int = JOURNAL_DEFAULT_SHOWN) -> str:
     visible = operator_journal_events(events)
     if not visible:
-        return "<b>📝 Логи событий</b>\n\nНет событий для оператора."
+        return "<b>📝 Логи событий</b>\nНет событий."
     lines = ["<b>📝 Логи событий</b>"]
     for event in visible[-max(0, int(shown)):]:
         lines.append(format_journal_event(event))

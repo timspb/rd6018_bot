@@ -10,7 +10,7 @@ from runtime.ui.screen import ScreenId, ScreenSpec
 def off_conditions_button_spec() -> ButtonSpec:
     return ButtonSpec(
         button_id="off_conditions.open",
-        label="⏹ Off по условию",
+        label="⏹ Автоотключение",
         action=UIAction.OPEN_OFF_CONDITIONS,
         target_screen=ScreenId.OFF_CONDITIONS.value,
     )
@@ -27,25 +27,17 @@ def _preset(button_id: str, label: str, preset: str) -> ButtonSpec:
 
 def build_off_conditions_screen(status_line: str = "") -> ScreenSpec:
     status = str(status_line or "").strip()
-    if status:
-        body = (
-            "<b>⏹ Принудительное выключение активно</b>\n\n"
-            f"{status}\n\n"
-        )
-    else:
-        body = "Сейчас условие выключения не задано.\n\n"
+    body = f"<b>Условие активно:</b> {status}\n" if status else "Условие не задано.\n"
     body += (
-        "<b>Быстрые пресеты:</b> кнопки ниже.\n\n"
-        "<b>Расширенный ввод в чат:</b>\n"
-        "• <code>off I&lt;=1.23</code> или <code>off 1.23</code>\n"
-        "• <code>off I&gt;=2</code>\n"
-        "• <code>off V&gt;=16.4</code> или <code>off 16.4</code>\n"
-        "• <code>off V&lt;=13.2</code>\n"
-        "• <code>off 2:23</code>\n"
-        "• <code>off I&gt;=2 V&lt;=13.5 2:00</code>\n"
-        "• <code>off</code> — сброс\n\n"
-        "Защиты не сбрасываются; температура и входное напряжение могут "
-        "выключить выход раньше."
+        "Выберите условие или введите команду:\n"
+        "<code>off I&lt;=0.3</code> — ток ≤ 0,3 А\n"
+        "<code>off I&gt;=2</code> — ток ≥ 2 А\n"
+        "<code>off V&gt;=16.2</code> — напряжение ≥ 16,2 В\n"
+        "<code>off V&lt;=13.2</code> — напряжение ≤ 13,2 В\n"
+        "<code>off 2:00</code> — через 2 ч\n"
+        "<code>off I&gt;=2 V&lt;=13.5 2:00</code> — несколько условий\n"
+        "<code>off</code> — отменить условие\n"
+        "Защиты могут отключить выход раньше."
     )
     back = ButtonSpec(
         button_id="off_conditions.back_home",
@@ -55,16 +47,16 @@ def build_off_conditions_screen(status_line: str = "") -> ScreenSpec:
     )
     return ScreenSpec(
         screen_id=ScreenId.OFF_CONDITIONS,
-        title="⏹ Off по условию",
+        title="⏹ Автоотключение",
         body=body,
         buttons=(
             (
-                _preset("off_conditions.time_2h", "⏱ 2ч", "time_2h"),
-                _preset("off_conditions.i_le_030", "🔋 I≤0.30A", "i_le_030"),
+                _preset("off_conditions.time_2h", "⏱ 2 часа", "time_2h"),
+                _preset("off_conditions.i_le_030", "🔋 Ток ≤ 0,3 А", "i_le_030"),
             ),
             (
-                _preset("off_conditions.v_ge_162", "⚡ V≥16.2V", "v_ge_162"),
-                _preset("off_conditions.clear", "🧹 Сброс", "clear"),
+                _preset("off_conditions.v_ge_162", "⚡ Напряжение ≥ 16,2 В", "v_ge_162"),
+                _preset("off_conditions.clear", "🧹 Отменить", "clear"),
             ),
             (back,),
         ),

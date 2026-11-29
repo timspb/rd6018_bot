@@ -210,7 +210,7 @@ class OperatorHmiTests(unittest.TestCase):
 
         self.assertEqual(state.process_state, HmiProcessState.HANDS_OFF)
         self.assertIn("РУЧНОЕ УПРАВЛЕНИЕ", text)
-        self.assertIn("Внешняя сессия", text)
+        self.assertIn("Бот не управляет выходом", text)
         self.assertIn("rd_live_mix", callbacks)
         self.assertIn("rd_hands_off_output_off", callbacks)
         self.assertNotIn("rd_hands_off_disable", callbacks)
@@ -259,7 +259,7 @@ class OperatorHmiTests(unittest.TestCase):
         )
         state = build_operator_hmi_state(app, live(output="off"))
         self.assertEqual(state.process_state, HmiProcessState.IDLE)
-        self.assertIn("требует авторизации", state.progress)
+        self.assertIn("Продолжите или завершите", state.progress)
         keyboard = build_operator_keyboard(app, state)
         self.assertEqual(
             [button.callback_data for button in keyboard.inline_keyboard[0]],
@@ -299,9 +299,9 @@ class OperatorHmiTests(unittest.TestCase):
         text = render_operator_details(app, state, live_data)
 
         self.assertIn("Mix подхвачен", text)
-        self.assertIn("не переписывал текущие V/I", text)
-        self.assertIn("остаётся HANDS_OFF", text)
-        self.assertIn("не имеет валидированного live-adopt handshake", text)
+        self.assertIn("Уставки сохранены", text)
+        self.assertIn("остаётся в ручном управлении", text)
+        self.assertIn("передача полного управления не подтверждена", text)
         self.assertNotIn("PB_MANAGED владеет", text)
 
     def test_details_contains_old_bot_stage_statistics_for_active_charge(self):

@@ -18,7 +18,7 @@ from recipe_engine import select_recipe_envelope
 INTENT_LABELS = {
     ChargeIntent.NORMAL: "Обычный заряд",
     ChargeIntent.RECOVERY: "Восстановление",
-    ChargeIntent.CONDITIONING: "Кондиционирование",
+    ChargeIntent.CONDITIONING: "Обслуживание",
     ChargeIntent.DIAGNOSTIC: "Диагностика",
 }
 
@@ -27,7 +27,7 @@ CONDITION_LABELS = {
     BatteryCondition.HEALTHY: "исправная",
     BatteryCondition.SULFATED_SUSPECTED: "подозрение на сульфатацию",
     BatteryCondition.DRY_SUSPECTED: "подозрение на высыхание",
-    BatteryCondition.REHYDRATED: "после доливки / rehydrated",
+    BatteryCondition.REHYDRATED: "после доливки",
     BatteryCondition.OVERWET_SUSPECTED: "возможный перелив",
     BatteryCondition.STRATIFIED_SUSPECTED: "подозрение на стратификацию",
     BatteryCondition.DEGRADED: "деградированная",
@@ -163,47 +163,41 @@ def build_program_preview(
     )
 
     lines = [
-        f"<b>Программа заряда · {html.escape(profile)} {capacity_ah:g} Ah</b>",
+        f"<b>Программа заряда · {html.escape(profile)} {capacity_ah:g} А·ч</b>",
         f"Цель: <b>{html.escape(intent_label(intent))}</b>",
         f"Состояние АКБ: {html.escape(condition_label(condition))}",
-        "",
-        "<b>Основной этап</b>",
-        f"Напряжение: {MAIN_TARGETS[chemistry]}",
-        f"Ограничение тока: до {envelope.main_current_limit_a:g} A",
+        f"<b>MAIN:</b> {MAIN_TARGETS[chemistry].replace('V', 'В')} · до {envelope.main_current_limit_a:g} А",
     ]
 
     if intent in {ChargeIntent.NORMAL, ChargeIntent.RECOVERY, ChargeIntent.CONDITIONING}:
         mix_v = MIX_TARGETS_V[chemistry]
         qualifier = (
-            "Штатная автоматическая цепочка V1-compatible: recovery/Mix включаются только по критериям."
+            "Восстановление и MIX — при необходимости."
             if intent == ChargeIntent.NORMAL
-            else "Высоковольтный этап разрешается только по подтверждённым критериям программы."
+            else "Только при выполнении условий программы."
         )
         lines.extend(
             [
-                "",
-                "<b>Высоковольтный этап</b>",
+                "<b>Высоковольтный этап (MIX)</b>",
                 qualifier,
-                f"Mix: до <b>{mix_v:.1f} V</b> · до {envelope.hv_current_limit_a:g} A · контрольное окно {MIX_LIMIT_HOURS[chemistry]} ч",
-                "Финиш в CV: Imin → ΔI",
-                "Финиш в CC: Vmax → ΔV",
-                "После подтверждения Δ: финальная выдержка 2 ч → безопасное ожидание.",
+                f"MIX: до <b>{mix_v:.1f} В</b> · до {envelope.hv_current_limit_a:g} А · до {MIX_LIMIT_HOURS[chemistry]} ч",
+                "Финиш: CV — Imin → ΔI; CC — Vmax → ΔV",
+                "После Δ: финальная выдержка 2 ч → безопасное ожидание.",
+                "⚠️ Перед MIX отключите АКБ от бортсети авто.",
             ]
         )
     else:
         lines.extend(
             [
-                "",
                 "<b>Высоковольтный этап: запрещён</b>",
-                "Diagnostic наблюдает/проверяет состояние без автоматического Recovery/Mix.",
+                "Проверка без автоматического восстановления и MIX.",
             ]
         )
 
     lines.extend(
         [
-            "",
-            f"Ограничение профиля: <b>{envelope.voltage_ceiling_v:.2f} V</b>",
-            "Рабочее напряжение корректируется по температуре АКБ только внутри разрешённого диапазона.",
+            f"Предел профиля: <b>{envelope.voltage_ceiling_v:.2f} В</b>",
+            "Напряжение корректируется по температуре АКБ в пределах профиля.",
         ]
     )
     return ProgramPreview(
@@ -304,7 +298,7 @@ def format_active_evidence(
         lines.append(f"<b>Delta подтверждена · {mode}</b>")
         lines.append(f"{'Imin' if mode == 'CV' else 'Vmax'} {reference} · {'ΔI' if mode == 'CV' else 'ΔV'} {delta}")
     elif hold_active and "finish_evidence" in snapshot:
-        lines.append(f"<b>Delta подтверждена ранее · {expected_mode or evidence_mode}</b> · Evidence unavailable после восстановления")
+        lines.append(f"<b>Delta подтверждена ранее · {expected_mode or evidence_mode}</b> · Данные до перезапуска недоступны")
     elif not runtime_available:
         lines.append("Анализ после восстановления недоступен")
     elif is_cv:

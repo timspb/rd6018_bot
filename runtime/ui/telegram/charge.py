@@ -51,8 +51,7 @@ async def handle_capacity_input(
             "START denied: production start route is not composed; direct legacy START is retired"
         )
         await message.answer(
-            "❌ START недоступен: production-маршрут запуска не собран. "
-            "Старый прямой запуск отключён.",
+            "❌ Запуск временно недоступен.",
             parse_mode=parse_mode,
         )
         return
@@ -229,7 +228,7 @@ def install_charge_program_screen(
     @app.router.callback_query(F.data == INTERRUPTED_MANUAL_CALLBACK_DATA)
     async def _manual_interrupted(call: Any) -> None:
         if interrupted_manual_handler is None or not manual_interrupted():
-            await call.answer("Прерванной Manual-сессии больше нет", show_alert=True)
+            await call.answer("Прерванного заряда больше нет", show_alert=True)
             return
         await interrupted_manual_handler(call)
 

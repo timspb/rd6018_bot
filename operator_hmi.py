@@ -318,7 +318,7 @@ def build_truthful_hmi_state(
             authority=HmiAuthority.CONTAINMENT,
             title="RD6018 · OUTPUT НЕ ПОДТВЕРЖДЁН", output_on=False,
             regulator="—", progress=f"{reason} · новые команды запуска недоступны",
-            safety="⚠️ Требуется восстановить достоверную телеметрию RD6018",
+            safety="⚠️ Проверьте связь с RD6018",
             attention="output_unknown",
         ))
     regulation = resolve_regulation(live)
@@ -333,13 +333,13 @@ def build_truthful_hmi_state(
             authority=HmiAuthority.CONTAINMENT,
             title="RD6018 · КОНФЛИКТ OWNERSHIP", output_on=bool(output_state),
             progress=f"Несогласованная модель управления: {ownership_conflict}",
-            safety="⚠️ Управляющие действия скрыты до восстановления единственного owner",
+            safety="⚠️ Управление временно недоступно",
             attention="alarm",
         )
     if _protection_tripped(live):
         return with_output_truth(_contain_idle_for_safety(
             state, title="RD6018 · СРАБОТАЛА ЗАЩИТА",
-            progress="Новая программа недоступна до проверки и сброса защитного состояния",
+            progress="Новый заряд доступен после проверки и сброса защиты",
             safety="⚠️ Защита сработала", attention="alarm",
         ))
     return with_output_truth(state)
@@ -389,7 +389,7 @@ async def _render_graph_workspace(app: Any, call: Any, user_id: int) -> None:
         )
     else:
         await call.message.answer(
-            "<b>График RD6018</b>\n\nНедостаточно данных.",
+            "<b>График RD6018</b>\nНедостаточно данных.",
             parse_mode=app.ParseMode.HTML,
             reply_markup=markup,
         )
@@ -588,7 +588,7 @@ def install_operator_hmi(app: Any) -> None:
         state = OperatorSnapshotProvider.hmi_state_from_snapshot(snapshot)
         await call.answer()
         await call.message.answer(
-            "<b>Ещё</b>\n\nСервисные и диагностические экраны.",
+            "<b>Ещё</b>\nСервис и диагностика.",
             parse_mode=app.ParseMode.HTML,
             reply_markup=_more_keyboard(state, app),
         )
@@ -603,7 +603,7 @@ def install_operator_hmi(app: Any) -> None:
             return
         await call.answer()
         await call.message.answer(
-            "<b>Остановить текущий Mix?</b>\n\nБудет выполнен только verified Output OFF. Уставки RD не изменяются.",
+            "<b>Остановить текущий MIX?</b>\nВыход будет выключен с подтверждением. Уставки не изменятся.",
             parse_mode=app.ParseMode.HTML,
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[

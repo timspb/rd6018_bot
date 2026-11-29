@@ -35,7 +35,7 @@ from runtime.safety.runtime_guard import RuntimeSafetyError
 _START_INTENT_LABELS = {
     "normal": "Обычный заряд",
     "recovery": "Восстановление",
-    "conditioning": "Кондиционирование",
+    "conditioning": "Обслуживание",
     "diagnostic": "Диагностика",
 }
 

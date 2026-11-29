@@ -14,6 +14,15 @@ def _function(path, name):
 
 
 class UiDependencyInjectionTests(unittest.TestCase):
+    def test_production_mode_copy_and_intent_buttons_are_compact(self):
+        from production_bootstrap import _operator_modes_text, _operator_intent_keyboard
+        text = _operator_modes_text()
+        self.assertEqual(len(text.splitlines()), 2)
+        self.assertNotIn("envelope", text)
+        rows = _operator_intent_keyboard("v2_test").inline_keyboard
+        self.assertEqual(rows[1][0].text, "Обслуживание")
+        self.assertEqual(rows[1][0].callback_data, "v2_test_conditioning")
+
     def test_existing_installer_receives_app_scoped_dependencies_without_global_rebinding(self):
         bootstrap = _function(ROOT / "production_bootstrap.py", "install_production")
         ui_assignments = {

@@ -88,9 +88,9 @@ class V3OffConditionsCutoverTests(unittest.TestCase):
         screen = build_off_conditions_screen("⏹ OFF: I≤0.30A")
         self.assertEqual(screen.screen_id, ScreenId.OFF_CONDITIONS)
         text = render_screen_text(screen)
-        self.assertIn("Off по условию", text)
+        self.assertIn("Автоотключение", text)
         self.assertIn("OFF: I≤0.30A", text)
-        self.assertIn("off I&lt;=1.23", text)
+        self.assertIn("off I&lt;=0.3", text)
         self.assertEqual(screen.buttons[-1][0].action, UIAction.OPEN_HOME)
         self.assertEqual(HOME_CALLBACK_DATA, "ui:nav.home")
 
@@ -226,7 +226,7 @@ class V3OffConditionsTelegramTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(intent.kind, OperatorIntentKind.SET_OFF_CONDITION)
         self.assertEqual(intent.parameters["preset"], "time_2h")
         self.assertEqual(call.message.answers[0][0], "preset applied")
-        self.assertIn("Off по условию", call.message.answers[1][0])
+        self.assertIn("Автоотключение", call.message.answers[1][0])
 
 
 if __name__ == "__main__":

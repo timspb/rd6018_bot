@@ -101,7 +101,7 @@ def render_screen_markup(screen: ScreenSpec) -> InlineKeyboardMarkup:
 def render_screen_text(screen: ScreenSpec) -> str:
     title = f"<b>{html.escape(screen.title)}</b>"
     body = str(screen.body or "")
-    return f"{title}\n\n{body}" if body else title
+    return f"{title}\n{body}" if body else title
 
 
 __all__ = [

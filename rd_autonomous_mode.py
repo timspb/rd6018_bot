@@ -255,11 +255,11 @@ def install_rd_autonomous_mode(
             return
         await call.answer()
         await call.message.answer(
-            "⚠️ <b>Перевести RD6018 в АВТОНОМНЫЙ БП?</b>\n\n"
-            "Требуется подтверждённый Output OFF. После перехода бот не управляет "
-            "Output/V/I, Pb-сессии и внешний датчик температуры не являются "
-            "authority. Потеря Wi-Fi/HA/Telegram не выключает БП сама по себе. "
-            "Локальная intrinsic-защита ESP/RD остаётся активной.",
+            "⚠️ <b>Включить автономный БП?</b>\n"
+            "Выход должен быть выключен.\nБот не управляет "
+            "выходом и уставками; датчик температуры АКБ не управляет БП.\n"
+            "Потеря Wi-Fi/HA/Telegram сама по себе не выключит БП.\n"
+            "Встроенные защиты RD/ESP остаются активными.",
             parse_mode=app.ParseMode.HTML,
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[
@@ -293,10 +293,10 @@ def install_rd_autonomous_mode(
         except Exception as exc:
             await call.answer(str(exc), show_alert=True)
             return
-        await call.answer("Автономный режим подтверждён edge")
+        await call.answer("Автономный режим включён")
         await call.message.answer(
             "🔌 <b>RD6018: АВТОНОМНЫЙ БП</b>\n"
-            "Bot/Pb authority снята; режим сохранён на ESP и не зависит от домашнего Wi-Fi.",
+            "БП работает самостоятельно. Режим сохранён в ESP.",
             parse_mode=app.ParseMode.HTML,
         )
 
@@ -312,7 +312,7 @@ def install_rd_autonomous_mode(
         await call.answer("Управление боту возвращено")
         await call.message.answer(
             "🤖 <b>RD6018 снова под управлением бота.</b>\n"
-            "Output остаётся подтверждённо OFF; старая Pb-сессия не возобновляется.",
+            "Выход выключен. Предыдущий заряд не возобновится.",
             parse_mode=app.ParseMode.HTML,
         )
 

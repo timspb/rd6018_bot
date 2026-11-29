@@ -71,25 +71,25 @@ def install_recovery_clearance_route(app: Any, *, service: Any, journal: Any,
     async def _begin(message: Any) -> None:
         ids = _approved_private_event(message)
         if ids is None:
-            await message.answer("Недоступно. Команда работает только в личном чате с ID из непустого ALLOWED_CHAT_IDS (ALLOW_ALL_CHATS не подходит).")
+            await message.answer("Команда доступна только в разрешённом личном чате.")
             return
         guard = app.execution_port.session_recovery_guard
         if not guard.quarantined:
-            await message.answer("Карантин восстановления не активен.")
+            await message.answer("Блокировка не активна.")
             return
         try:
             binding = journal.incident_binding()
         except Exception:
-            await message.answer("Инцидент не имеет полной идентичности. Требуется ручная проверка; оборудование не затронуто.")
+            await message.answer("Не удалось проверить предыдущую сессию. Требуется ручная проверка. Оборудование не затронуто.")
             return
         user_id, chat_id = ids
         item = authority.issue(user_id=user_id, chat_id=chat_id, incident_id=binding["incident_id"])
         keyboard = InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(text="Подтвердить: OFF и завершить сессию", callback_data=CALLBACK_PREFIX + item.nonce)
+            InlineKeyboardButton(text="Подтвердить OFF и завершить заряд", callback_data=CALLBACK_PREFIX + item.nonce)
         ]])
         await message.answer(
-            f"Карантин: {binding['reason']}\nИнцидент: {binding['incident_id']}\nСессия: {binding['session_id']}\n\n"
-            "Подтверждение действует 2 минуты. Будет выполнен проверенный Output OFF и необратимо завершена только эта сессия.",
+            f"Карантин: {binding['reason']}\nИнцидент: {binding['incident_id']}\nСессия: {binding['session_id']}\n"
+            "Подтверждение — 2 минуты. Бот выключит выход или проверит OFF в автономном режиме. Сессия будет окончательно завершена.",
             reply_markup=keyboard,
         )
 
@@ -116,8 +116,8 @@ def install_recovery_clearance_route(app: Any, *, service: Any, journal: Any,
             return
         await call.answer()
         result = await service.clear(item)
-        text = ("Карантин снят. Старая сессия завершена; новый запуск требует отдельного действия START."
-                if result.cleared else f"Карантин сохранён: {result.reason}. Output не включался.")
+        text = ("Блокировка снята. Предыдущий заряд завершён. Новый — только по START."
+                if result.cleared else f"Блокировка сохранена: {result.reason}. Выход не включался.")
         try:
             await call.message.edit_text(text, reply_markup=None)
         except Exception:

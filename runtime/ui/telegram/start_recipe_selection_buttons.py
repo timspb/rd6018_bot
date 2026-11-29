@@ -101,7 +101,7 @@ def install_start_recipe_selection_routes(
         await acknowledge(call)
         await answer(
             call, f"Выбрана копия {name} v{version} ({selected.profile} · {selected.intent}). "
-                  "START применит закреплённую версию.",
+                  "Нажмите START для запуска выбранной версии.",
             reply_markup=preview_keyboard("v2_battery_start"),
         )
 

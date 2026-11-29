@@ -95,9 +95,9 @@ def install_battery_add_route(
         new_battery_input.add(user_id)
         await answer(
             call,
-            "<b>➕ Добавление АКБ</b>\n\n"
-            "Одним сообщением:\n"
-            "<code>ID | AGM/EFB/Ca/Ca | Ah | Производитель | Модель</code>\n\n"
+            "<b>➕ Добавить АКБ</b>\n"
+            "Введите одной строкой:\n"
+            "<code>ID | AGM/EFB/Ca/Ca | Ah | Производитель | Модель</code>\n"
             "Например:\n<code>varta70 | AGM | 70 | Varta | Silver Dynamic AGM</code>",
         )
 
@@ -111,7 +111,7 @@ def install_battery_add_route(
             await save_battery(identity, lifecycle)
         except Exception as exc:
             await message.answer(
-                f"❌ {html.escape(str(exc))}\n\n"
+                f"❌ {html.escape(str(exc))}\n"
                 "Формат: <code>ID | AGM/EFB/Ca/Ca | Ah | Производитель | Модель</code>",
                 parse_mode=ParseMode.HTML,
             )
@@ -132,7 +132,7 @@ def install_battery_add_route(
         text = (
             (format_battery_card(created) if created else
              f"✅ АКБ <code>{html.escape(identity.battery_id)}</code> сохранена.")
-            + "\n\n<b>Выберите сохранённую АКБ:</b>"
+            + "\n<b>Выберите АКБ:</b>"
         )
         await message.answer(
             text,

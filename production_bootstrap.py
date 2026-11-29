@@ -63,7 +63,7 @@ def _operator_intent_keyboard(prefix: str) -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text="Восстановление", callback_data=f"{prefix}_recovery"),
             ],
             [
-                InlineKeyboardButton(text="Кондиционирование", callback_data=f"{prefix}_conditioning"),
+                InlineKeyboardButton(text="Обслуживание", callback_data=f"{prefix}_conditioning"),
                 InlineKeyboardButton(text="Диагностика", callback_data=f"{prefix}_diagnostic"),
             ],
             [InlineKeyboardButton(text="⬅ К программам", callback_data=CHARGE_CALLBACK_DATA)],
@@ -81,17 +81,7 @@ def _operator_preview_keyboard(start_callback: str) -> InlineKeyboardMarkup:
 
 
 def _operator_modes_text() -> str:
-    return (
-        "<b>Программа заряда</b>\n\n"
-        "Рекомендуемый путь — выбрать сохранённый аккумулятор: его химия, ёмкость и история "
-        "будут привязаны к одной физической АКБ. Для разового запуска можно выбрать химию ниже.\n\n"
-        "<b>Цель программы</b>\n"
-        "Обычный — штатный полный автоматический заряд; recovery/Mix выполняются только по критериям.\n"
-        "Восстановление — тот же безопасный контур с явной восстановительной целью и диагностикой.\n"
-        "Кондиционирование — сервисная программа внутри разрешённого профилем envelope.\n"
-        "Диагностика — наблюдение/проверка без автоматического Recovery/Mix.\n\n"
-        "В CV окончание оценивается по Imin→ΔI; в CC — по Vmax→ΔV."
-    )
+    return "<b>🔋 Программа заряда</b>\nВыберите тип аккумулятора или сохранённую АКБ."
 
 
 def _operator_modes_keyboard() -> InlineKeyboardMarkup:
@@ -219,16 +209,14 @@ def install_production(app: Any, *, install_ui: bool = True) -> None:
 
     async def _safe_answer_operator(event, text: str, *, reply_markup=None) -> None:
         if "ID | AGM/EFB/Ca/Ca | Ah | Производитель | Модель" in text:
-            text = text.replace("Одним сообщением:", "Одним сообщением — через пробелы или запятые:")
             text = text.replace("ID | AGM/EFB/Ca/Ca | Ah | Производитель | Модель", "ID AGM/EFB/Ca/Ca Ah Производитель Модель")
             text = text.replace("varta70 | AGM | 70 | Varta | Silver Dynamic AGM", "varta70 AGM 70 Varta Silver Dynamic AGM")
-            text += "\n\nЗапятые и старый разделитель | тоже поддерживаются."
+            text += "\nРазделители: пробел, запятая или |."
         replacements = {
             "🧭 V2 controller": "Контроллер заряда",
             "Stage:": "Этап:",
             "Выберите intent. Высоковольтный этап доступен только Recovery/Conditioning.": (
-                "Выберите цель программы. Обычный/Восстановление/Кондиционирование могут использовать "
-                "стандартный recovery/Mix по критериям; Диагностика автоматический HV не включает."
+                "Выберите цель заряда. Восстановление и MIX — по условиям программы; диагностика — без автоматического повышения напряжения."
             ),
             "Preview устарел": "Предпросмотр устарел",
             "auto-profile": "автоматической программы",
