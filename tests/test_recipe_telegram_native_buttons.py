@@ -83,7 +83,7 @@ class NativeButtonEditorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(dict(old.overrides), {})
         self.assertTrue(dict(new.overrides))
         self.assertEqual(self.catalog.list_recipes(), ())
-        self.assertIn("не запускалась", press.message.sent[0][0])
+        self.assertIn("Заряд не запущен", press.message.sent[0][0])
         self.assertNotIn("<code>charge.", press.message.sent[0][0])
         self.assertIn("recipes:nd:edit:trial:2:0", _data(press))
         self.assertIn("recipes:nd:view:trial:2", _data(press))

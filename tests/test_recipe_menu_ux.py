@@ -35,7 +35,7 @@ class RecipeMenuUXTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('SET · U 14.4 В · I 1.5 А',msg)
         self.assertIn('I ≤ 0.2 А',msg)
         self.assertIn('OFF · выход выключен',msg)
-        self.assertIn('WAIT · ожидание после OFF',msg)
+        self.assertIn('Ожидание после отключения',msg)
         self.assertNotIn("{'voltage_v'",msg)
         self.assertNotIn('recipes:edit:project:1',controls(old))
         self.assertNotIn('recipes:archiveask:project',controls(old))

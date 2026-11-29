@@ -226,7 +226,7 @@ class OperatorSnapshotProviderTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(snapshot.state, "HANDS_OFF")
         self.assertEqual(state.process_state.value, "hands_off")
-        self.assertEqual(state.progress, "RD свободен от Pb-автоматики")
+        self.assertEqual(state.progress, "Ручное управление")
         self.assertEqual(app.hass.reads, 1)
         callbacks = {item.action.value for item in actions.available_actions}
         self.assertEqual(callbacks, {"start_charge", "return_pb_control"})

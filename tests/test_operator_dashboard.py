@@ -252,7 +252,7 @@ class OperatorDashboardTruthTests(unittest.TestCase):
 
         self.assertEqual(state.process_state, HmiProcessState.CONTAINMENT)
         self.assertEqual(state.attention, "alarm")
-        self.assertIn("Требуется проверка ownership", state.safety)
+        self.assertIn("Проверьте режим управления", state.safety)
 
     def test_raw_opp_trip_is_visible_and_idle_start_is_withheld(self):
         app = FakeApp()
@@ -291,7 +291,7 @@ class OperatorDashboardTruthTests(unittest.TestCase):
         )
 
         self.assertEqual(state.attention, "alarm")
-        self.assertIn("Требуется проверка ownership", state.safety)
+        self.assertIn("Проверьте режим управления", state.safety)
 
     def test_stale_neutral_raw_code_does_not_create_idle_alarm(self):
         app = FakeApp()

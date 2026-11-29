@@ -105,12 +105,12 @@ class OperatorOutputTruthTests(unittest.TestCase):
             {"operator_managed_mix_stop", "operator_details", "operator_graph", "v2_batteries"},
         )
         details = hmi.render_operator_details(app_a, state_a, _live("on"))
-        self.assertIn("Prior age", details)
-        self.assertIn("Active budget", details)
+        self.assertIn("До подхвата", details)
+        self.assertIn("Время работы", details)
         self.assertIn("16.50V/1.00A", details)
         self.assertIn("Battery &lt;A&gt;", details)
         self.assertIn("UNKNOWN", hmi.render_operator_details(app_a, hmi.build_operator_hmi_state(app_a, _live("unknown")), _live("unknown")))
-        self.assertIn("Output: OFF", hmi.render_operator_details(
+        self.assertIn("Выход: OFF", hmi.render_operator_details(
             app_a, hmi.build_operator_hmi_state(app_a, _live("off")), _live("off")
         ))
 

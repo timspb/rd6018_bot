@@ -124,9 +124,9 @@ class BatteryAddInputLifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({73}, pending)
         deps["answer"].assert_awaited_once_with(
             call,
-            "<b>➕ Добавление АКБ</b>\n\n"
-            "Одним сообщением:\n"
-            "<code>ID | AGM/EFB/Ca/Ca | Ah | Производитель | Модель</code>\n\n"
+            "<b>➕ Добавить АКБ</b>\n"
+            "Введите одной строкой:\n"
+            "<code>ID | AGM/EFB/Ca/Ca | Ah | Производитель | Модель</code>\n"
             "Например:\n<code>varta70 | AGM | 70 | Varta | Silver Dynamic AGM</code>",
         )
 

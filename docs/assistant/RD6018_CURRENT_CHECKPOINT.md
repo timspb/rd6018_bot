@@ -9210,3 +9210,8 @@ Owner approved compact Russian operator copy, no unnecessary blank lines, techni
 ## 2026-11-29 - compact UI final editorial pass
 
 Production bootstrap overrides and separate Auto MIX menu/preview aligned to compact text; Conditioning is displayed as Obsluzhivanie (domain value and callback unchanged). Main selection screen has 2 lines, all twelve profile/intent previews have no blank lines, high-voltage warning retained. Callback contract AST checks across all changed production files PASS. Focused regression 160 PASS +4 subtests, latest focused 86 PASS +12 subtests, previous diagnostic/UI repair 78 PASS. Initial full Windows preflight failed solely on CRLF/LF mismatch in three ignored historical fixtures; content equality verified and local test copies aligned with tracked fixture bytes. Full isolated rerun in progress on earlier UI snapshot; final source revision needs full CI before deployment. No actuation or production changes.
+
+
+## 2026-11-29 - compact UI full regression follow-up
+
+Windows isolated run on earlier UI snapshot completed 4228 tests, 191 skipped, 9 failures confined to old presentation assertions. All nine reviewed; updated eight test files without removing behavioral assertions. Targeted rerun 107 PASS +16 subtests. Production source unchanged from 4d58a9f5. D138 archive and D146 profile prepared locally for 4d58a9f5; node104 read-only slot29 COMMITTED, PID 459232, zero restarts, no saved charge session, 2571 MiB free. Earlier archive superseded for final exact-source release by this test-only revision; no upload/activation. Final CI and full dry-run must pass before installation.

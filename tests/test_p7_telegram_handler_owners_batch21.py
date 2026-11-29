@@ -84,7 +84,7 @@ class CapacityOwnerTests(unittest.IsolatedAsyncioTestCase):
     async def test_absent_route_explicitly_rejects_without_start(self):
         await self._call(route="absent")
         self.assertFalse(self.calls)
-        self.assertIn("START недоступен", self.message.answers[0][0])
+        self.assertIn("Запуск временно недоступен", self.message.answers[0][0])
 
 
 class AiDialogOwnerTests(unittest.IsolatedAsyncioTestCase):

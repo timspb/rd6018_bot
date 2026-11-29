@@ -133,7 +133,7 @@ class RealRecipeCallbackChainTests(unittest.IsolatedAsyncioTestCase):
             unknown = _Call("v2_battery_id_unknown-token", user_id)
             await callbacks["battery_select_handler"](unknown)
             self.assertEqual(len(unknown.message.sent), 1)
-            self.assertIn("устарел", unknown.message.sent[0][0])
+            self.assertIn("Откройте список АКБ заново", unknown.message.sent[0][0])
             self.assertIs(production_bot_ui.selected_battery_for_user(user_id), record)
 
             authorized["value"] = False
