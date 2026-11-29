@@ -19,7 +19,7 @@ def context(chemistry, intent, condition=BatteryCondition.HEALTHY, capacity=70):
 
 
 class RecipeEngineTests(unittest.TestCase):
-    def test_normal_preserves_full_auto_hv_while_diagnostic_is_non_hv(self):
+    def test_normal_separates_main_from_recovery_while_diagnostic_is_fixed(self):
         normal = select_recipe_envelope(
             context(BatteryChemistry.AGM, ChargeIntent.NORMAL)
         )
@@ -29,19 +29,40 @@ class RecipeEngineTests(unittest.TestCase):
         recovery = select_recipe_envelope(
             context(BatteryChemistry.AGM, ChargeIntent.RECOVERY)
         )
-        self.assertEqual(normal.voltage_ceiling_v, 16.3)
+        self.assertAlmostEqual(normal.voltage_ceiling_v, 15.6)
         self.assertEqual(recovery.voltage_ceiling_v, 16.3)
         self.assertEqual(diagnostic.voltage_ceiling_v, 15.0)
-        self.assertTrue(normal.allows_voltage(16.3))
+        self.assertFalse(normal.allows_voltage(16.3))
         self.assertFalse(diagnostic.allows_voltage(16.3))
 
-    def test_efb_normal_allows_standard_16_5_mix_not_17_5(self):
+    def test_efb_normal_cannot_inherit_recovery_range(self):
         normal = select_recipe_envelope(
             context(BatteryChemistry.EFB, ChargeIntent.NORMAL)
         )
-        self.assertEqual(normal.voltage_ceiling_v, 16.5)
-        self.assertTrue(normal.allows_voltage(16.5))
+        self.assertAlmostEqual(normal.voltage_ceiling_v, 15.4)
+        self.assertFalse(normal.allows_voltage(16.5))
         self.assertFalse(normal.allows_voltage(17.5))
+
+    def test_recovery_main_and_hv_bound_distinct_existing_mix_explicit(self):
+        from recipe_engine import select_existing_mix_envelope
+        from application.production_target_policy import bound_target
+        for chemistry, ordinary, hv in (
+            (BatteryChemistry.CA_CA, 15.3, 16.5),
+            (BatteryChemistry.EFB, 15.4, 16.5),
+            (BatteryChemistry.AGM, 15.6, 16.3),
+        ):
+            with self.subTest(chemistry=chemistry):
+                recovery = select_recipe_envelope(context(chemistry, ChargeIntent.RECOVERY))
+                self.assertAlmostEqual(recovery.main_voltage_ceiling_v, ordinary)
+                self.assertAlmostEqual(recovery.voltage_ceiling_v,hv)
+                self.assertAlmostEqual(bound_target((17.,1.),recovery,hv=False)[0],ordinary)
+                self.assertAlmostEqual(bound_target((17.,1.),recovery,hv=True)[0],hv)
+                normal = select_recipe_envelope(context(chemistry, ChargeIntent.NORMAL))
+                legacy = select_existing_mix_envelope(context(chemistry, ChargeIntent.NORMAL))
+                self.assertAlmostEqual(normal.voltage_ceiling_v,ordinary)
+                self.assertAlmostEqual(legacy.voltage_ceiling_v,hv)
+                self.assertAlmostEqual(legacy.main_voltage_ceiling_v,ordinary)
+                self.assertIn("existing_mix",legacy.recipe_id)
 
     def test_efb_expert_flag_does_not_create_unsupported_17_5_envelope(self):
         ordinary = select_recipe_envelope(

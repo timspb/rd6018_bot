@@ -130,7 +130,7 @@ class StartPreflightService:
         safety_request = OutputRequest(
             voltage_v=target.voltage_v,
             current_a=current,
-            recipe_voltage_ceiling_v=recipe.voltage_ceiling_v,
+            recipe_voltage_ceiling_v=recipe.main_voltage_ceiling_v,
         )
         safety_owner = getattr(self.app, "runtime_safety_guard", None)
         policy = getattr(safety_owner, "policy", None)

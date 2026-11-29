@@ -31,7 +31,7 @@ class V2UiTests(unittest.TestCase):
         )
         self.assertIn("Автоматических DESULF и MIX нет.", preview.text)
         self.assertNotIn("MIX:", preview.text)
-        self.assertIn("Верхний предел оболочки: <b>16.30 В</b>", preview.text)
+        self.assertIn("Верхний предел MAIN: <b>15.60 В</b>", preview.text)
 
     def test_diagnostic_preview_explicitly_forbids_high_voltage_stage(self):
         preview = build_program_preview(
@@ -39,7 +39,7 @@ class V2UiTests(unittest.TestCase):
             condition=BatteryCondition.HEALTHY,
         )
         self.assertIn("Высоковольтный этап: запрещён", preview.text)
-        self.assertIn("Верхний предел оболочки: <b>15.00 В</b>", preview.text)
+        self.assertIn("Верхний предел MAIN: <b>15.00 В</b>", preview.text)
 
     def test_recovery_preview_exposes_hv_and_mode_specific_finish(self):
         preview = build_program_preview(

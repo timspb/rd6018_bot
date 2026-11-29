@@ -27,14 +27,16 @@ class FirstSetAtStartTests(unittest.IsolatedAsyncioTestCase):
         self._install_synthetic_review()
 
     async def _exercise(self, *, voltage, current, ceiling_v=18.0, ceiling_i=20.0,
-                        receipt_enabled=True):
+                        receipt_enabled=True, intent=ChargeIntent.RECOVERY, later_voltage=None):
         with tempfile.TemporaryDirectory() as root:
             catalog = RecipeCatalog(RecipeLibrary(root, max_voltage_v=ceiling_v, max_current_a=ceiling_i))
-            catalog.library.save({"id": "chosen", "version": 1, "steps": [
-                {"action": "set", "params": {"voltage_v": voltage, "current_a": current},
-                 "until": {"after_seconds": 30}},
-                {"action": "off", "params": {}, "until": {"after_seconds": 1}},
-            ]})
+            steps = [{"action": "set", "params": {"voltage_v": voltage, "current_a": current},
+                      "until": {"after_seconds": 30}}]
+            if later_voltage is not None:
+                steps.append({"action": "set", "params": {"voltage_v": later_voltage, "current_a": current},
+                              "until": {"after_seconds": 30}})
+            steps.append({"action": "off", "params": {}, "until": {"after_seconds": 1}})
+            catalog.library.save({"id": "chosen", "version": 1, "steps": steps})
             app = FakeApp(EnableResult(enabled=True))
             app.execution_port.receipt_enabled = receipt_enabled
             port_patch = patch(
@@ -47,7 +49,7 @@ class FirstSetAtStartTests(unittest.IsolatedAsyncioTestCase):
             app._user_recipe_catalog = catalog
             message = FakeMessage()
             pending = types.SimpleNamespace(
-                profile="EFB", capacity_ah=70., intent=ChargeIntent.RECOVERY,
+                profile="EFB", capacity_ah=70., intent=intent,
                 battery_id="efb-70", condition=BatteryCondition.UNKNOWN,
                 recipe_id="chosen", recipe_version=1,
             )
@@ -131,3 +133,21 @@ class FirstSetAtStartTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(app.hass.enable_kwargs)
         self.assertIn("current limit", msg.answers[-1][0])
 
+
+
+    async def test_normal_rejects_recovery_voltage_at_any_step_before_output(self):
+        for first, later in ((16.5, None), (14.7, 16.5)):
+            with self.subTest(first=first, later=later):
+                app, msg, result = await self._exercise(voltage=first, current=1.2,
+                                                         intent=ChargeIntent.NORMAL, later_voltage=later)
+                self.assertFalse(result)
+                self.assertFalse(app.charge_controller.is_active)
+                self.assertIsNone(app.hass.enable_kwargs)
+                self.assertIsNone(app.session_bytes)
+                self.assertIn("ceiling", msg.answers[-1][0])
+
+    async def test_normal_bounded_step_still_starts(self):
+        app, msg, result = await self._exercise(voltage=14.7, current=1.2,
+                                                 intent=ChargeIntent.NORMAL)
+        self.assertTrue(result,msg.answers)
+        self.assertAlmostEqual(app.hass.enable_kwargs["recipe_voltage_ceiling_v"],15.4)

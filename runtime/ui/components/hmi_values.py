@@ -341,7 +341,6 @@ class StartFeedbackResult(Protocol):
 
 def format_start_feedback(result: StartFeedbackResult) -> str:
     """Describe the route result without confusing ACTIVE with DRY_RUN."""
-    trace = result.trace_id[:8]
     if not result.accepted and "service_review:" in result.reason:
         if "service_review:SAFETY_STOP" in result.reason:
             return "Восстановление не начато: выявлен опасный дефект. Нужна диагностика."
@@ -351,6 +350,7 @@ def format_start_feedback(result: StartFeedbackResult) -> str:
     if not result.accepted:
         return f"START отклонён: {result.reason}"
 
+    trace = result.trace_id[:8]
     port_result = result.port_result
     mode_value = port_result.mode if port_result is not None else None
     mode = mode_value.value if mode_value is not None else ""

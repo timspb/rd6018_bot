@@ -96,14 +96,18 @@ def authorize_target(
         else envelope.main_current_limit_a
     )
 
-    voltage_ok = envelope.allows_voltage(target_voltage_v)
-    current_ok = float(target_current_a) <= current_ceiling + 1e-9
-    allowed = voltage_ok and current_ok
+    voltage_ceiling = envelope.voltage_ceiling_v if stage_kind == "hv" else envelope.main_voltage_ceiling_v
+    voltage_ok = 0 < float(target_voltage_v) <= voltage_ceiling + 1e-9
+    phase_allowed = stage_kind != "hv" or context.intent in {ChargeIntent.RECOVERY, ChargeIntent.CONDITIONING}
+    current_ok = 0 < float(target_current_a) <= current_ceiling + 1e-9
+    allowed = phase_allowed and voltage_ok and current_ok
     reasons = []
+    if not phase_allowed:
+        reasons.append("ordinary/diagnostic intent does not authorize automatic HV phase")
     if not voltage_ok:
         reasons.append(
             f"target {float(target_voltage_v):.2f}V exceeds recipe ceiling "
-            f"{envelope.voltage_ceiling_v:.2f}V"
+            f"{voltage_ceiling:.2f}V"
         )
     if not current_ok:
         reasons.append(

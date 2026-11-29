@@ -140,12 +140,13 @@ class BatteryAddInputLifecycleTests(unittest.IsolatedAsyncioTestCase):
             text="/recovery_review b1 | recovery | default | insufficient | confirmed_loss | clear | load | history | method | domain | inspection",
             answer=AsyncMock(),
         )
+        handler = next(h for h in app.router.handlers if h.__name__ == "recovery_review_handler")
         with patch("runtime.ui.telegram.battery_selection.record_service_review", new_callable=AsyncMock, return_value=7) as save:
             app._check_chat_and_respond.return_value = False
-            await app._battery_service_review_handler(message)
+            await handler(message)
             save.assert_not_awaited()
             app._check_chat_and_respond.return_value = True
-            await app._battery_service_review_handler(message)
+            await handler(message)
             save.assert_awaited_once()
             self.assertEqual(save.await_args.args, ("b1",))
             self.assertIn("№7",message.answer.await_args.args[0])

@@ -523,7 +523,7 @@ class V2StartupTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(ok)
         self.assertTrue(app.charge_controller.started)
         self.assertFalse(app.charge_controller.stopped)
-        self.assertAlmostEqual(app.hass.enable_kwargs["recipe_voltage_ceiling_v"], 16.5)
+        self.assertAlmostEqual(app.hass.enable_kwargs["recipe_voltage_ceiling_v"], 15.4)
         self.assertIn("Заряд запущен", message.answers[-1][0])
 
     async def test_pending_commit_precedes_live_start_and_enable_with_detached_parity(self):

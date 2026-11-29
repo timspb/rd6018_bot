@@ -362,6 +362,8 @@ async def start_profile_transactional_result(app: Any, event: Any, pending: Any)
                           condition=pending.condition),
             expert_high_voltage=False,
         )
+        start_ceiling_v = (envelope.voltage_ceiling_v if selected_recipe is not None
+                           else envelope.main_voltage_ceiling_v)
         if selected_recipe is not None:
             first = selected_recipe.steps[0]["params"]
             target_v, target_i = float(first["voltage_v"]), float(first["current_a"])
@@ -604,7 +606,7 @@ async def start_profile_transactional_result(app: Any, event: Any, pending: Any)
         enable_submitted = True
         result = await port.enable(
             execution_intent, identity=execution_identity,
-            recipe_voltage_ceiling_v=float(envelope.voltage_ceiling_v),
+            recipe_voltage_ceiling_v=float(start_ceiling_v),
         )
         if not result.verified:
             settlement_task = asyncio.create_task(settle_submitted_enable())

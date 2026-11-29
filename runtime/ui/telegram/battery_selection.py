@@ -213,7 +213,6 @@ def install_battery_add_route(
             reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
         )
 
-    app._battery_service_review_handler = recovery_review_handler
     app._battery_add_handler = battery_add_handler
     app.handle_battery_add_input = handle_battery_add_input
     app._battery_add_route_installed = True

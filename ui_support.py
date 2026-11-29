@@ -180,9 +180,11 @@ def build_program_preview(
     else:
         lines.append("<b>Высоковольтный этап: запрещён</b>")
 
+    if intent in {ChargeIntent.RECOVERY, ChargeIntent.CONDITIONING}:
+        lines.append(f"Общий предел восстановления: {envelope.voltage_ceiling_v:.2f} В (не уставка).")
     lines.extend(
         [
-            f"Верхний предел оболочки: <b>{envelope.voltage_ceiling_v:.2f} В</b>",
+            f"Верхний предел MAIN: <b>{envelope.main_voltage_ceiling_v:.2f} В</b>",
             "Напряжение корректируется по температуре АКБ в пределах профиля.",
         ]
     )

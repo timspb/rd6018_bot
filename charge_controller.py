@@ -382,6 +382,7 @@ class ManagedChargeController:
         return bound_host_target(
             self, (target_v, target_i),
             hv=self.current_stage in {self.STAGE_DESULFATION, self.STAGE_MIX},
+            existing_mix=self.current_stage == self.STAGE_MIX,
         )
 
     def _post_charge_profile_params(self) -> Dict[str, Any]:
@@ -487,7 +488,7 @@ class ManagedChargeController:
             self._apply_temperature_compensation(target.voltage_v, temp_c),
             target.current_a,
         )
-        return bound_host_target(self, result, hv=True)
+        return bound_host_target(self, result, hv=True, existing_mix=True)
 
     def _storage_target(self) -> Tuple[float, float]:
         target = select_storage_target()

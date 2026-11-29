@@ -1,10 +1,12 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Dict, Optional
 
 from pb_domain import BatteryChemistry, BatteryCondition, ChargeContext, ChargeIntent
 from runtime.safety.variables import MAX_STAGE_CURRENT_A
+from runtime.safety.voltage_variables import PB_AUTOMATIC_TARGET_CEILING_V
+from runtime.charge.strategy.temperature_variables import TEMPERATURE_MAX_DELTA_V
 
 
 @dataclass(frozen=True)
@@ -23,6 +25,7 @@ class RecipeEnvelope:
     intent: ChargeIntent
     condition: BatteryCondition
     voltage_ceiling_v: float
+    main_voltage_ceiling_v: float
     main_current_limit_a: float
     hv_current_limit_a: float
     expert_authorized: bool
@@ -62,9 +65,10 @@ def select_recipe_envelope(
 ) -> RecipeEnvelope:
     """Select the allowed target envelope; stage logic chooses actual setpoints.
 
-    NORMAL intentionally preserves the accepted V1 full automatic charge chain, which
-    includes bounded recovery/final Mix. DIAGNOSTIC is the explicit no-automatic-HV
-    intent and therefore keeps the normal/Main voltage ceiling.
+    NORMAL is ordinary MAIN/finish, not recovery authorization. Its upper
+    bound includes the existing temperature correction range, not a new
+    working setpoint or a manufacturer-calibrated model limit. DIAGNOSTIC
+    retains its previously accepted fixed normal ceiling.
 
     `expert_high_voltage` may only enlarge a chemistry envelope when the corresponding
     ChemistryPolicy actually defines a higher expert ceiling. Supplying the flag is not
@@ -77,6 +81,13 @@ def select_recipe_envelope(
         policy.expert_voltage_ceiling_v > policy.recovery_voltage_ceiling_v + 1e-9
     )
     expert_extension_used = False
+    main_ceiling = min(
+        policy.recovery_voltage_ceiling_v,
+        float(PB_AUTOMATIC_TARGET_CEILING_V.default),
+        policy.normal_voltage_ceiling_v + float(TEMPERATURE_MAX_DELTA_V.default),
+    )
+    if intent == ChargeIntent.DIAGNOSTIC or chemistry == BatteryChemistry.CUSTOM:
+        main_ceiling = policy.normal_voltage_ceiling_v
 
     if chemistry == BatteryChemistry.CUSTOM and custom_voltage_ceiling_v is not None:
         requested = float(custom_voltage_ceiling_v)
@@ -98,8 +109,8 @@ def select_recipe_envelope(
         ceiling = policy.normal_voltage_ceiling_v
         rationale = "Diagnostic envelope; automatic recovery/Mix high voltage is disabled."
     elif intent == ChargeIntent.NORMAL:
-        ceiling = policy.recovery_voltage_ceiling_v
-        rationale = "V1-compatible normal automatic envelope including bounded recovery/Mix."
+        ceiling = main_ceiling
+        rationale = "Ordinary MAIN envelope with existing temperature compensation; not recovery authorization."
     elif intent == ChargeIntent.RECOVERY:
         ceiling = policy.recovery_voltage_ceiling_v
         rationale = "Recovery envelope explicitly selected by operator/workflow."
@@ -132,6 +143,7 @@ def select_recipe_envelope(
         intent=intent,
         condition=context.condition,
         voltage_ceiling_v=ceiling,
+        main_voltage_ceiling_v=min(main_ceiling, ceiling),
         main_current_limit_a=_clamp_current(
             context.identity.nominal_capacity_ah,
             policy.main_current_c_max,
@@ -144,4 +156,22 @@ def select_recipe_envelope(
         ),
         expert_authorized=expert_extension_used,
         rationale=rationale,
+    )
+
+
+def select_existing_mix_envelope(context: ChargeContext, **kwargs) -> RecipeEnvelope:
+    """Compatibility bound for the existing explicit Auto MIX / legacy MIX.
+
+    Only a target bound, never an admission decision. Kept separate from
+    NORMAL so ordinary START and step programs cannot inherit this range.
+    Actual free-electrolyte/AGM purpose and restore audit remain D08 work.
+    """
+    envelope = select_recipe_envelope(context, **kwargs)
+    if context.intent is not ChargeIntent.NORMAL or context.identity.chemistry == BatteryChemistry.CUSTOM:
+        return envelope
+    return replace(
+        envelope,
+        recipe_id=f"{context.identity.chemistry.value}:existing_mix",
+        voltage_ceiling_v=POLICIES[context.identity.chemistry].recovery_voltage_ceiling_v,
+        rationale="Existing explicit/legacy MIX target bound only; not ordinary charge or admission.",
     )

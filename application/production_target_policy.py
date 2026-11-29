@@ -6,12 +6,12 @@ from typing import Any, Optional, Tuple
 
 from application.recipe_policy import chemistry_for_profile
 from pb_domain import BatteryCondition, BatteryIdentity, ChargeContext, ChargeIntent
-from recipe_engine import RecipeEnvelope, select_recipe_envelope
+from recipe_engine import RecipeEnvelope, select_recipe_envelope, select_existing_mix_envelope
 
 
 def recipe_envelope(
     *, profile: str, capacity_ah: int, battery_id: Optional[str],
-    intent: ChargeIntent, condition: BatteryCondition,
+    intent: ChargeIntent, condition: BatteryCondition, existing_mix: bool = False,
 ) -> Optional[RecipeEnvelope]:
     """Resolve the existing automatic envelope; Custom retains its existing bypass."""
     if profile == "Custom":
@@ -22,7 +22,8 @@ def recipe_envelope(
         chemistry=chemistry,
         nominal_capacity_ah=float(max(1, capacity_ah)),
     )
-    return select_recipe_envelope(
+    select = select_existing_mix_envelope if existing_mix else select_recipe_envelope
+    return select(
         ChargeContext(identity=identity, intent=intent, condition=condition),
         expert_high_voltage=False,
     )
@@ -36,7 +37,8 @@ def bound_target(
         return target
     voltage_v, current_a = float(target[0]), float(target[1])
     current_limit = envelope.hv_current_limit_a if hv else envelope.main_current_limit_a
-    return min(voltage_v, float(envelope.voltage_ceiling_v)), min(current_a, float(current_limit))
+    voltage_limit = envelope.voltage_ceiling_v if hv else envelope.main_voltage_ceiling_v
+    return min(voltage_v, float(voltage_limit)), min(current_a, float(current_limit))
 
 
 def is_production_host(host: Any) -> bool:
@@ -44,7 +46,7 @@ def is_production_host(host: Any) -> bool:
     return hasattr(host, "_v2_cooling_pause")
 
 
-def bound_host_target(host: Any, target: Tuple[float, float], *, hv: bool) -> Tuple[float, float]:
+def bound_host_target(host: Any, target: Tuple[float, float], *, hv: bool, existing_mix: bool = False) -> Tuple[float, float]:
     """Apply production recipe bounds using context already held by the host."""
     if not is_production_host(host):
         return target
@@ -53,7 +55,7 @@ def bound_host_target(host: Any, target: Tuple[float, float], *, hv: bool) -> Tu
         capacity_ah=host.ah_capacity,
         battery_id=host._v2_battery_id,
         intent=host._v2_intent,
-        condition=host._v2_condition_before,
+        condition=host._v2_condition_before, existing_mix=existing_mix,
     )
     return bound_target(target, envelope, hv=hv)
 

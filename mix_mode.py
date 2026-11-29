@@ -14,7 +14,7 @@ from application.execution_port import get_or_create_execution_port
 from battery_fault_engine import DiagnosticAuthority
 from application.recipe_policy import chemistry_for_profile
 from pb_domain import BatteryCondition, BatteryIdentity, ChargeContext, ChargeIntent
-from recipe_engine import select_recipe_envelope
+from recipe_engine import select_existing_mix_envelope
 from runtime.safety.output_policy import snapshot_from_live
 from runtime.ui.telegram.charge import CHARGE_CALLBACK_DATA
 from battery_catalog import list_batteries
@@ -241,7 +241,7 @@ async def start_mix_transactional(app: Any, event: Any, pending: PendingMixStart
             chemistry=chemistry_for_profile(pending.profile),
             nominal_capacity_ah=float(pending.capacity_ah),
         )
-        envelope = select_recipe_envelope(
+        envelope = select_existing_mix_envelope(
             ChargeContext(
                 identity=identity,
                 intent=ChargeIntent.NORMAL,

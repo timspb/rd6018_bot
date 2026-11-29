@@ -131,7 +131,7 @@ def restore_production_session_state(
                 capacity_ah=host.ah_capacity,
                 battery_id=host._v2_battery_id,
                 intent=host._v2_intent,
-                condition=host._v2_condition_before,
+                condition=host._v2_condition_before, existing_mix=host.current_stage == host.STAGE_MIX,
             ),
             hv=host.current_stage in {host.STAGE_DESULFATION, host.STAGE_MIX},
         )

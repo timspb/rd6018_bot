@@ -19,7 +19,7 @@ class RecipePolicyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             chemistry_for_profile("magic")
 
-    def test_agm_normal_allows_standard_mix_target(self):
+    def test_agm_normal_rejects_automatic_mix_target(self):
         context = build_charge_context(
             profile="AGM", capacity_ah=70, battery_id="agm-1",
             intent=ChargeIntent.NORMAL, condition=BatteryCondition.HEALTHY,
@@ -30,8 +30,8 @@ class RecipePolicyTests(unittest.TestCase):
             target_voltage_v=16.3,
             target_current_a=2.0,
         )
-        self.assertTrue(auth.allowed)
-        self.assertEqual(auth.envelope.voltage_ceiling_v, 16.3)
+        self.assertFalse(auth.allowed)
+        self.assertAlmostEqual(auth.envelope.voltage_ceiling_v, 15.6)
 
     def test_agm_diagnostic_rejects_automatic_mix_target(self):
         context = build_charge_context(
