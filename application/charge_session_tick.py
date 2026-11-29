@@ -637,6 +637,10 @@ async def _run_charge_session_tick_body(
             ah=ah,
             output_is_on=output_is_on,
         ))
+        if stage_before == host.STAGE_DESULFATION and isinstance(actions.get("desulf_response"), dict):
+            # The same already-accepted stage decision is visible in the
+            # existing trace; this is not an extra journal or observer.
+            trace_point["desulf_response"] = actions["desulf_response"]
         if recovery_exposure is not None:
             # The authority can append a transition after capture.
             if host.current_stage != stage_before or any(
@@ -647,6 +651,25 @@ async def _run_charge_session_tick_body(
         if main_native is not None:
             trace_point["main_cv_eligible"] = main_cv_eligible
             trace_point["main_native"] = main_native
+        if stage_before == host.STAGE_MAIN:
+            # Optional analytical projection: broken/removed reporting code
+            # must not change existing MAIN/Safety actions or request OFF.
+            try:
+                from application.main_endpoint_projection import project_main_endpoint
+                trace_point["main_endpoint"] = project_main_endpoint(
+                    host, native=main_native, first_stage=first_stage,
+                    decision=authority_decision, is_cv=bool(is_cv), is_cc=resolved_is_cc,
+                )
+            except Exception:
+                logger.exception("MAIN endpoint display analysis unavailable")
+                host._main_endpoint_latest = None
+                trace_point["main_endpoint"] = {
+                    "status": "unknown", "reason": "endpoint_module_unavailable",
+                    "electrical_profile_complete": False,
+                    "functional_status": "UNKNOWN", "soc": "UNKNOWN",
+                }
+        else:
+            host._main_endpoint_latest = None
         from runtime.charge.evidence.analytical_conclusion import conclusion_metadata
         trace_point["analytical_conclusion"] = conclusion_metadata(host._analytical_conclusion)
         actions["recovery_shadow"] = build_shadow_metadata(
@@ -661,6 +684,7 @@ async def _run_charge_session_tick_body(
         invalidate_rest_observation(host)
         host._analytical_conclusion = None
         host._v2_session_signal_context = None
+        host._main_endpoint_latest = None
         trace_point = build_trace_point_metadata(TracePointInput(
             timestamp_s=timestamp_s,
             stage_before=stage_before,

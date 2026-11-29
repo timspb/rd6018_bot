@@ -11,6 +11,10 @@ from pb_domain import BatteryIdentity, ChargeContext
 from recipe_engine import select_recipe_envelope
 from runtime.ui.commands.models import CommandResult, CommandStatus, DomainIntent
 from runtime.safety.output_policy import OutputRequest, SafetySupervisor, snapshot_from_live
+from runtime.charge.evidence.service_assessment import ServiceObservation
+from application.prestart_service_read_model import load_initial_service_assessment
+from application.prestart_service_disposition import no_start_service_reason
+from application.prestart_registry_identity import resolve_registered_prestart_identity
 
 from .intents import OperatorIntent, OperatorIntentKind
 from .start_request import (
@@ -27,8 +31,9 @@ INITIAL_MAIN_THRESHOLD_V = 12.0
 class StartPreflightService:
     """Evaluate the existing production START contract without executing it."""
 
-    def __init__(self, app: Any) -> None:
+    def __init__(self, app: Any, *, registry: Any = None) -> None:
         self.app = app
+        self._registry = registry
 
     async def evaluate(self, request: StartRequest) -> StartPreflightResult:
         reasons: list[str] = []
@@ -52,11 +57,16 @@ class StartPreflightService:
                 profile=request.profile,
             )
 
-        identity = request.battery_identity or BatteryIdentity(
-            battery_id=request.battery_id,
-            chemistry=chemistry,
-            nominal_capacity_ah=float(request.capacity_ah),
-        )
+        identity = request.battery_identity
+        if identity is None:
+            registered = await resolve_registered_prestart_identity(
+                battery_id=request.battery_id, chemistry=chemistry,
+                capacity_ah=float(request.capacity_ah), registry=self._registry)
+            identity = registered or BatteryIdentity(
+                battery_id=request.battery_id,
+                chemistry=chemistry,
+                nominal_capacity_ah=float(request.capacity_ah),
+            )
         if identity.chemistry is not chemistry:
             reasons.append("profile_chemistry_mismatch")
         if abs(float(identity.nominal_capacity_ah) - float(request.capacity_ah)) > 1e-9:
@@ -90,6 +100,22 @@ class StartPreflightService:
         telemetry_status = "valid"
         if snapshot.output_on:
             reasons.append("output_already_on")
+
+        # Attach a read-only service recommendation to the existing pre-START
+        # decision. Live U/I/T alone cannot establish function or charge need,
+        # so this remains OBSERVE unless an independent assessment is supplied
+        # by the owning service review; it does not alter START admission.
+        service_assessment = await load_initial_service_assessment(
+            battery=identity,
+            observation=ServiceObservation(
+                snapshot.battery_voltage_v, snapshot.current_a, snapshot.temp_ext_c,
+                "start_preflight_live_snapshot", f"start-preflight:{identity.battery_id}", True,
+            ),
+            registry=self._registry,
+        )
+        service_stop_reason = no_start_service_reason(service_assessment)
+        if service_stop_reason is not None:
+            reasons.append(service_stop_reason)
 
         try:
             context = ChargeContext(identity=identity, intent=request.intent, condition=request.condition)
@@ -155,6 +181,7 @@ class StartPreflightService:
                 "output_on": snapshot.output_on,
                 "active_session": bool(getattr(controller, "is_active", False)),
             },
+            service_assessment,
         )
 
     def _ownership_status(self) -> str:

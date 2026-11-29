@@ -54,6 +54,7 @@ def apply_authoritative_stage_tick(
         return apply_desulfation_authority_tick(
             host, timestamp_s=timestamp_s, voltage=voltage,
             current=current, temp=temp, ah=ah, actions=actions,
+            record=record,
         )
 
     if (

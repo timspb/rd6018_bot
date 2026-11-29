@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any, Mapping
+from typing import TYPE_CHECKING, Any, Mapping
 
 from pb_domain import BatteryIdentity
+
+if TYPE_CHECKING:
+    from runtime.charge.evidence.service_assessment import ServiceAssessment
 
 from .start_request import StartPreflightResult, TargetPreview
 
@@ -24,6 +27,7 @@ class ApprovedStartPlan:
     ownership_result: str
     safety_result: str
     telemetry_evidence: Mapping[str, Any] = field(default_factory=dict)
+    service_assessment: ServiceAssessment | None = None
 
     def __post_init__(self) -> None:
         if not self.profile or not self.chemistry or not self.recipe_id:
@@ -60,6 +64,7 @@ def approved_plan_from_preflight(result: StartPreflightResult) -> ApprovedStartP
         ownership_result=result.ownership_status,
         safety_result=result.safety_status,
         telemetry_evidence=result.telemetry_evidence,
+        service_assessment=result.service_assessment,
     )
 
 

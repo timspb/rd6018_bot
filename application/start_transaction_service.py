@@ -398,6 +398,8 @@ async def start_profile_transactional_result(app: Any, event: Any, pending: Any)
                 voltage_ceiling_v=float(envelope.voltage_ceiling_v),
                 state_path=(Path(app._user_recipe_catalog.library.root) / "_runs" /
                             execution_identity.session_id.replace(":", "_") / "runner.json"),
+                journal_path=(Path(app._user_recipe_catalog.library.root) / "_runs" /
+                              execution_identity.session_id.replace(":", "_") / "events.jsonl"),
             )
         requested_i = float(app._cap_current(target_i))
         projection_file = SESSION_FILE

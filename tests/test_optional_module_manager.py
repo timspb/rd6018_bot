@@ -63,13 +63,14 @@ class OptionalModuleManagerTests(unittest.TestCase):
         self.assertEqual(result["target_current"], 4.0)
 
     def test_read_only_status_command(self):
-        env = dict(os.environ, **INERT_ENV, RD6018_MODULE_AI="0")
+        env = dict(os.environ, **INERT_ENV, RD6018_MODULE_AI="0",
+                   RD6018_MODULE_SERVICE_ASSESSMENT="1")
         result = subprocess.run(
             [sys.executable, "-m", "runtime.optional_modules", "status"],
             cwd=ROOT, env=env, capture_output=True, text=True, timeout=15,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), '{"ai": "disabled"}')
+        self.assertEqual(result.stdout.strip(), '{"ai": "disabled", "service_assessment": "available"}')
 
     def test_invalid_setting_fails_instead_of_silently_enabling(self):
         with patch.dict(os.environ, {"RD6018_MODULE_AI": "wrong"}):

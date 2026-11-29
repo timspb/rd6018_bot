@@ -29,6 +29,8 @@ class ModuleSpec:
 
 OPTIONAL_MODULES = (
     ModuleSpec("ai", "integrations.ai", "integrations.ai.module", requires_ui=True),
+    ModuleSpec("service_assessment", "integrations.service_assessment",
+               "integrations.service_assessment.module", requires_ui=True),
 )
 
 _TRUE = {"1", "true", "yes", "on", "enabled"}

@@ -21,6 +21,7 @@ from pb_domain import (
 class BatteryRecord:
     identity: BatteryIdentity
     lifecycle: BatteryLifecycle
+    registry_snapshot: str = ""
 
 
 @dataclass(frozen=True)
@@ -249,7 +250,8 @@ async def get_battery(battery_id: str) -> Optional[BatteryRecord]:
             else None
         ),
     )
-    return BatteryRecord(identity=identity, lifecycle=lifecycle)
+    return BatteryRecord(identity=identity, lifecycle=lifecycle,
+                         registry_snapshot=_service_review_battery_snapshot(row))
 
 
 async def mark_battery_refilled(
@@ -426,37 +428,64 @@ class StoredServiceReview:
     current: bool
 
 
+_SERVICE_REVIEW_SNAPSHOT_FIELDS = (
+    "battery_id", "chemistry", "nominal_capacity_ah", "manufacturer",
+    "model", "condition", "refill_timestamp", "updated_at",
+    "measured_capacity_ah", "cca_a", "internal_resistance_mohm",
+    "water_added_total_ml", "water_added_per_cell_ml", "cycles_since_refill",
+)
+
+
 def _service_review_battery_snapshot(row) -> str:
-    # Existing registry revision changes when battery data or completed cycle changes.
-    # No wall-clock expiry or new signature scheme.
-    fields = ("battery_id", "chemistry", "nominal_capacity_ah", "manufacturer",
-              "model", "condition", "refill_timestamp", "updated_at",
-              "measured_capacity_ah", "cca_a", "internal_resistance_mohm",
-              "water_added_total_ml", "water_added_per_cell_ml", "cycles_since_refill")
-    return json.dumps({key: row[key] for key in fields}, sort_keys=True, allow_nan=False)
+    # The same exact fields guard the optional review compare-and-insert.
+    return json.dumps({key: row[key] for key in _SERVICE_REVIEW_SNAPSHOT_FIELDS},
+                      sort_keys=True, allow_nan=False)
 
 
 async def record_service_review(
     battery_id: str, *, intent: ChargeIntent, recipe_scope: str,
     evidence: ServiceReviewEvidence, reviewed_at: float,
+    expected_latest_review_id: int = -1,
+    expected_battery_snapshot: str | None = None,
 ) -> int:
-    """Append the assessment against the current battery registry row.
+    """Append to the existing registry, never actuating a charge.
 
-    This is a diagnostic record only; it neither starts nor changes output.
-    A later assessment supersedes the earlier one even if incomplete.
+    By default (-1) preserve the original writer contract. For an operator
+    read/modify/write of an existing review, 0 means no prior review and a
+    positive ID pins its most recent predecessor. The INSERT is one SQLite
+    statement that simultaneously checks the battery snapshot and last review
+    ID, so a concurrent manual review or battery update cannot be overwritten.
     """
-    if intent not in {ChargeIntent.RECOVERY, ChargeIntent.CONDITIONING}:
-        raise ValueError("review must refer to recovery or conditioning")
-    if not isinstance(recipe_scope, str) or not recipe_scope.strip():
-        raise ValueError("review requires a program identity")
+    if (type(expected_latest_review_id) is not int
+            or expected_latest_review_id < -1):
+        raise ValueError("expected_latest_review_id_invalid")
+    if expected_battery_snapshot is not None and (
+        not isinstance(expected_battery_snapshot, str)
+        or not expected_battery_snapshot.strip()
+        or expected_latest_review_id < 0
+    ):
+        raise ValueError("expected_battery_snapshot_invalid")
+    if not isinstance(intent, ChargeIntent):
+        raise ValueError("known charge intent required")
     if not isinstance(evidence, ServiceReviewEvidence):
         raise ValueError("typed evidence required")
+    if (intent in {ChargeIntent.NORMAL, ChargeIntent.DIAGNOSTIC}
+            and (evidence.desulfation_domain is not None or evidence.reviewed_budget is not None)):
+        raise ValueError("ordinary service assessment cannot carry a recovery exposure domain")
+    if not isinstance(recipe_scope, str) or not recipe_scope.strip():
+        raise ValueError("review requires a program identity")
     if evidence.desulfation_domain is not None:
         parts = recipe_scope.split(":")
         if (len(parts) != 3 or parts[0] not in {"native", "step"}
                 or not parts[1] or not parts[2].isascii() or not parts[2].isdigit()
                 or int(parts[2]) <= 0 or str(int(parts[2])) != parts[2]):
             raise ValueError("numeric DESULF domain requires an explicit recipe version")
+    if evidence.functional_comparison is not None:
+        pair = evidence.functional_comparison
+        if pair.before.battery_id != battery_id or pair.after.battery_id != battery_id:
+            raise ValueError("functional_comparison_battery_identity_mismatch")
+        if pair.after.measured_at_s > reviewed_at:
+            raise ValueError("functional_comparison_after_review_time")
     if not math.isfinite(reviewed_at) or reviewed_at <= 0:
         raise ValueError("invalid review timestamp")
     db = await get_db()
@@ -465,13 +494,39 @@ async def record_service_review(
     if row is None:
         raise KeyError("unknown battery")
     snapshot = _service_review_battery_snapshot(row)
+    if expected_battery_snapshot is not None and snapshot != expected_battery_snapshot:
+        raise ValueError("service_review_battery_snapshot_changed")
     payload = asdict(evidence)
     payload["function"] = evidence.function.value
+    values = (battery_id, reviewed_at, snapshot, intent.value,
+              recipe_scope, json.dumps(payload))
+    if expected_latest_review_id >= 0:
+        # Atomic preimage and latest-review check. No separate lock, DB or
+        # transaction owner; the existing registry is still the only writer.
+        conditions = " AND ".join(
+            f"b.{name} IS ?" for name in _SERVICE_REVIEW_SNAPSHOT_FIELDS
+        )
+        async with db.execute(
+            "INSERT INTO battery_service_reviews "
+            "(battery_id, reviewed_at, battery_snapshot, intent, recipe_scope, evidence_json) "
+            "SELECT ?, ?, ?, ?, ?, ? FROM batteries AS b "
+            f"WHERE b.battery_id = ? AND {conditions} "
+            "AND COALESCE((SELECT MAX(id) FROM battery_service_reviews "
+            "WHERE battery_id = b.battery_id), 0) = ?",
+            (*values, battery_id,
+             *(row[name] for name in _SERVICE_REVIEW_SNAPSHOT_FIELDS),
+             expected_latest_review_id),
+        ) as cursor:
+            created = cursor.rowcount == 1
+            review_id = int(cursor.lastrowid) if created else None
+        await db.commit()
+        if not created:
+            raise ValueError("service_review_preimage_or_latest_review_changed")
+        return review_id
     async with db.execute(
         """INSERT INTO battery_service_reviews
            (battery_id, reviewed_at, battery_snapshot, intent, recipe_scope, evidence_json)
-           VALUES (?, ?, ?, ?, ?, ?)""",
-        (battery_id, reviewed_at, snapshot, intent.value, recipe_scope, json.dumps(payload)),
+           VALUES (?, ?, ?, ?, ?, ?)""", values,
     ) as cursor:
         review_id = int(cursor.lastrowid)
     await db.commit()
@@ -504,6 +559,9 @@ async def latest_service_review(battery_id: str, *, db=None) -> Optional[StoredS
     if payload.get("reviewed_budget") is not None:
         from runtime.charge.evidence.reviewed_budget_plan import reviewed_budget_from_document
         payload["reviewed_budget"] = reviewed_budget_from_document(payload["reviewed_budget"])
+    if payload.get("functional_comparison") is not None:
+        from runtime.charge.evidence.functional_comparison import functional_comparison_from_document
+        payload["functional_comparison"] = functional_comparison_from_document(payload["functional_comparison"])
     return StoredServiceReview(
         review_id=int(row["review_id"]), reviewed_at=float(row["reviewed_at"]),
         identity=BatteryIdentity(row["battery_id"], BatteryChemistry(row["chemistry"]),

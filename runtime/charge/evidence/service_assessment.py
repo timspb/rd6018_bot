@@ -7,6 +7,7 @@ from enum import Enum
 from pb_domain import BatteryIdentity, ChargeIntent
 from runtime.charge.strategy.desulfation import DesulfationResearchDomain
 from runtime.charge.evidence.reviewed_budget_plan import ReviewedBudgetPlan
+from runtime.charge.evidence.functional_comparison import ReviewedFunctionalComparison
 
 
 class TerminationReason(str, Enum):
@@ -29,6 +30,149 @@ class RecoveryReview(str, Enum):
     REVIEW_REQUIRED = "REVIEW_REQUIRED"
     SAFETY_STOP = "SAFETY_STOP"
     CANDIDATE_REVIEWED = "CANDIDATE_REVIEWED"
+
+
+class ServiceStrategy(str, Enum):
+    """Read-only next-service advice; never an actuator instruction."""
+    USE = "USE"
+    OBSERVE = "OBSERVE"
+    ORDINARY_CHARGE = "ORDINARY_CHARGE"
+    DIAGNOSTIC = "DIAGNOSTIC"
+    RECOVERY_REVIEW = "RECOVERY_REVIEW"
+    STOP = "STOP"
+
+
+class AssessmentConfidence(str, Enum):
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+    HIGH = "HIGH"
+
+
+@dataclass(frozen=True)
+class ServiceObservation:
+    """Observed inputs kept separate from interpretation and hypotheses."""
+    voltage_v: float | None
+    current_a: float | None
+    temperature_c: float | None
+    source: str
+    reference: str
+    fresh: bool
+    external_test_reference: str = ""
+    specific_gravity_reference: str = ""
+
+    def __post_init__(self):
+        import math
+        for value in (self.voltage_v, self.current_a, self.temperature_c):
+            if value is not None and (type(value) not in (int, float) or not math.isfinite(value)):
+                raise ValueError("observations must be finite measured values")
+        if type(self.fresh) is not bool or not isinstance(self.source, str) or not self.source.strip():
+            raise ValueError("observation provenance and freshness required")
+        if not isinstance(self.reference, str) or not self.reference.strip():
+            raise ValueError("observation reference required")
+
+
+@dataclass(frozen=True)
+class ServiceAssessment:
+    """Initial battery service assessment; does not grant START or a profile."""
+    strategy: ServiceStrategy
+    facts: tuple[str, ...]
+    hypotheses: tuple[str, ...]
+    confidence: AssessmentConfidence
+    reasons: tuple[str, ...]
+    observation: ServiceObservation
+    history_reference: str = ""
+    charge_need_reference: str = ""
+    function_reference: str = ""
+    comparison_effect: str = "UNKNOWN"
+    comparison_reason: str = ""
+    comparison_gain_interval: tuple[float, float] | None = None
+
+
+def assess_initial_service(*, battery: BatteryIdentity, observation: ServiceObservation,
+                           function: FunctionalAssessment,
+                           function_reference: str = "", history_reference: str = "",
+                           ordinary_charge_needed: bool | None = None,
+                           diagnostic_question: str = "",
+                           diagnostic_admitted: bool = False,
+                           recovery_review: RecoveryReview = RecoveryReview.NOT_REQUESTED,
+                           recovery_admitted: bool = False,
+                           dangerous_defect: bool | None = None,
+                           defect_reference: str = "") -> ServiceAssessment:
+    """Select a conservative service direction from explicit independent evidence.
+
+    This is the pre-START decision seam. Values are recorded as observations;
+    no U/I/T threshold, chemistry inference, START permission, or profile is
+    created here. Unknown inputs resolve to observation/review.
+    """
+    if not isinstance(battery, BatteryIdentity) or not isinstance(observation, ServiceObservation):
+        raise ValueError("typed battery identity and observation required")
+    if not isinstance(function, FunctionalAssessment):
+        raise ValueError("typed functional assessment required")
+    if (function is not FunctionalAssessment.UNKNOWN
+            and (not isinstance(function_reference, str) or not function_reference.strip())):
+        raise ValueError("independent functional evidence reference required")
+    if dangerous_defect is not None and type(dangerous_defect) is not bool:
+        raise ValueError("dangerous defect must be explicitly true, false, or unknown")
+    if dangerous_defect is True and (not isinstance(defect_reference, str) or not defect_reference.strip()):
+        raise ValueError("independent dangerous-defect reference required")
+    if not isinstance(diagnostic_question, str) or not isinstance(history_reference, str):
+        raise ValueError("question and history references must be text")
+    if ordinary_charge_needed is not None and type(ordinary_charge_needed) is not bool:
+        raise ValueError("charge need must be explicitly true, false, or unknown")
+    if type(diagnostic_admitted) is not bool or type(recovery_admitted) is not bool:
+        raise ValueError("diagnostic and recovery admission must be explicit")
+    if not isinstance(recovery_review, RecoveryReview):
+        raise ValueError("typed recovery review required")
+    facts = tuple(name for name, value in (
+        ("voltage_observed", observation.voltage_v),
+        ("current_observed", observation.current_a),
+        ("temperature_observed", observation.temperature_c),
+        ("external_test_recorded", observation.external_test_reference or None),
+        ("specific_gravity_recorded", observation.specific_gravity_reference or None),
+        ("function_assessed", function_reference if function is not FunctionalAssessment.UNKNOWN else None),
+        ("history_available", history_reference or None),
+    ) if value is not None)
+    hypotheses = ()
+    reasons: list[str] = []
+    if dangerous_defect is True:
+        strategy, confidence = ServiceStrategy.STOP, AssessmentConfidence.MEDIUM
+        reasons.append("independently_assessed_dangerous_defect")
+    elif not observation.fresh:
+        strategy, confidence = ServiceStrategy.OBSERVE, AssessmentConfidence.LOW
+        reasons.append("observation_not_fresh")
+    elif function is FunctionalAssessment.ADEQUATE and ordinary_charge_needed is False:
+        strategy, confidence = ServiceStrategy.USE, AssessmentConfidence.MEDIUM
+        reasons.append("function_adequate_no_charge_need")
+    elif function is FunctionalAssessment.UNKNOWN:
+        if diagnostic_question.strip() and diagnostic_admitted:
+            strategy, confidence = ServiceStrategy.DIAGNOSTIC, AssessmentConfidence.MEDIUM
+            reasons.append("specific_question_and_existing_admission")
+        else:
+            strategy, confidence = ServiceStrategy.OBSERVE, AssessmentConfidence.LOW
+            reasons.append("function_unknown_without_admitted_diagnostic")
+    elif ordinary_charge_needed is None:
+        strategy, confidence = ServiceStrategy.OBSERVE, AssessmentConfidence.LOW
+        reasons.append("charge_need_unknown")
+    elif ordinary_charge_needed is True:
+        strategy, confidence = ServiceStrategy.ORDINARY_CHARGE, AssessmentConfidence.MEDIUM
+        reasons.append("independent_charge_need")
+    elif diagnostic_question.strip() and diagnostic_admitted is True:
+        strategy, confidence = ServiceStrategy.DIAGNOSTIC, AssessmentConfidence.MEDIUM
+        reasons.append("specific_question_and_existing_admission")
+    elif recovery_review is RecoveryReview.CANDIDATE_REVIEWED and recovery_admitted is True:
+        strategy, confidence = ServiceStrategy.RECOVERY_REVIEW, AssessmentConfidence.MEDIUM
+        reasons.append("reviewed_recovery_basis_and_existing_admission")
+    else:
+        strategy, confidence = ServiceStrategy.OBSERVE, AssessmentConfidence.LOW
+        reasons.append("no_supported_service_action")
+    if not battery.manufacturer.strip() or not battery.model.strip():
+        hypotheses += ("battery_model_unidentified",)
+        if strategy in {ServiceStrategy.RECOVERY_REVIEW, ServiceStrategy.DIAGNOSTIC}:
+            strategy, confidence = ServiceStrategy.OBSERVE, AssessmentConfidence.LOW
+            reasons.append("identity_incomplete")
+    return ServiceAssessment(strategy, facts, hypotheses, confidence, tuple(reasons),
+                             observation, history_reference,
+                             function_reference=function_reference)
 
 
 @dataclass(frozen=True)
@@ -118,6 +262,9 @@ class ServiceReviewEvidence:
     defect_reference: str = ""
     desulfation_domain: DesulfationResearchDomain | None = None
     reviewed_budget: ReviewedBudgetPlan | None = None
+    ordinary_charge_needed: bool | None = None
+    charge_need_reference: str = ""
+    functional_comparison: ReviewedFunctionalComparison | None = None
 
     def __post_init__(self):
         if not isinstance(self.function, FunctionalAssessment):
@@ -126,6 +273,12 @@ class ServiceReviewEvidence:
             raise ValueError("invalid history kind")
         if self.dangerous_defect is not None and type(self.dangerous_defect) is not bool:
             raise ValueError("invalid defect assessment")
+        if self.ordinary_charge_needed is not None and type(self.ordinary_charge_needed) is not bool:
+            raise ValueError("charge-need assessment must be true, false or unknown")
+        if not isinstance(self.charge_need_reference, str):
+            raise ValueError("charge-need evidence reference must be text")
+        if self.ordinary_charge_needed is not None and not self.charge_need_reference.strip():
+            raise ValueError("independent charge-need decision requires evidence reference")
         for value in (self.function_reference, self.history_reference,
                       self.method_reference, self.domain_reference, self.defect_reference):
             if not isinstance(value, str):
@@ -136,6 +289,10 @@ class ServiceReviewEvidence:
             if (not self.domain_reference.strip()
                     or self.desulfation_domain.evidence_reference != self.domain_reference):
                 raise ValueError("numeric DESULF domain must refer to reviewed domain evidence")
+        if self.functional_comparison is not None:
+            from runtime.charge.evidence.functional_comparison import ReviewedFunctionalComparison
+            if not isinstance(self.functional_comparison, ReviewedFunctionalComparison):
+                raise ValueError("typed independent functional comparison required")
         if self.reviewed_budget is not None:
             if not isinstance(self.reviewed_budget,ReviewedBudgetPlan) or self.desulfation_domain is None:
                 raise ValueError("complete budget requires reviewed numeric DESULF domain")

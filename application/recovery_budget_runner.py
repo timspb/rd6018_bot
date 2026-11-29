@@ -10,9 +10,6 @@ from dataclasses import dataclass
 from typing import Callable, Any
 from runtime.charge.strategy.recovery_budget_ledger import BudgetIdentity, ElapsedBounds, BudgetHalt
 from runtime.charge.evidence.service_assessment import SessionServiceReview
-from application.recovery_budget_action import reserve_pending_set
-from application.recovery_budget_store import read_budget, halt_budget
-from application.recovery_budget_off_evidence import record_budget_off
 from runtime.charge.strategy.recovery_budget_monitor import check_inflight_budget
 
 
@@ -48,6 +45,7 @@ class ReviewedRecipeBudget:
     off_clock: Callable | None = None
 
     async def check_tick(self,session):
+        from application.recovery_budget_store import read_budget, halt_budget
         if session.identity.session_id!=self.identity.session_id or session.recipe.digest!=self.identity.recipe_digest:
             raise ValueError("budget_runner_identity_mismatch")
         revision,ledger=await read_budget(self.identity)
@@ -74,6 +72,8 @@ class ReviewedRecipeBudget:
             raise
 
     async def before_set(self, session, state_path):
+        from application.recovery_budget_action import reserve_pending_set
+        from application.recovery_budget_store import read_budget
         pending=session.state.pending
         if pending is None or pending.operation!="set":
             raise ValueError("budget SET pending required")
@@ -94,6 +94,8 @@ class ReviewedRecipeBudget:
         await self.check_tick(session)
 
     async def after_off(self, session, action_receipt, *, captured=None):
+        from application.recovery_budget_store import read_budget
+        from application.recovery_budget_off_evidence import record_budget_off
         # OFF has already been requested using the ordinary port. Never gate
         # containment on a successful DB read, review or timing provider.
         if session.identity.session_id!=self.identity.session_id or session.recipe.digest!=self.identity.recipe_digest:

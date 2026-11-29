@@ -12,6 +12,7 @@ from application.start_plan import (
 )
 from application.runtime_start_service import RuntimeStartService, compare_start_execution_trace
 from pb_domain import BatteryChemistry, BatteryIdentity, ChargeIntent
+from runtime.charge.evidence.service_assessment import ServiceStrategy
 
 
 def live(**overrides):
@@ -91,6 +92,13 @@ def capacity_request(capacity_ah):
 
 
 class StartPreflightTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncTearDown(self):
+        # Registry preflight may lazily open the canonical shared SQLite
+        # connection. Keep worker threads test-owned and release them even
+        # after a denied START; production DB lifecycle is unchanged.
+        import database
+        await database.close_db()
+
     async def test_preflight_reads_through_managed_safety_owner_not_raw_hass(self):
         from unittest.mock import AsyncMock
 
@@ -129,6 +137,8 @@ class StartPreflightTests(unittest.IsolatedAsyncioTestCase):
         app = _App()
         result = await StartPreflightService(app).evaluate(request())
         self.assertTrue(result.allowed)
+        self.assertEqual(result.service_assessment.strategy, ServiceStrategy.OBSERVE)
+        self.assertIn("voltage_observed", result.service_assessment.facts)
         self.assertEqual(result.chemistry, "agm")
         self.assertEqual(result.recipe_preview.recipe_id, "agm:normal")
         self.assertEqual(result.target_preview.stage, "MAIN")
@@ -191,6 +201,7 @@ class StartPreflightTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(plan.target_preview.stage, "MAIN")
         self.assertEqual(plan.current_limit_preview_a, 7.0)
         self.assertEqual(plan.battery_identity.chemistry, BatteryChemistry.AGM)
+        self.assertEqual(plan.service_assessment.strategy, ServiceStrategy.OBSERVE)
         self.assertNotIn("hass", plan.__dict__)
         self.assertNotIn("controller", plan.__dict__)
 

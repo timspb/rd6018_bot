@@ -41,7 +41,7 @@ logger = logging.getLogger("rd6018.charge.recovery_runtime")
 
 def apply_desulfation_authority_tick(
     host: Any, *, timestamp_s: float, voltage: float, current: float,
-    temp: float, ah: float, actions: Dict[str, Any],
+    temp: float, ah: float, actions: Dict[str, Any], record: Any = None,
 ) -> Any:
     """Own bounded DESULFATION completion decision and typed-effect dispatch."""
     from runtime.charge.decisions import AuthorityAction, AuthorityDecision
@@ -50,6 +50,36 @@ def apply_desulfation_authority_tick(
         DesulfationAction, decide_desulfation,
     )
 
+    # The existing signal/diagnostic owner has already evaluated this tick.
+    # Consume it before the ordinary finite-duration phase policy. Never
+    # infer benefit from current taper, Imin, voltage or time alone.
+    if record is not None:
+        try:
+            from runtime.charge.evidence.desulf_response_assessment import assess_desulf_response
+            assessed = assess_desulf_response(
+                decision=record.decision,
+                conclusion=getattr(host, "_analytical_conclusion", None),
+                session_id=getattr(host, "_v2_trace_session_id", None),
+                battery_id=getattr(host, "_v2_battery_id", None),
+                timestamp_s=timestamp_s,
+            )
+            actions["desulf_response"] = assessed.metadata()
+            if assessed.stop_requested:
+                from runtime.charge.runtime.stop_diagnose import apply_stop_and_diagnose
+                apply_stop_and_diagnose(
+                    host, actions=actions, now=timestamp_s, voltage=voltage,
+                    current=current, temp=temp, ah=ah, reason=assessed.reason,
+                )
+                return AuthorityDecision(AuthorityAction.STOP_AND_DIAGNOSE, assessed.reason)
+        except Exception:
+            # Optional analytical projection may fail, but must never delay
+            # physical containment, exceed the original phase budget or
+            # change the existing independent Safety/MAIN Guard decisions.
+            logger.exception("DESULF response analysis unavailable")
+            actions["desulf_response"] = {
+                "status": "unknown", "reason": "desulf_response_analysis_unavailable",
+                "stop_requested": False, "useful_effect": "UNKNOWN",
+            }
     from runtime.charge.programs.native_recipe_session import native_target_parameters
     params = native_target_parameters(host, "DESULFATION")
     decision = decide_desulfation(

@@ -21,6 +21,7 @@ from runtime.charge.programs.recipe_journal import append_event
 from runtime.charge.programs.recipe_measurements import record_measurement
 from application.execution_intent.models import SafetyContext
 from application.recovery_budget_runner import ReviewedRecipeBudget
+from runtime.charge.programs.recipe_journal import read_events
 
 
 @dataclass(frozen=True)
@@ -107,6 +108,15 @@ async def advance_durable_recipe_session(
 ) -> tuple[RecipeSession, ActionReceipt | None]:
     """Use the concrete fsynced runner store, not an unverified callback."""
     path = Path(state_path)
+    # A reviewed budget must also observe the durable STOP no-replay fence.
+    if reviewed_budget is not None and journal_path is None:
+        raise RuntimeError("reviewed budget requires durable STOP journal")
+    if journal_path is not None and Path(journal_path).exists():
+        if any(event.get("event") == "STOP_REQUESTED"
+               and event.get("session") == session.identity.session_id
+               and event.get("digest") == session.recipe.digest
+               for event in read_events(journal_path)):
+            raise RuntimeError("recipe stop already requested; replay prohibited")
     if path.exists():
         saved = load_runner(path, session.recipe)
         if saved != session.state:
@@ -153,6 +163,56 @@ async def advance_durable_recipe_session(
                      event="VERIFIED" if receipt.verified else "UNVERIFIED",
                      action_id=receipt.action_id)
     return updated, receipt
+
+
+async def request_durable_recipe_stop(session: RecipeSession, *, reason: str,
+                                      state_path: str | Path,
+                                      journal_path: str | Path,
+                                      reviewed_budget: ReviewedRecipeBudget | None = None) -> bool:
+    """Record STOP independently of the physical owner's OFF request.
+
+    The physical owner must request STOP/OFF first or independently: this
+    observer must never be awaited as a prerequisite for physical containment.
+    STOP_REQUESTED fences future recipe commands even if budget HALT is
+    interrupted. Pending exposure is not erased, and HALT may be retried.
+    """
+    if not isinstance(reason, str) or not reason.strip() or not session.identity.session_id:
+        raise ValueError("recipe stop identity and reason required")
+    path = Path(state_path)
+    if path.exists():
+        saved = load_runner(path, session.recipe)
+        if saved != session.state:
+            raise RuntimeError("runner state differs from durable record")
+    elif (session.state.step is not None or session.state.pending is not None
+          or session.state.completed or session.state.terminal_pending):
+        raise RuntimeError("progress exists without durable record")
+    journal = Path(journal_path)
+    events = read_events(journal) if journal.exists() else []
+    matched = [e for e in events if e.get("session") == session.identity.session_id
+               and e.get("digest") == session.recipe.digest]
+    already = any(e.get("event") == "STOP_REQUESTED" for e in matched)
+    if not already:
+        append_event(journal, session_id=session.identity.session_id,
+                     recipe_id=session.recipe.recipe_id, version=session.recipe.version,
+                     digest=session.recipe.digest, event="STOP_REQUESTED",
+                     action_id=session.state.pending.action_id if session.state.pending else None,
+                     detail=reason.strip())
+    if reviewed_budget is not None:
+        # The stop fence was committed before consulting the optional budget.
+        # An interrupted HALT is retried on subsequent idempotent STOP calls.
+        import logging
+        try:
+            from application.recipe_budget_identity import bind_or_verify_budget
+            from application.recovery_budget_store import read_budget, halt_budget
+            from runtime.charge.strategy.recovery_budget_ledger import BudgetHalt
+            bind_or_verify_budget(session, reviewed_budget)
+            revision, ledger = await read_budget(reviewed_budget.identity)
+            if ledger.halt is None and ledger.retirement is None:
+                await halt_budget(reviewed_budget.identity, revision, BudgetHalt(reason.strip()))
+        except Exception:
+            # No false assertion of physical OFF or resolved budget on failure.
+            logging.getLogger(__name__).exception("Recipe STOP budget HALT unresolved")
+    return not already
 
 
 def restore_durable_recipe_session(*, recipe: Recipe,

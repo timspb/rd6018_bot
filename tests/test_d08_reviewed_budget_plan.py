@@ -264,7 +264,8 @@ class ReviewedPlanTests(unittest.IsolatedAsyncioTestCase):
         async def tick_at(session,t,ctx=budget):
             return await advance_durable_recipe_session(session,port=port,now_s=t,
                 measurements={},safety_context=SafetyContext(),recipe_voltage_ceiling_v=15.5,
-                state_path=path,reviewed_budget=ctx)
+                state_path=path,journal_path=Path(self.tmp.name)/"recipe-integration.jsonl",
+                reviewed_budget=ctx)
         # Missing bounds must leave the write-ahead record, but no
         # exposure reservation and no hardware command. Use a separate
         # runner path: the uncertain pending file cannot be replayed.
@@ -272,7 +273,8 @@ class ReviewedPlanTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError,"containment bounds unavailable"):
             await advance_durable_recipe_session(session,port=port,now_s=100.,
                 measurements={},safety_context=SafetyContext(),recipe_voltage_ceiling_v=15.5,
-                state_path=rejected_path,reviewed_budget=replace(budget,bounds_for=lambda _pending:None))
+                state_path=rejected_path,journal_path=Path(self.tmp.name)/"rejected-recipe.jsonl",
+                reviewed_budget=replace(budget,bounds_for=lambda _pending:None))
         self.assertEqual(events,[])
         self.assertEqual((await read_budget(identity))[0],0)
         self.assertIsNotNone(load_runner(rejected_path,self.recipe).pending)

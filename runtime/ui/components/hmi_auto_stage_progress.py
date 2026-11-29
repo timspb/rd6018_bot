@@ -154,6 +154,17 @@ def auto_stage_progress(
                     stage_status = f"✅ Vmax {maximum:.2f} V · ⏱ {elapsed // 3600}ч {(elapsed % 3600) // 60:02d}м"
     except Exception:
         stage_status = ""
+    # D08: the accepted MAIN endpoint is a separate read-only projection.
+    # Invalid/clipped CV may not be presented as a validated tail countdown.
+    try:
+        from .main_endpoint_status import main_endpoint_stage_status
+        override = main_endpoint_stage_status(
+            snapshot, stage=stage, regulator=regulator, telemetry_stale=telemetry_stale)
+        if override is not None:
+            stage_status = override
+    except Exception:
+        # Optional diagnostic presentation cannot hide the existing HMI.
+        pass
     return progress, stage_status, snapshot
 
 

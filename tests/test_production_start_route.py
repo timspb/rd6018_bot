@@ -74,6 +74,13 @@ def _intent():
 
 
 class ProductionStartRouteTests(unittest.TestCase):
+    def tearDown(self):
+        # ACTIVE preflight may open the canonical registry even when the
+        # simulated port raises CancelledError. Close only the test-owned
+        # shared DB so its non-daemon aiosqlite thread cannot pin pytest.
+        import database
+        asyncio.run(database.close_db())
+
     def test_production_composition_installs_one_active_route(self):
         self.assertIsInstance(runtime_app._v3_production_start_route, ProductionStartRouteAdapter)
         self.assertEqual(runtime_app._v3_production_start_route.mode, ProductionStartMode.ACTIVE)

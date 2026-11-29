@@ -86,6 +86,10 @@ def ui_support_snapshot(host) -> Dict[str, Any]:
         "finish_evidence": finish_evidence,
         "runtime_analysis_available": runtime_analysis_available,
         "runtime_evidence_available": runtime_evidence_available,
+        "main_endpoint": (getattr(host, "_main_endpoint_latest", None)
+                          if host.current_stage == getattr(host, "STAGE_MAIN", None)
+                          and isinstance(getattr(host, "_main_endpoint_latest", None), dict)
+                          else None),
         "decision": decision,
         "reason": reason,
         "events": events,

@@ -1,0 +1,133 @@
+"""Read-only pre-START registry/history projection for the existing service policy.
+
+This adapter never owns diagnostics, a clock, charging state or execution.
+Registry facts can inform assessment but never prove current charge need,
+SOC, CCA, safe active diagnostics or recovery authorization on their own.
+"""
+from __future__ import annotations
+
+from dataclasses import replace
+import logging
+from typing import Any
+
+from pb_domain import BatteryIdentity
+from runtime.charge.evidence.service_assessment import (
+    FunctionalAssessment, ServiceObservation, ServiceAssessment,
+    assess_initial_service,
+)
+
+logger = logging.getLogger(__name__)
+
+
+def _unknown(battery: BatteryIdentity, observation: ServiceObservation,
+             reason: str) -> ServiceAssessment:
+    answer = assess_initial_service(
+        battery=battery, observation=observation,
+        function=FunctionalAssessment.UNKNOWN,
+    )
+    return replace(answer, reasons=answer.reasons + (reason,))
+
+
+async def load_initial_service_assessment(*, battery: BatteryIdentity,
+                                          observation: ServiceObservation,
+                                          registry: Any = None) -> ServiceAssessment:
+    """Read current existing registry/review/cycle owners before recipe choice.
+
+    Recorded capacity, Ri or an old charge cycle cannot imply functional
+    adequacy or a charge requirement without a comparable evaluated protocol.
+    A superseded review supplies no diagnostic decision. Database failures
+    are an explicitly UNKNOWN analytical result, never an OFF/START dependency.
+    """
+    if registry is None:
+        import battery_registry as registry
+    try:
+        record = await registry.get_battery(battery.battery_id)
+        if record is None:
+            return _unknown(battery, observation, "battery_registry_record_missing")
+        if record.identity != battery:
+            return _unknown(battery, observation, "battery_identity_registry_mismatch")
+        review = await registry.latest_service_review(battery.battery_id)
+        cycles = await registry.list_recovery_cycles(battery.battery_id, limit=3)
+    except Exception:
+        logger.debug("Pre-START registry observations unavailable", exc_info=True)
+        return _unknown(battery, observation, "battery_registry_unavailable")
+
+    completed = tuple(c for c in cycles if c.completed_at is not None)
+    references = tuple(
+        f"registry:recovery_cycle:{battery.battery_id}:{c.started_at}"
+        for c in completed
+    )
+    if (review is not None and review.current
+            and review.identity == battery):
+        evidence = review.evidence
+        function = evidence.function
+        function_reference = evidence.function_reference
+        dangerous_defect = evidence.dangerous_defect
+        defect_reference = evidence.defect_reference
+        ordinary_charge_needed = evidence.ordinary_charge_needed
+        charge_need_reference = evidence.charge_need_reference
+        history_reference = evidence.history_reference or (
+            references[-1] if references else ""
+        )
+        latest_ref = f"registry:service_review:{review.review_id}"
+    else:
+        function = FunctionalAssessment.UNKNOWN
+        function_reference = ""
+        dangerous_defect = None
+        defect_reference = ""
+        ordinary_charge_needed = None
+        charge_need_reference = ""
+        history_reference = references[-1] if references else ""
+        latest_ref = ""
+
+    result = assess_initial_service(
+        battery=battery, observation=observation,
+        function=function,
+        function_reference=function_reference,
+        history_reference=history_reference,
+        dangerous_defect=dangerous_defect,
+        defect_reference=defect_reference,
+        # Only a current independently referenced decision supplies charge need.
+        # Historic cycles and capacity estimates cannot establish it.
+        ordinary_charge_needed=ordinary_charge_needed,
+    )
+    facts = result.facts
+    if latest_ref:
+        facts += ("current_service_review_recorded",)
+    if charge_need_reference:
+        facts += ("charge_need_independently_assessed",)
+    if completed:
+        facts += ("completed_recovery_history_recorded",)
+    comparison_effect = "UNKNOWN"
+    comparison_reason = ""
+    comparison_interval = None
+    if latest_ref:
+        try:
+            from application.service_functional_review import project_review_functional_comparison
+            matched = project_review_functional_comparison(review=review, battery=battery)
+            if matched is not None:
+                evaluated = matched.assessment
+                comparison_effect = evaluated.functional.effect.value
+                comparison_reason = evaluated.reason
+                if evaluated.comparable:
+                    facts += ("qualified_functional_pair_recorded",)
+                    comparison_interval = (evaluated.gain_lower, evaluated.gain_upper)
+                else:
+                    facts += ("functional_pair_not_comparable",)
+        except Exception:
+            logger.warning("Independent functional comparison invalid", exc_info=True)
+            comparison_reason = "functional_comparison_analysis_unavailable"
+    if record.lifecycle.measured_capacity_ah is not None:
+        facts += ("capacity_estimate_recorded_method_unverified",)
+    if record.lifecycle.internal_resistance_mohm is not None:
+        facts += ("resistance_estimate_recorded_method_unverified",)
+    reasons = result.reasons
+    if review is not None and not latest_ref:
+        reasons += ("stale_or_mismatched_review_not_used",)
+    # A stored STOP is an advisory assessment only. Independent physical
+    # protections and the existing START authority remain unchanged.
+    return replace(result, facts=facts, reasons=reasons,
+                   charge_need_reference=charge_need_reference,
+                   comparison_effect=comparison_effect,
+                   comparison_reason=comparison_reason,
+                   comparison_gain_interval=comparison_interval)

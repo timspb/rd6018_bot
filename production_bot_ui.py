@@ -373,9 +373,24 @@ def install_ui_support(
                 text="▶️ Ручная программа",
                 callback_data="v2_battery_manual",
             )]]
+        # Independent, read-only assessment appears before program choice.
+        from application.initial_service_assessment_query import query_initial_service_for_operator
+        from runtime.ui.telegram.service_assessment_view import render_initial_service_summary
+        try:
+            initial_review = await query_initial_service_for_operator(
+                app=app, battery_id=record.identity.battery_id)
+            assessment_text = ("<b>Первичная оценка:</b> "
+                               + render_initial_service_summary(initial_review))
+        except Exception:
+            assessment_text = "<b>Первичная оценка:</b> UNKNOWN"
+        optional = getattr(app, "_optional_modules", None)
+        if optional is not None and optional.installed("service_assessment"):
+            assessment_text += (
+                "\nПолное заключение: /battery_assess "
+                + html.escape(record.identity.battery_id))
         await answer(
             call,
-            f"{format_battery_card(record)}\n<b>Цель заряда</b>\n⚡ Обычный — заряд, восстановление при необходимости.\n🛠 Восстановление — восстановительные этапы.\n🔄 Обслуживание — профилактический цикл.\n🔬 Диагностика — без автоматического повышения напряжения.",
+            f"{format_battery_card(record)}\n{assessment_text}\n<b>Цель заряда</b>\n⚡ Обычный — заряд, восстановление при необходимости.\n🛠 Восстановление — восстановительные этапы.\n🔄 Обслуживание — профилактический цикл.\n🔬 Диагностика — без автоматического повышения напряжения.",
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=manual_button + build_intent_keyboard("v2_bat_intent").inline_keyboard
             ),

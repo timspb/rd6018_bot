@@ -105,7 +105,7 @@ class L002CompositionInventoryTests(unittest.TestCase):
         # AI is installed through the explicit optional-module catalog, not
         # a mandatory startup import in the canonical composition.
         from runtime.optional_modules import OPTIONAL_MODULES
-        self.assertEqual({item.name for item in OPTIONAL_MODULES}, {"ai"})
+        self.assertEqual({item.name for item in OPTIONAL_MODULES}, {"ai", "service_assessment"})
         self.assertIn("self.modules.install_all(app", BOT.read_text(encoding="utf-8"))
 
     def test_retired_patch_modules_have_zero_production_import_reachability(self) -> None:

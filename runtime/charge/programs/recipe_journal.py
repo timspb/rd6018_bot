@@ -12,7 +12,7 @@ def append_event(path: str | Path, *, session_id: str, recipe_id: str,
                  action_id: str | None = None, detail: str = "") -> None:
     if not session_id or not recipe_id or not digest:
         raise ValueError("journal identity required")
-    if event not in {"PENDING", "VERIFIED", "UNVERIFIED", "INTERRUPTED", "COMPLETE"}:
+    if event not in {"PENDING", "VERIFIED", "UNVERIFIED", "INTERRUPTED", "COMPLETE", "STOP_REQUESTED"}:
         raise ValueError("unsupported journal event")
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)

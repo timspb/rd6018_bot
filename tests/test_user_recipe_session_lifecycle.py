@@ -1,9 +1,13 @@
 from application.execution_intent.models import SafetyContext
 import unittest
+import tempfile
+from pathlib import Path
 from types import SimpleNamespace
 
 from application.recipe_session_lifecycle import (
     RecipeSession, RecipeExecutionIdentity, advance_recipe_session, restore_recipe_session,
+    advance_durable_recipe_session, restore_durable_recipe_session,
+    request_durable_recipe_stop,
 )
 from runtime.charge.programs.recipe_schema import parse_recipe
 from runtime.charge.programs.recipe_runner import RunnerState
@@ -23,6 +27,12 @@ class FakePort:
     async def disable(self, intent, *, identity, reason):
         self.calls.append(("off", intent))
         return SimpleNamespace(accepted=True, verified=True)
+
+
+class InterruptedPort(FakePort):
+    async def apply_intent(self, intent, *, identity):
+        self.calls.append(("set", intent))
+        raise RuntimeError("simulated process interruption after SET reservation")
 
 
 class LifecycleTests(unittest.IsolatedAsyncioTestCase):
@@ -87,3 +97,99 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
                 session, port=port, now_s=100, measurements={},
                  safety_context=SafetyContext(), persist_state=fail_write)
         self.assertEqual(port.calls, [])
+
+    async def test_durable_stop_before_reservation_is_idempotent_and_blocks_restart(self):
+        with tempfile.TemporaryDirectory() as td:
+            state, journal = Path(td)/"runner.json", Path(td)/"journal.jsonl"
+            session = RecipeSession(self.recipe, self.identity)
+            self.assertTrue(await request_durable_recipe_stop(session, reason="operator stop",
+                state_path=state, journal_path=journal))
+            self.assertFalse(await request_durable_recipe_stop(session, reason="repeat",
+                state_path=state, journal_path=journal))
+            port=FakePort()
+            with self.assertRaisesRegex(RuntimeError,"replay prohibited"):
+                await advance_durable_recipe_session(session,port=port,now_s=100,
+                    measurements={},safety_context=SafetyContext(),state_path=state,
+                    journal_path=journal)
+            self.assertEqual(port.calls, [])
+
+    async def test_stop_during_pending_set_preserves_pending_and_never_replays(self):
+        with tempfile.TemporaryDirectory() as td:
+            state, journal = Path(td)/"runner.json", Path(td)/"journal.jsonl"
+            session=RecipeSession(self.recipe,self.identity); port=InterruptedPort()
+            with self.assertRaisesRegex(RuntimeError,"simulated process interruption"):
+                await advance_durable_recipe_session(session,port=port,now_s=100,
+                    measurements={},safety_context=SafetyContext(),state_path=state,
+                    journal_path=journal)
+            session=restore_durable_recipe_session(recipe=self.recipe,identity=self.identity,
+                state_path=state)
+            saved_before=state.read_bytes()
+            self.assertIsNotNone(session.state.pending)
+            self.assertTrue(await request_durable_recipe_stop(session,reason="operator stop",
+                state_path=state,journal_path=journal))
+            self.assertEqual(state.read_bytes(),saved_before)
+            restored=restore_durable_recipe_session(recipe=self.recipe,identity=self.identity,
+                state_path=state)
+            self.assertTrue(restored.restored_inactive)
+            self.assertIsNotNone(restored.state.pending)
+            before=list(port.calls)
+            with self.assertRaisesRegex(RuntimeError,"replay prohibited"):
+                await advance_durable_recipe_session(restored,port=port,now_s=101,
+                    measurements={},safety_context=SafetyContext(),state_path=state,
+                    journal_path=journal)
+            self.assertEqual(port.calls,before)
+
+
+    async def test_reviewed_stop_retries_budget_halt_after_database_failure(self):
+        from unittest.mock import AsyncMock, patch
+        from runtime.charge.evidence.service_assessment import SessionServiceReview
+        from runtime.charge.strategy.recovery_budget_ledger import BudgetIdentity
+        from application.recovery_budget_runner import ReviewedRecipeBudget
+        identity = BudgetIdentity(self.identity.session_id, "battery", 1,
+            f"step:{self.recipe.recipe_id}:{self.recipe.version}", self.recipe.digest)
+        review = SessionServiceReview(1, identity.session_id, identity.battery_id,
+            "recovery", identity.recipe_scope)
+        budget = ReviewedRecipeBudget(identity, review, lambda _: None, None)
+        session = RecipeSession(self.recipe, self.identity,
+            RunnerState(budget_identity=identity))
+        with tempfile.TemporaryDirectory() as td:
+            state, journal = Path(td)/"runner.json", Path(td)/"journal.jsonl"
+            ledger = SimpleNamespace(halt=None, retirement=None)
+            with patch("application.recovery_budget_store.read_budget",
+                       new_callable=AsyncMock, return_value=(0, ledger)) as read, patch(
+                 "application.recovery_budget_store.halt_budget",
+                 new_callable=AsyncMock,
+                 side_effect=[OSError("synthetic db failure"), (1, ledger)]) as halt:
+                self.assertTrue(await request_durable_recipe_stop(
+                    session, reason="operator", state_path=state, journal_path=journal,
+                    reviewed_budget=budget))
+                self.assertFalse(await request_durable_recipe_stop(
+                    session, reason="retry", state_path=state, journal_path=journal,
+                    reviewed_budget=budget))
+                self.assertEqual(read.await_count, 2)
+                self.assertEqual(halt.await_count, 2)
+            port = FakePort()
+            with self.assertRaisesRegex(RuntimeError, "replay prohibited"):
+                await advance_durable_recipe_session(RecipeSession(self.recipe, self.identity),
+                    port=port, now_s=100, measurements={},
+                    safety_context=SafetyContext(), state_path=state,
+                    journal_path=journal)
+            self.assertEqual(port.calls, [])
+
+    async def test_reviewed_set_without_stop_journal_cannot_call_port(self):
+        from runtime.charge.evidence.service_assessment import SessionServiceReview
+        from runtime.charge.strategy.recovery_budget_ledger import BudgetIdentity
+        from application.recovery_budget_runner import ReviewedRecipeBudget
+        identity = BudgetIdentity(self.identity.session_id, "battery", 1,
+            f"step:{self.recipe.recipe_id}:{self.recipe.version}", self.recipe.digest)
+        review = SessionServiceReview(1, identity.session_id, identity.battery_id,
+            "recovery", identity.recipe_scope)
+        budget = ReviewedRecipeBudget(identity, review, lambda _: None, None)
+        with tempfile.TemporaryDirectory() as td:
+            port = FakePort()
+            with self.assertRaisesRegex(RuntimeError, "durable STOP journal"):
+                await advance_durable_recipe_session(RecipeSession(self.recipe, self.identity),
+                    port=port, now_s=100, measurements={},
+                    safety_context=SafetyContext(), state_path=Path(td)/"runner.json",
+                    reviewed_budget=budget)
+            self.assertEqual(port.calls, [])

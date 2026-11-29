@@ -188,6 +188,12 @@ async def _stop_exact_session(app: Any, expected_token: str) -> tuple[bool, str]
         hard_stop = getattr(app, "_hard_stop_charge", None)
         if not callable(hard_stop):
             return False, "AUTO stop недоступен: verified hard-stop path не установлен."
+        # Capture only the current exact recipe binding before the ordinary
+        # hard-stop retires its controller state. No journal/DB I/O before OFF.
+        from application.recipe_operator_stop_observer import (
+            capture_auto_recipe_stop_binding, record_after_owner_auto_stop,
+        )
+        stopped_recipe = capture_auto_recipe_stop_binding(app, expected_token=expected_token)
         stop_started_at = time.monotonic()
         try:
             await hard_stop()
@@ -201,6 +207,7 @@ async def _stop_exact_session(app: Any, expected_token: str) -> tuple[bool, str]
             if (off_unverified and await _retire_auto_after_unconfirmed_off(
                     app, expected_token=expected_token,
                     stop_started_at=stop_started_at)):
+                await record_after_owner_auto_stop(stopped_recipe, reason="operator_stop_native_off")
                 return True, (
                     "AUTO-сессия завершена по свежим Native R18/OFF и I=0; "
                     "неподтверждённая команда OFF остаётся в containment: "
@@ -211,6 +218,9 @@ async def _stop_exact_session(app: Any, expected_token: str) -> tuple[bool, str]
             return False, f"AUTO stop не завершён: {type(exc).__name__}: {exc}"
         if _auto_active(app):
             return False, "Output stop вернулся без ошибки, но AUTO authority остался активен."
+        # Physical OFF has already completed through the existing owner.
+        # Journal/SQLite failure here must never change that STOP result.
+        await record_after_owner_auto_stop(stopped_recipe, reason="operator_stop_verified_off")
         clear = getattr(app, "_clear_manual_off", None)
         if callable(clear):
             clear()

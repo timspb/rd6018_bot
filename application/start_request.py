@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Mapping
+from typing import TYPE_CHECKING, Any, Mapping
 
 from pb_domain import BatteryCondition, BatteryIdentity, ChargeIntent
 from recipe_engine import RecipeEnvelope
+
+if TYPE_CHECKING:
+    from runtime.charge.evidence.service_assessment import ServiceAssessment
 
 
 class StartIntentValidator:
@@ -71,6 +74,7 @@ class StartPreflightResult:
     chemistry: str = ""
     battery_identity: BatteryIdentity | None = None
     telemetry_evidence: Mapping[str, Any] = field(default_factory=dict)
+    service_assessment: ServiceAssessment | None = None
 
 
 @dataclass(frozen=True)
