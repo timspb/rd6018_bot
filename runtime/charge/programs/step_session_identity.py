@@ -1,7 +1,7 @@
 """Pinned step-recipe identity in the canonical session; never a resume grant."""
 from __future__ import annotations
 from dataclasses import dataclass, asdict
-from runtime.charge.programs.recipe_schema import Recipe
+from runtime.charge.programs.recipe_schema import Recipe, recipe_content_digest
 
 SESSION_KEY = "step_recipe_selection_v1"
 
@@ -30,6 +30,8 @@ class StepSessionIdentity:
 def bind_step_session(host,recipe: Recipe) -> StepSessionIdentity:
     if not isinstance(recipe,Recipe):
         raise ValueError("pinned recipe required")
+    if recipe_content_digest(recipe.recipe_id,recipe.version,recipe.steps)!=recipe.digest:
+        raise ValueError("step recipe content changed")
     return StepSessionIdentity(host._v2_trace_session_id,host._v2_battery_id,
                                recipe.recipe_id,recipe.version,recipe.digest)
 

@@ -69,3 +69,17 @@ class LostBindingTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(actions["turn_off"])
         self.assertNotIn("turn_on",actions)
         self.assertEqual(actions["log_event"],"RECIPE_STOP | DATA_INVALID")
+
+    async def test_mutated_recipe_body_cannot_reuse_cached_digest(self):
+        host,recipe=fixture()
+        from application.recipe_existing_session import ExistingRecipeBinding
+        from application.recipe_session_lifecycle import RecipeSession
+        from application.recipe_execution_adapter import RecipeExecutionIdentity
+        from application.execution_intent.models import SafetyContext
+        host._existing_recipe_execution_binding=ExistingRecipeBinding(
+            RecipeSession(recipe,RecipeExecutionIdentity(host._v2_trace_session_id,"trace")),
+            object(),SafetyContext(),15.5,"unused")
+        recipe.steps[0]["params"]["voltage_v"]=14.9
+        actions=await run_charge_session_tick(host,14.5,1.,25.,True,0.,True)
+        self.assertTrue(actions["turn_off"])
+        self.assertEqual(actions["log_event"],"RECIPE_STOP | DATA_INVALID")

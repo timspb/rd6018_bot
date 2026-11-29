@@ -82,7 +82,12 @@ def parse_recipe(document: Mapping[str, Any], *,
                 raise ValueError(f"step {index}: timed step already has a finite duration")
             step["timeout_seconds"] = _number(raw["timeout_seconds"], "timeout_seconds", positive=True)
         normalized.append(step)
-    canonical = {"id": recipe_id, "version": version, "steps": normalized}
-    payload = json.dumps(canonical, sort_keys=True, separators=(",", ":"))
     return Recipe(recipe_id, version, tuple(normalized),
-                  sha256(payload.encode("utf-8")).hexdigest())
+                  recipe_content_digest(recipe_id,version,normalized))
+
+
+def recipe_content_digest(recipe_id,version,steps):
+    """Same canonical content identity used by parsing and live binding."""
+    canonical = {"id": recipe_id, "version": version, "steps": steps}
+    payload = json.dumps(canonical, sort_keys=True, separators=(",", ":"),allow_nan=False)
+    return sha256(payload.encode("utf-8")).hexdigest()

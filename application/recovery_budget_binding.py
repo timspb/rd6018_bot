@@ -127,6 +127,13 @@ def validate_reviewed_step_reservation(ledger, proposal, recipe):
     if consumed>=len(active) or proposal.phase_id!=active[consumed][0]:
         raise ValueError("budget_step_sequence_mismatch")
     step=active[consumed][1]
+    from runtime.charge.programs.recipe_dispatch import propose_action
+    from runtime.charge.programs.recipe_engine import StepDecision, StepState
+    index=int(active[consumed][0].split(":")[1])
+    expected=propose_action(recipe,StepDecision(
+        StepState(recipe.digest,index,0.),False,False,"set",dict(step["params"])))
+    if proposal.operation_id!=expected.action_id:
+        raise ValueError("budget_action_identity_mismatch")
     params=step["params"]
     if (proposal.enforced_voltage_upper_v<params["voltage_v"]
             or proposal.enforced_current_upper_a<params["current_a"]):
