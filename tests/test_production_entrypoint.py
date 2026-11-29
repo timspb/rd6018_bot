@@ -398,9 +398,16 @@ class V2EntrypointTests(unittest.TestCase):
 
     def test_charge_mode_copy_matches_normal_full_auto_contract(self):
         text = production_runtime._charge_modes_text()
-        self.assertIn("Обычный — штатный полный автоматический заряд", text)
-        self.assertIn("recovery/Mix выполняются только по критериям", text)
-        self.assertNotIn("без автоматического HV/Mix", text)
+        self.assertIn("Выберите тип аккумулятора", text)
+        self.assertNotIn("\n\n", text)
+        self.assertLessEqual(len(text.splitlines()), 3)
+        from ui_support import build_program_preview
+        from pb_domain import ChargeIntent
+        normal = build_program_preview(profile="Ca/Ca", capacity_ah=72, intent=ChargeIntent.NORMAL).text
+        diagnostic = build_program_preview(profile="Ca/Ca", capacity_ah=72, intent=ChargeIntent.DIAGNOSTIC).text
+        self.assertIn("Восстановление и MIX — при необходимости.", normal)
+        self.assertNotIn("Высоковольтный этап: запрещён", normal)
+        self.assertIn("Высоковольтный этап: запрещён", diagnostic)
 
     def test_active_managed_dashboard_uses_session_bound_stop_not_legacy_toggle(self):
         # Temporarily present a normal managed session to the final semantic keyboard.

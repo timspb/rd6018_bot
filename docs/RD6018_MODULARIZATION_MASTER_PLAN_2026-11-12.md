@@ -4541,3 +4541,15 @@ See docs/acceptance/SLOT29_ACTIVATION_20261129.md. Owner authorized and D145 COM
 ## 2026-11-29 - owner decision: separate main integration from physical acceptance
 
 The owner explicitly removed the P9 restriction on merging the accepted source into main before P3/P8 physical completion. Main is the canonical development/source baseline, not a certificate of physical acceptance. PR #189 is authorized for source integration and obsolete remote branch cleanup, preserving all ancestry and the independent research/pb-acid-nir branch. Installed node104 slot29 remains 181be822; subsequent documentation commits do not require deployment. All unfinished P3/P8 physical tests and safety requirements remain open and unchanged, including fresh Native evidence, independent OFF, 900 s lease, R16 policy, supervised energized tests and separate authorization for hardware actions. Historical merge HOLD statements describe earlier decisions and are superseded only with respect to Git integration. No physical gate is marked PASS by this decision.
+
+## Обязательное закрытие каждого релиза (решение владельца, 2026-11-29)
+
+Релиз не считается завершённым после одной установки. После успешного деплоя выполнить единый цикл без дополнительного запроса:
+1. Проверить установленную версию, работоспособность, журнал, фактическое состояние RD по Native API; не запускать заряд ради уборки. При активной сессии не нарушать её работу.
+2. Провести инвентаризацию node104: удалить только доказанно неактивные старые слоты, временные кандидаты, промежуточные файлы и отработанные тестовые материалы. Сохранить текущую рабочую версию, один проверенный предыдущий резерв отката, необходимые журналы транзакций, состояние, конфигурацию, данные АКБ и секреты.
+3. Привести в порядок HOME-PC и локальный репозиторий: убрать ненужные промежуточные сборки, кэши, тестовые артефакты и дубли, не создавать архивы ради архивов. Не удалять незавершённую чужую работу, действующие материалы НИР или единственные необходимые доказательства.
+4. Актуализировать AGENTS, канон, планы (если изменились), RUNBOOK и CURRENT_CHECKPOINT: точная установленная версия, приёмка, оставшиеся ограничения, результат уборки и ближайшая задача. Старые записи — история, не текущий статус.
+5. Синхронизировать main с GitHub, проверить чистый Git, разобрать завершённые PR и ненужные ветки. Постоянные ветки — main и research/pb-acid-nir. НИР не изменять. Не переписывать историю Git.
+6. Повторно проверить работу сервиса, наличие рабочего отката, свободное место и отсутствие лишних незавершённых операций. Зафиксировать фактический итог. При блокере релиз не считать полностью закрытым.
+
+Процедура использует действующих владельцев деплоя и приёмки; не вводит новых разрешений, подписей, блокировок или менеджеров. Физические испытания и защиты не заменяются уборкой. Документальные коммиты после установки не требуют повторного деплоя неизменённого исполняемого кода.
