@@ -478,9 +478,15 @@ async def record_service_review(
     return review_id
 
 
-async def latest_service_review(battery_id: str) -> Optional[StoredServiceReview]:
+async def latest_service_review(battery_id: str, *, db=None) -> Optional[StoredServiceReview]:
     """Read current registry and latest assessment in the same SQL snapshot."""
-    db = await get_db()
+    if db is None:
+        db = await get_db()
+    # Transaction callers may use a dedicated connection to the same DB.
+    # Leave the caller's transaction and connection ownership unchanged.
+    if db.row_factory is None:
+        import aiosqlite
+        db.row_factory = aiosqlite.Row
     async with db.execute(
         """SELECT b.*, r.id AS review_id, r.reviewed_at, r.battery_snapshot,
                   r.intent AS review_intent, r.recipe_scope, r.evidence_json
@@ -495,6 +501,9 @@ async def latest_service_review(battery_id: str) -> Optional[StoredServiceReview
     payload["function"] = FunctionalAssessment(payload["function"])
     if payload.get("desulfation_domain") is not None:
         payload["desulfation_domain"] = DesulfationResearchDomain(**payload["desulfation_domain"])
+    if payload.get("reviewed_budget") is not None:
+        from runtime.charge.evidence.reviewed_budget_plan import reviewed_budget_from_document
+        payload["reviewed_budget"] = reviewed_budget_from_document(payload["reviewed_budget"])
     return StoredServiceReview(
         review_id=int(row["review_id"]), reviewed_at=float(row["reviewed_at"]),
         identity=BatteryIdentity(row["battery_id"], BatteryChemistry(row["chemistry"]),

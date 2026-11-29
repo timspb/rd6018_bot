@@ -48,7 +48,9 @@ def settlement_from_off_receipt(*, operation_id: str, receipt, native_report,
                 or observed_monotonic-timestamp>DEFAULT_CRITICAL_MAX_AGE_S):
             return unknown()
         return OffSettlement(operation_id,elapsed,True,
-            f"native-off:{receipt.request_id}:generation={receipt.connection_generation}:callback={timestamp}")
+            f"native-off:{receipt.request_id}:generation={receipt.connection_generation}:callback={timestamp}",
+            receipt_key=f"{receipt.connection_generation}:{receipt.request_id}",
+            request_started_elapsed_s=request_started_monotonic-origin_monotonic)
     except (AttributeError,TypeError,ValueError,OverflowError):
         return unknown()
 

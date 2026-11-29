@@ -59,6 +59,17 @@ class PhaseLimits:
             raise ValueError("invalid phase identity")
 
 
+def validate_plan_limits(program: ScopeLimits, phases: tuple[PhaseLimits,...]):
+    if (not isinstance(program,ScopeLimits) or type(phases) is not tuple or not phases
+            or any(not isinstance(p,PhaseLimits) for p in phases)
+            or len({p.phase_id for p in phases})!=len(phases)):
+        raise ValueError("invalid immutable program plan")
+    for p in phases:
+        if (p.limits.domain.max_voltage_v>program.domain.max_voltage_v
+                or p.limits.domain.max_current_a>program.domain.max_current_a):
+            raise ValueError("phase outside program electrical domain")
+
+
 @dataclass(frozen=True)
 class BudgetPlan:
     identity: BudgetIdentity
@@ -66,15 +77,9 @@ class BudgetPlan:
     phases: tuple[PhaseLimits,...]
 
     def __post_init__(self):
-        if (not isinstance(self.identity,BudgetIdentity) or not isinstance(self.program,ScopeLimits)
-                or type(self.phases) is not tuple or not self.phases
-                or any(not isinstance(p,PhaseLimits) for p in self.phases)
-                or len({p.phase_id for p in self.phases})!=len(self.phases)):
-            raise ValueError("invalid immutable program plan")
-        for p in self.phases:
-            if (p.limits.domain.max_voltage_v>self.program.domain.max_voltage_v
-                    or p.limits.domain.max_current_a>self.program.domain.max_current_a):
-                raise ValueError("phase outside program electrical domain")
+        if not isinstance(self.identity,BudgetIdentity):
+            raise ValueError("invalid budget identity")
+        validate_plan_limits(self.program,self.phases)
 
 
 @dataclass(frozen=True)
@@ -122,10 +127,14 @@ class OffSettlement:
     at: ElapsedBounds | None
     verified_off: bool
     evidence_reference: str
+    receipt_key: str | None = None
+    request_started_elapsed_s: float | None = None
 
     def __post_init__(self):
         if (not _text(self.operation_id) or type(self.verified_off) is not bool
                 or not isinstance(self.evidence_reference,str)
+                or (self.receipt_key is not None and not _text(self.receipt_key))
+                or (self.request_started_elapsed_s is not None and not _number(self.request_started_elapsed_s))
                 or (self.at is not None and not isinstance(self.at,ElapsedBounds))):
             raise ValueError("invalid settlement")
 
@@ -156,11 +165,12 @@ class BudgetLedger:
     entries: tuple[ReservationEntry,...] = ()
     invalid_reason: str | None = None
     retirement: ProgramRetirement | None = None
+    reviewed: bool = False
 
     def __post_init__(self):
         if (not isinstance(self.plan,BudgetPlan) or not isinstance(self.origin,ElapsedBounds)
                 or self.origin.lower_s!=0 or self.origin.upper_s!=0
-                or not _text(self.initial_off_reference)):
+                or not _text(self.initial_off_reference) or type(self.reviewed) is not bool):
             raise ValueError("pre-exposure origin and OFF proof required")
 
     @property
@@ -249,9 +259,17 @@ def settle_exposure(ledger: BudgetLedger, settlement: OffSettlement) -> BudgetLe
             or not _same_clock(ledger,settlement.at)):
         reason="unknown_exposure_or_off"
     elif any(e.settlement is not None and e.settlement.verified_off
-             and e.settlement.evidence_reference==settlement.evidence_reference
+             and (e.settlement.evidence_reference==settlement.evidence_reference
+                  or (settlement.receipt_key is not None
+                      and e.settlement.receipt_key==settlement.receipt_key))
              for e in ledger.entries[:-1]):
         reason="off_evidence_replayed"
+    elif ledger.reviewed and (settlement.receipt_key is None
+                             or settlement.request_started_elapsed_s is None):
+        reason="typed_off_evidence_missing"
+    elif (settlement.request_started_elapsed_s is not None
+          and settlement.request_started_elapsed_s<pending.at.upper_s):
+        reason="off_request_predates_reservation"
     elif settlement.at.upper_s-pending.at.lower_s>pending.through_off_upper_s:
         reason="reservation_exposure_overrun"
     return replace(ledger,entries=ledger.entries[:-1]+(ReservationEntry(pending,settlement),),

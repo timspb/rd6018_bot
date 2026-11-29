@@ -6,6 +6,7 @@ from enum import Enum
 
 from pb_domain import BatteryIdentity, ChargeIntent
 from runtime.charge.strategy.desulfation import DesulfationResearchDomain
+from runtime.charge.evidence.reviewed_budget_plan import ReviewedBudgetPlan
 
 
 class TerminationReason(str, Enum):
@@ -116,6 +117,7 @@ class ServiceReviewEvidence:
     domain_reference: str = ""
     defect_reference: str = ""
     desulfation_domain: DesulfationResearchDomain | None = None
+    reviewed_budget: ReviewedBudgetPlan | None = None
 
     def __post_init__(self):
         if not isinstance(self.function, FunctionalAssessment):
@@ -134,6 +136,13 @@ class ServiceReviewEvidence:
             if (not self.domain_reference.strip()
                     or self.desulfation_domain.evidence_reference != self.domain_reference):
                 raise ValueError("numeric DESULF domain must refer to reviewed domain evidence")
+        if self.reviewed_budget is not None:
+            if not isinstance(self.reviewed_budget,ReviewedBudgetPlan) or self.desulfation_domain is None:
+                raise ValueError("complete budget requires reviewed numeric DESULF domain")
+            if any(p.limits.domain!=self.desulfation_domain
+                   for p in self.reviewed_budget.phases
+                   if p.phase_id in self.reviewed_budget.desulfation_phase_ids):
+                raise ValueError("DESULF phase differs from reviewed domain")
         if self.function is not FunctionalAssessment.UNKNOWN and not self.function_reference.strip():
             raise ValueError("functional assessment requires evidence")
         if self.history_kind != "unknown" and not self.history_reference.strip():

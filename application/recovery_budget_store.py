@@ -6,13 +6,15 @@ unrelated history writes using database.get_db(). Return only after commit.
 This is a software ledger, not a physical authorization or restore path.
 """
 from __future__ import annotations
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import json
 import aiosqlite
 import database
-from runtime.charge.strategy.recovery_budget import DesulfationResearchDomain
+from runtime.charge.evidence.reviewed_budget_plan import (
+    scope_limits_from_document,phase_limits_from_document,
+)
 from runtime.charge.strategy.recovery_budget_ledger import (
-    BudgetIdentity,ScopeLimits,PhaseLimits,BudgetPlan,ElapsedBounds,
+    BudgetIdentity,BudgetPlan,ElapsedBounds,
     ExposureReservation,OffSettlement,BudgetLedger,ProgramRetirement,
     reserve_exposure,settle_exposure,retire_program,
 )
@@ -35,20 +37,16 @@ def _encode(value):
     return json.dumps(asdict(value),sort_keys=True,separators=(",",":"),allow_nan=False)
 
 
-def _limits(data):
-    return ScopeLimits(DesulfationResearchDomain(**data["domain"]),
-                       data["max_wall_s"],data["max_attempts"])
-
-
 def _initial(payload):
     d=json.loads(payload)
-    if set(d)!={"plan","origin","initial_off_reference","entries","invalid_reason","retirement"} or d["entries"] or d["invalid_reason"] is not None or d["retirement"] is not None:
+    expected={"plan","origin","initial_off_reference","entries","invalid_reason","retirement"}
+    if set(d) not in (expected,expected|{"reviewed"}) or d["entries"] or d["invalid_reason"] is not None or d["retirement"] is not None:
         raise ValueError("invalid ledger origin")
     plan=d["plan"]
     return BudgetLedger(
-        BudgetPlan(BudgetIdentity(**plan["identity"]),_limits(plan["program"]),
-                   tuple(PhaseLimits(p["phase_id"],_limits(p["limits"])) for p in plan["phases"])),
-        ElapsedBounds(**d["origin"]),d["initial_off_reference"])
+        BudgetPlan(BudgetIdentity(**plan["identity"]),scope_limits_from_document(plan["program"]),
+                   tuple(phase_limits_from_document(p) for p in plan["phases"])),
+        ElapsedBounds(**d["origin"]),d["initial_off_reference"],reviewed=d.get("reviewed",False))
 
 
 def _reservation(payload):
@@ -96,20 +94,49 @@ async def _begin(db):
     await db.execute(_REVIEW_INDEX)
 
 
-async def create_budget(ledger: BudgetLedger):
+async def _insert_initial(db, ledger: BudgetLedger):
     if ledger.entries or ledger.invalid_reason is not None or ledger.retirement is not None:
         raise ValueError("only a new pre-exposure ledger can be created")
+    identity=ledger.plan.identity
+    async with db.execute(f"""SELECT r.session_id FROM {_TABLE} r
+         WHERE r.battery_id=? AND r.revision=(SELECT MAX(s.revision) FROM {_TABLE} s
+         WHERE s.session_id=r.session_id) AND r.event!='RETIRE' LIMIT 1""",
+         (identity.battery_id,)) as cursor:
+        if await cursor.fetchone() is not None:
+            raise ValueError("previous battery budget not retired")
+    await db.execute(f"INSERT INTO {_TABLE}(session_id,revision,battery_id,review_id,event,payload) VALUES (?,0,?,?,'BEGIN',?)",
+                     (identity.session_id,identity.battery_id,identity.review_id,_encode(ledger)))
+
+
+async def create_budget(ledger: BudgetLedger):
+    """Low-level journal primitive. No review check or physical admission."""
+    if ledger.reviewed:
+        raise ValueError("reviewed ledger requires current binding")
     async with aiosqlite.connect(database.DB_PATH) as db:
         await _begin(db)
-        identity=ledger.plan.identity
-        async with db.execute(f"""SELECT r.session_id FROM {_TABLE} r
-             WHERE r.battery_id=? AND r.revision=(SELECT MAX(s.revision) FROM {_TABLE} s
-             WHERE s.session_id=r.session_id) AND r.event!='RETIRE' LIMIT 1""",
-             (identity.battery_id,)) as cursor:
-            if await cursor.fetchone() is not None:
-                raise ValueError("previous battery budget not retired")
-        await db.execute(f"INSERT INTO {_TABLE}(session_id,revision,battery_id,review_id,event,payload) VALUES (?,0,?,?,'BEGIN',?)",
-                         (identity.session_id,identity.battery_id,identity.review_id,_encode(ledger)))
+        await _insert_initial(db,ledger)
+        await db.commit()
+    return 0,ledger
+
+
+async def _require_current_binding(db, plan, session_review, selected_recipe, selected_native):
+    from application.recovery_budget_binding import check_budget_binding
+    checked=await check_budget_binding(plan,session_review=session_review,
+                   selected_recipe=selected_recipe,selected_native=selected_native,db=db)
+    if not checked.valid:
+        raise ValueError(checked.reason)
+
+
+async def create_reviewed_budget(ledger: BudgetLedger, *, session_review, selected_recipe, selected_native=None):
+    """Record only the exact current reviewed plan, atomically with registry read.
+
+    No physical timing proof or ON grant; the execution owner still owns those.
+    """
+    async with aiosqlite.connect(database.DB_PATH) as db:
+        await _begin(db)
+        await _require_current_binding(db,ledger.plan,session_review,selected_recipe,selected_native)
+        ledger=replace(ledger,reviewed=True)
+        await _insert_initial(db,ledger)
         await db.commit()
     return 0,ledger
 
@@ -120,7 +147,7 @@ async def read_budget(identity: BudgetIdentity):
         return await _read(db,identity)
 
 
-async def _advance(identity,expected_revision,event,value):
+async def _advance(identity,expected_revision,event,value, *, binding=None):
     if type(expected_revision) is not int or expected_revision<0:
         raise ValueError("expected revision required")
     async with aiosqlite.connect(database.DB_PATH) as db:
@@ -129,6 +156,10 @@ async def _advance(identity,expected_revision,event,value):
         if revision!=expected_revision:
             raise ValueError("budget revision conflict; reconcile, never resend")
         if event=="RESERVE":
+            if ledger.reviewed != (binding is not None):
+                raise ValueError("reservation must preserve reviewed ledger mode")
+            if binding is not None:
+                await _require_current_binding(db,ledger.plan,*binding)
             updated=reserve_exposure(ledger,value)
         elif event=="SETTLE":
             updated=settle_exposure(ledger,value)
@@ -144,6 +175,13 @@ async def _advance(identity,expected_revision,event,value):
 
 async def reserve_budget(identity,expected_revision,proposal: ExposureReservation):
     return await _advance(identity,expected_revision,"RESERVE",proposal)
+
+
+async def reserve_reviewed_budget(identity,expected_revision,proposal: ExposureReservation, *,
+                                  session_review,selected_recipe,selected_native=None):
+    """Same journal revision transaction; superseded review cannot reserve."""
+    return await _advance(identity,expected_revision,"RESERVE",proposal,
+                          binding=(session_review,selected_recipe,selected_native))
 
 
 async def settle_budget(identity,expected_revision,settlement: OffSettlement):

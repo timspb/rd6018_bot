@@ -18,12 +18,13 @@ class BudgetBindingCheck:
 
 
 async def check_budget_binding(plan: BudgetPlan, *, session_review: SessionServiceReview,
-                               selected_recipe, selected_native) -> BudgetBindingCheck:
+                               selected_recipe, selected_native, db=None) -> BudgetBindingCheck:
     """Check provenance only, never validate physical enforcement or grant START.
 
     No default plan, no automatic manufacture of reviewed phase limits.
-    Current service review documents only the DESULF domain; the complete
-    phase/program plan still needs independent review and physical bounds.
+    Require the complete recorded plan, not a caller-selected set of limits.
+    This slice checks finite step recipes only; native stage coverage and
+    enforceable physical containment remain separate admission requirements.
     """
     def deny(reason):
         return BudgetBindingCheck(False,reason)
@@ -59,7 +60,7 @@ async def check_budget_binding(plan: BudgetPlan, *, session_review: SessionServi
             digest=pinned.digest
         if scope!=identity.recipe_scope or digest!=identity.recipe_digest:
             return deny("budget_recipe_identity_mismatch")
-        record=await latest_service_review(identity.battery_id)
+        record=await latest_service_review(identity.battery_id,db=db) if db is not None else await latest_service_review(identity.battery_id)
         if (record is None or not record.current or record.review_id!=identity.review_id
                 or record.recipe_scope!=scope or record.intent.value!=session_review.intent
                 or record.intent not in (ChargeIntent.RECOVERY,ChargeIntent.CONDITIONING)
@@ -70,15 +71,39 @@ async def check_budget_binding(plan: BudgetPlan, *, session_review: SessionServi
             if chemistry_for_profile(pinned.profile) is not record.identity.chemistry:
                 return deny("budget_recipe_chemistry_mismatch")
         domain=record.evidence.desulfation_domain
-        phase=next((p for p in plan.phases if p.phase_id=="desulf"),None)
-        if domain is None or phase is None or phase.limits.domain!=domain:
-            return deny("budget_desulf_domain_mismatch")
+        reviewed=record.evidence.reviewed_budget
+        if domain is None or reviewed is None:
+            return deny("complete_reviewed_budget_missing")
+        if reviewed.bind(identity)!=plan:
+            return deny("budget_plan_differs_from_review")
+        if selected_native is not None:
+            # Existing native completion can enter unbounded Storage; a draft
+            # digest is not proof of exhaustive stage/budget coverage.
+            return deny("native_budget_phase_coverage_unestablished")
+        from runtime.charge.programs.recipe_preflight import inspect_recipe
+        if not inspect_recipe(pinned).admissible_structure or pinned.steps[0]["action"]!="set":
+            return deny("budget_recipe_unbounded_or_not_startable")
+        active={f"step:{n}":step for n,step in enumerate(pinned.steps) if step["action"]=="set"}
+        if set(active)!={p.phase_id for p in plan.phases}:
+            return deny("budget_active_step_coverage_mismatch")
         envelope=select_recipe_envelope(ChargeContext(identity=record.identity,
                                   intent=record.intent,condition=record.condition))
         if (domain.max_voltage_v>envelope.voltage_ceiling_v
                 or domain.max_current_a>envelope.hv_current_limit_a):
             return deny("budget_domain_outside_existing_envelope")
+        if (plan.program.domain.max_voltage_v>envelope.voltage_ceiling_v
+                or plan.program.domain.max_current_a>max(envelope.main_current_limit_a,envelope.hv_current_limit_a)):
+            return deny("budget_program_outside_existing_envelope")
+        for phase in plan.phases:
+            d=phase.limits.domain
+            desulf=phase.phase_id in reviewed.desulfation_phase_ids
+            ceiling_v=envelope.voltage_ceiling_v if desulf else envelope.main_voltage_ceiling_v
+            ceiling_i=envelope.hv_current_limit_a if desulf else envelope.main_current_limit_a
+            params=active[phase.phase_id]["params"]
+            if (d.max_voltage_v>ceiling_v or d.max_current_a>ceiling_i
+                    or params["voltage_v"]>d.max_voltage_v or params["current_a"]>d.max_current_a):
+                return deny("budget_step_outside_reviewed_phase")
         # This is deliberately not a positive physical admission.
-        return BudgetBindingCheck(True,"desulf_review_and_recipe_identity_match_only")
+        return BudgetBindingCheck(True,"complete_reviewed_step_plan_identity_match_only")
     except Exception:
         return deny("budget_binding_unavailable")
