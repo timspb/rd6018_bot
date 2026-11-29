@@ -40,9 +40,12 @@ class ReviewedRecipeBudget:
     identity: BudgetIdentity
     review: SessionServiceReview
     bounds_for: Callable
-    observed_off_for: Callable
+    observed_off_for: Callable | None
     # Supplied by existing clock/containment owner; no default physical bound.
     monitor_bounds: Callable | None = None
+    # Clock owner supplies origin and conservative elapsed at the captured
+    # observation time. No default; not a proof of bounded physical OFF.
+    off_clock: Callable | None = None
 
     async def check_tick(self,session):
         if session.identity.session_id!=self.identity.session_id or session.recipe.digest!=self.identity.recipe_digest:
@@ -90,7 +93,7 @@ class ReviewedRecipeBudget:
         # commit, immediately before returning to the existing dispatcher.
         await self.check_tick(session)
 
-    async def after_off(self, session, action_receipt):
+    async def after_off(self, session, action_receipt, *, captured=None):
         # OFF has already been requested using the ordinary port. Never gate
         # containment on a successful DB read, review or timing provider.
         if session.identity.session_id!=self.identity.session_id or session.recipe.digest!=self.identity.recipe_digest:
@@ -107,7 +110,14 @@ class ReviewedRecipeBudget:
         evidence=None
         if action_receipt.accepted and action_receipt.verified and action_receipt.output_off:
             try:
-                evidence=self.observed_off_for(action_receipt)
+                if self.off_clock is not None:
+                    from application.verified_off_observation import VerifiedOffObservation
+                    if isinstance(captured,VerifiedOffObservation):
+                        origin,elapsed=self.off_clock(captured.observed_monotonic)
+                        evidence=ObservedOff(captured.receipt,captured.native_report,
+                            captured.request_started_monotonic,captured.observed_monotonic,origin,elapsed)
+                elif self.observed_off_for is not None:
+                    evidence=self.observed_off_for(action_receipt)
             except Exception:
                 # Persist UNKNOWN rather than convert an observation failure
                 # to a successful settlement.

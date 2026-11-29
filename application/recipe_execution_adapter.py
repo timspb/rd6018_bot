@@ -17,7 +17,8 @@ class RecipeExecutionIdentity:
 async def execute_recipe_action(*, port: Any, pending: PendingAction,
                                 identity: RecipeExecutionIdentity,
                                 safety_context: SafetyContext,
-                                recipe_voltage_ceiling_v: float | None = None) -> ActionReceipt:
+                                recipe_voltage_ceiling_v: float | None = None,
+                                on_verified_off_observed=None) -> ActionReceipt:
     """Execute only within an externally admitted, already-active session.
 
     Setpoints never enable the output; OFF uses the existing verified OFF path.
@@ -44,7 +45,9 @@ async def execute_recipe_action(*, port: Any, pending: PendingAction,
         safety_context=safety_context,
     )
     if pending.operation == "off":
-        result = await port.disable(intent, identity=identity, reason="recipe_step_off")
+        options={} if on_verified_off_observed is None else {
+            "on_verified_off_observed":on_verified_off_observed}
+        result = await port.disable(intent, identity=identity, reason="recipe_step_off",**options)
     else:
         # Reuse the existing ExecutionPort for OFF -> ON; the transport/Safety
         # owner is intentionally not exposed to this recipe adapter.

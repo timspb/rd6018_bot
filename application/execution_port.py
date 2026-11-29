@@ -780,17 +780,33 @@ class ExecutionPort:
             final_targets_missing=missing,
         )
 
-    async def disable(self, intent: ExecutionIntent, *, identity: Any = None, reason: str = "requested_disable") -> ExecutionPortResult:
+    async def disable(self, intent: ExecutionIntent, *, identity: Any = None, reason: str = "requested_disable",
+                      on_verified_off_observed: Optional[Callable[[Any],None]] = None) -> ExecutionPortResult:
         # Verified OFF remains available for legacy/containment paths without
         # inventing a lifecycle identity. The audit explicitly records that gap.
+        from runtime.output.command_receipt_observation import begin_observation, reset_observation
+        observation,token=begin_observation() if on_verified_off_observed is not None else (None,None)
+        started=_time.monotonic()
         try:
             accepted = await self.request_verified_off()
             live = await self._execution_owner.get_all_live()
             output_off = self._output_is_off(live)
             verified = accepted and output_off
+            if verified and observation is not None:
+                try:
+                    from application.verified_off_observation import project_verified_off
+                    evidence=project_verified_off(self._execution_owner,observation,started)
+                    if evidence is not None:
+                        on_verified_off_observed(evidence)
+                except Exception:
+                    # Ancillary evidence cannot change containment semantics.
+                    pass
             return self._result(intent, identity, "disable", accepted, verified, reason if verified else "off_verification_failed")
         except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
             return self._result(intent, identity, "disable", False, False, type(exc).__name__)
+        finally:
+            if token is not None:
+                reset_observation(token)
 
     @staticmethod
     def _identity_valid(identity: Any) -> bool:

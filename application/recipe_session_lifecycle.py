@@ -68,12 +68,18 @@ async def advance_recipe_session(
         if budget_state_path is None:
             raise RuntimeError("reviewed budget requires durable runner path")
         await reviewed_budget.before_set(replace(session,state=result.state),budget_state_path)
+    captured=[]
+    options={}
+    if reviewed_budget is not None and result.command.operation=="off" and reviewed_budget.off_clock is not None:
+        options["on_verified_off_observed"]=captured.append
     receipt = await execute_recipe_action(
         port=port, pending=result.command, identity=session.identity,
         safety_context=safety_context, recipe_voltage_ceiling_v=recipe_voltage_ceiling_v,
+        **options,
     )
     if reviewed_budget is not None and result.command.operation=="off":
-        await reviewed_budget.after_off(replace(session,state=result.state),receipt)
+        await reviewed_budget.after_off(replace(session,state=result.state),receipt,
+                                        captured=captured[0] if len(captured)==1 else None)
     next_state = confirm(result.state, receipt, confirmed_at_s=now_s)
     persist_state(next_state)
     return RecipeSession(session.recipe, session.identity, next_state,

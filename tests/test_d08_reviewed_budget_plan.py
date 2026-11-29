@@ -240,6 +240,12 @@ class ReviewedPlanTests(unittest.IsolatedAsyncioTestCase):
                 rev,ledger=await read_budget(identity)
                 outer.assertIsNotNone(ledger.pending)
                 events.append("OFF")
+                callback=kwargs.get("on_verified_off_observed")
+                if callback is not None and len(events)==2:
+                    from application.verified_off_observation import VerifiedOffObservation
+                    data=off_observation(None)
+                    callback(VerifiedOffObservation(data.receipt,data.native_report,
+                        data.request_started_monotonic,data.observed_monotonic))
                 return SimpleNamespace(accepted=True,verified=True)
         elapsed=[0.]
         def bounds(pending):
@@ -251,7 +257,8 @@ class ReviewedPlanTests(unittest.IsolatedAsyncioTestCase):
                     "subscription_timestamp_monotonic":12.,"device_id":0,"key":10}),
                 10.,13.,0.,clock(13.))
         budget=ReviewedRecipeBudget(identity,binding,bounds,off_observation,
-                                    monitor_bounds=lambda:(clock(elapsed[0]),2.))
+                                    monitor_bounds=lambda:(clock(elapsed[0]),2.),
+                                    off_clock=lambda observed:(0.,clock(observed)))
         port=Port()
         session=RecipeSession(self.recipe,RecipeExecutionIdentity(identity.session_id,"trace"))
         async def tick_at(session,t,ctx=budget):
@@ -299,7 +306,7 @@ class ReviewedPlanTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(events,["SET","OFF","SET"])
         # The OFF operation must happen even when its proof provider is absent.
         with self.assertRaisesRegex(ValueError,"unknown_exposure_or_off"):
-            await tick_at(session,125.,replace(budget,observed_off_for=lambda _receipt:None))
+            await tick_at(session,125.)
         self.assertEqual(events,["SET","OFF","SET","OFF"])
         self.assertIsNotNone((await read_budget(identity))[1].invalid_reason)
         self.assertIsNotNone(load_runner(path,self.recipe).pending)
