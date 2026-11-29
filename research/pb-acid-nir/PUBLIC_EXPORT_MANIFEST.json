@@ -14,8 +14,8 @@
     },
     {
       "path": "docs/01_SOURCES.md",
-      "bytes": 51363,
-      "sha256": "2c285cdd838fceac97cebf896b1428802f0f26029e04cd3ddd5c0d68edbf133a"
+      "bytes": 51765,
+      "sha256": "0e7ca09fb163045d0c370ee2d765b202624273661ae4d4248be4b986e71a12fe"
     },
     {
       "path": "docs/02_EXPERIMENTS.md",
@@ -284,8 +284,8 @@
     },
     {
       "path": "docs/55_S5_CHARGE_CURRENT_CDF.md",
-      "bytes": 7231,
-      "sha256": "57ac33b270ea9f78d31407b751c00722c25e48e512243a0e2fe8e9b272a6d535"
+      "bytes": 7833,
+      "sha256": "a359a923142216e64247d41a518bf9154a218b5e6f175be26be4dce7a15a44ab"
     },
     {
       "path": "docs/56_S5_REFERENCE_CAPACITY_PROTOCOL.md",
@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 32736,
-      "sha256": "2ad458342b14ac4a0b0885476a7448fe29bc42dd0e1a8c713d2136ae868a4866"
+      "bytes": 33145,
+      "sha256": "fd641e82c87c8c70562620589f55e58bfd04db7b82e63a5ea1027c57f46b8088"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -329,8 +329,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 6672,
-      "sha256": "ab3ace0d35fba8eb464042cce0a83e413613bb2d1cbf0f205779d7bc6f69e052"
+      "bytes": 6857,
+      "sha256": "d4c7ec19f2f93fc975c3e2d8c90a6562de94c61dac1379c3bdc167e03b67b239"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -379,8 +379,8 @@
     },
     {
       "path": "docs/PRACTICAL_CHARGE_ENDPOINTS.md",
-      "bytes": 24118,
-      "sha256": "ed7a5650440bc8ad76e8efd62f7befa5ca37bf64106d111f6448aa91f53c0f75"
+      "bytes": 25509,
+      "sha256": "bc3591ea5c708edbad1de0f3243ec755a36cbfb51bffb7b6df059d14d1000247"
     },
     {
       "path": "docs/PRACTICAL_CHARGE_OBSERVABILITY.md",
@@ -399,8 +399,8 @@
     },
     {
       "path": "docs/PRACTICAL_OUTCOME_ASSESSMENT.md",
-      "bytes": 14413,
-      "sha256": "d30791cf8a389b9c96b45b3dfb64fdf8dfd84346beb8b33933d3c7e8e9aba4e5"
+      "bytes": 14813,
+      "sha256": "b99d3fe8808fc3bbc546585ac315e5ae5366ecc03befab603dd226bdf87c5eab"
     },
     {
       "path": "docs/PRACTICAL_RECOVERY_METHODS.md",
@@ -469,13 +469,13 @@
     },
     {
       "path": "tools/knowledge_index.py",
-      "bytes": 7797,
-      "sha256": "f0e9e1d7cbb960c396f5a5692efef29d7ee1e325993b25eef669f6a366bf126e"
+      "bytes": 8733,
+      "sha256": "05f914b200091629581c2b5a182416f118f365db607da0e63197acabfba936cb"
     },
     {
       "path": "tools/knowledge_index_test.py",
-      "bytes": 1959,
-      "sha256": "740d1cd938fc8634020c17e9c5e32e9670ae50c1442653f0a7e4c21ed0ee86d6"
+      "bytes": 2651,
+      "sha256": "e918de7870c8bc84ff761a46f2509f55e0a9677fcc3f701c8aeaf89d08dde095"
     },
     {
       "path": "tools/r11_capacity_analysis.py",

@@ -22,9 +22,18 @@ def main():
         assert 'Exclude from lead-acid' in k.detail(c,'S005')['limitation']
         assert k.detail(c,'missing') is None
         assert not k.search(c,'zzzznotabatterytermzzzz',5)
+        assert k.norm('1,90 С₀') == k.norm('1.9 C0')
+        assert k.norm('1.9 C') != k.norm('1.5 C')
+        assert 'crate1p9' not in k.norm('1.9 °C')
+        assert 'crate1p9' not in k.norm('1 9 C')
+        assert k.term_expr('Павлов 1,9 С')==k.term_expr('Pavlov 1.9 C')
+        assert [x['id'] for x in k.search(c,'Павлов fast charge',15)] == [x['id'] for x in k.search(c,'Pavlov fast charge',15)]
+        assert any(x['file']=='55_S5_CHARGE_CURRENT_CDF.md' for x in k.search(c,'Павлов 1,5 С',15))
+        for hit in k.search(c,'Павлов 1,9 С',50):
+            assert 'crate1p9' in k.norm(hit['statement']+' '+hit['limitation'])
         try:c.execute("DELETE FROM items")
         except sqlite3.OperationalError:pass
         else:raise AssertionError('read-only failed')
         assert not c.execute("SELECT count(*) FROM items WHERE file LIKE '%private%' OR file LIKE '%.jsonl%'").fetchone()[0]
-        print('KB_CHECKS_PASS',counts,'16 queries, exact IDs, source lines, negative query, read-only',round(time.perf_counter()-t,3),'s')
+        print('KB_CHECKS_PASS',counts,'16 queries plus rate/author regressions, exact IDs, source lines, negative query, read-only',round(time.perf_counter()-t,3),'s')
 if __name__=='__main__':main()

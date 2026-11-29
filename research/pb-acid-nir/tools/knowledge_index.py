@@ -24,11 +24,28 @@ ALIASES={
  'метрология':'метролог* calibration uncertainty калибров*',
  'бережок':'бережок* beregok berezhok zaryd10 beregok7',
  'киберпапа':'киберпап* cyberpapa zaryadakbin',
+ 'pavlov':'pavlov павлов павлова павловым',
+ 'павлов':'pavlov павлов павлова павловым',
+ 'павлова':'pavlov павлов павлова павловым',
+ 'павловым':'pavlov павлов павлова павловым',
  'main':'main tail',
  'mix':'mix перемешиван* equalization',
 }
 EXCLUDE={'CHANGELOG.md','CURRENT_CHECKPOINT.md','HANDOFF_NEW_CHAT.md','RUNBOOK.md','AGENTS.md','OPERATOR_METHODS.md','TELEGRAM_CONNECTOR.md','README.md','ROADMAP.md','CONCLUSIONS.md','KNOWLEDGE_START.md','KNOWLEDGE_SUPPLEMENT.md',MATRIX,'HYPOTHESES.md'}
-def norm(s):return s.casefold().replace('ё','е').replace('₄','4').replace('₂','2')
+# Search-only normalization. Preserve original statements and explicit C bases.
+# Bare C without a degree sign can still be ambiguous; inspect context.
+RATE=re.compile(r'(?<![\w.])([0-9]+(?:[.,][0-9]+)?)\s*[cс](0|5|10|20|n|nom)?(?![\w])')
+DECIMAL=re.compile(r'(?<![\w.])([0-9]+)[.,]([0-9]+)(?![\w.])')
+def rate_token(m):
+    v=m.group(1).replace(',','.')
+    a,_,b=v.partition('.')
+    a=str(int(a)); b=b.rstrip('0')
+    base=m.group(2)
+    return ' crate'+a+('p'+b if b else '')+(' cbase'+base if base else '')+' '
+def norm(s):
+    s=s.casefold().replace('ё','е').translate(str.maketrans('₀₁₂₃₄₅₆₇₈₉','0123456789'))
+    s=RATE.sub(rate_token,s)
+    return DECIMAL.sub(lambda m:' dec'+m.group(1)+'p'+m.group(2)+' ',s)
 def read(name):return (DOCS/name).read_text(encoding='utf-8-sig')
 def documents():
     return sorted(p for p in DOCS.glob('*.md') if p.is_file() and not p.is_symlink())
