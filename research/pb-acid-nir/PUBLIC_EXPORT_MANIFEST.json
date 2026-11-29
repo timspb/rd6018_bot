@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 39961,
-      "sha256": "01bc4f3e8aa4cf5a0fca388b77cddafcf02fc7e8e2ceb26f1ca1335d075130dc"
+      "bytes": 40165,
+      "sha256": "7d1a50d27a4b7e284d07c462e913712f0fefacb6b7b7e061a3b756efac323c3d"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -329,8 +329,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 2652,
-      "sha256": "1c2c0589bd07eb59b6a8bf69fe3d2c99aa9bc22db77860863a2465b8b21e9485"
+      "bytes": 2223,
+      "sha256": "d7d05e7f2d083f6ac15818bc933b612566c7d71ac7e1467b59828a47ba498b8e"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -354,8 +354,8 @@
     },
     {
       "path": "docs/INTEGRATION_RD6018.md",
-      "bytes": 8587,
-      "sha256": "7d3f69a9bf7dfe44118c09a43331f7b1031af111fceffa033e3a622507a48492"
+      "bytes": 9963,
+      "sha256": "6cb7c5301cabdb6cee2ef27e3ec6b82aed8103633c4cb0ea3df5e7365b012694"
     },
     {
       "path": "docs/KNOWLEDGE_START.md",
@@ -424,8 +424,8 @@
     },
     {
       "path": "docs/PRACTICAL_WORKFLOW.md",
-      "bytes": 23883,
-      "sha256": "d8f89fb951f6afb2cec4dffb38803ef779cb26c2291161b63130f8baac85d2ce"
+      "bytes": 24425,
+      "sha256": "f3bf57dd73b4ecdbcb15bccfbbe0b7400ea4cd6037c12a2b521c23080ad625c4"
     },
     {
       "path": "docs/README.md",
