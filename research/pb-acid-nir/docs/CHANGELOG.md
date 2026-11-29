@@ -274,3 +274,5 @@ D26 regression resolution: all nine existing optional-module tests PASS after te
 29.11.2026 D30: reviewed existing RD telemetry/analysis owners, reused D13 morphology/headroom/finalization and D18 arithmetic/service decisions via independent signed observation and assessment contracts. Seven scenario tests PASS with subcases, D13/D18 regression PASS. Identity and coverage retained, no actual input binding/physical proof or production changes.
 
 29.11.2026 D30.1: owner corrected misleading linear D30 diagram; explicit pre-START assessment, ongoing feedback and optional diagnostic intervention, independent protections/budget and final outcome. D31 must cover pre-action decisions/no-action/charge-only as well as combined modes. Existing D12/D18 canon unchanged; no production changes.
+
+29.11.2026 D30.2: active pulse/step diagnostics, primary source audit, explicit metrology and timing qualification, least-dose reviewed candidate selection, independent response features; 8 synthetic tests PASS plus D30/D18 regression. SAE PDF screenshot unavailable, extracted text only. No actual hardware qualification or production change.

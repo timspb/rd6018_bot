@@ -319,13 +319,13 @@
     },
     {
       "path": "docs/BW600_INTEGRATION_CONTRACT.md",
-      "bytes": 46926,
-      "sha256": "5b679bb69f8cc59dc69a2c38420806351c79bf90731020f2db70f0a902bb1ee5"
+      "bytes": 47485,
+      "sha256": "2120d4d4c6a708f4b247c94ce127900ec34ac34b36efe0c5d75ed6151c88c530"
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 51710,
-      "sha256": "5c7183464ac3252509f575dda02cf13a10e70674a9d69822e372c4e79d429ac6"
+      "bytes": 52055,
+      "sha256": "12ebd92e3d51b9158e0f7fc9c1555ac0b6696efa14eb6b3a5c1285f39bcf2f6f"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -334,8 +334,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 2375,
-      "sha256": "956e87a06ec5529dcf647e6318c4c31c7d57451e10bb332384ceb81d11d8b3d9"
+      "bytes": 2307,
+      "sha256": "aa63f73b0eb9b7dd4dcf565d3a53702fd440e84a054a93b32f26e5bb0d26d885"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -359,8 +359,8 @@
     },
     {
       "path": "docs/INTEGRATION_RD6018.md",
-      "bytes": 35630,
-      "sha256": "e15bd94005a9d1457a30589bf39a7774d102c0201f25aaf9bc399d645e04ed9c"
+      "bytes": 36016,
+      "sha256": "68619875004e35f074e92f16c853ef48f04ac89810d1ba5ed5773c4e34f1236e"
     },
     {
       "path": "docs/KNOWLEDGE_START.md",
@@ -376,6 +376,11 @@
       "path": "docs/OPERATOR_METHODS.md",
       "bytes": 17574,
       "sha256": "abd4f465bf416bb3e392cb600ef2da036ca34d592d544422c8c64a8d6e5ca43e"
+    },
+    {
+      "path": "docs/PRACTICAL_ACTIVE_DIAGNOSTICS.md",
+      "bytes": 13628,
+      "sha256": "e1a76fcf5024c4a7f227d102d34d88ba7ea92fc5f8b921da482bd2247ea40f28"
     },
     {
       "path": "docs/PRACTICAL_CHARGE_DECISIONS.md",
@@ -596,6 +601,21 @@
       "path": "tools/d29_snapshot_hooks.py",
       "bytes": 4461,
       "sha256": "1f9dbb2eb0e39c702e948ee1a2e60d324b24b49f9583d6646cec798442cc370e"
+    },
+    {
+      "path": "tools/d30_2_probe_selection.py",
+      "bytes": 2420,
+      "sha256": "f3a98f370a58f7dd5ebe01c1eef714b0c524f7e8444ab6976a1c29de26eb90d6"
+    },
+    {
+      "path": "tools/d30_2_pulse_features.py",
+      "bytes": 4460,
+      "sha256": "546758a2c78cefe8dcd25d90d3c7a8c8d241e3bf94cde6b505be4e18aebf69ed"
+    },
+    {
+      "path": "tools/d30_2_pulse_test.py",
+      "bytes": 3420,
+      "sha256": "bdd37160036f07fdd4c8b5d83c3b8d69d89a2a3c8ff3869597aa38325e07b492"
     },
     {
       "path": "tools/d30_analytics_test.py",
