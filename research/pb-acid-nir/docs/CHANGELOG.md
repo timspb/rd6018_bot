@@ -202,3 +202,5 @@ D11 (29.11.2026, решение владельца) — прикладное н�
 29.11.2026 — D12: адресный вопрос владельца о Бережок V1, два разрешенных Telegram-источника, 279 поисковых записей, выборочная проверка листов и графика; SG растет/выравнивается, уникальная эффективность импульсов не установлена, отрицательные наблюдения сохранены. НОЗ не фактическое U. Никаких изменений оборудования.
 
 29.11.2026 — D12: Pаяка original forum posts and operator strategies 205876/69815/148843/290544 reviewed, stepped amplitude and adaptive duration distinguished from manual end threshold; strategy graphic visually checked. No validated superiority or exact firmware, no new settings. FAQ outside D10 scope not read.
+
+29.11.2026 — D12: visually reviewed V1 original passport v2.01, archived hash; clarified actual impulse/duty/discharge control, invalid auto Ah/SOC/stock end indicator, capacity indication not control input, safety contradiction vs 3-1-3 and ambiguous mains recovery. Author indexed feedback details not independently verified. Local PDF renderer installed project-only; no hardware changes. Return to D12 synthesis.
