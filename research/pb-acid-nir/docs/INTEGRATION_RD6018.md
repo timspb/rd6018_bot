@@ -59,3 +59,5 @@ PRACTICAL_SERVICE_DECISIONS.md — D13.6/D13.7, D14 finite КТЦ, D15 signed gr
 
 ## D19 — BW600 adapter preparation
 See BW600_INTEGRATION_CONTRACT.md, exact upstream protocol/tuya source and existing RD owners at main 7e258db9. Independent offline codec/fake/contract tests in tools/d19_bw600_*.py; 576 interlock combinations PASS. No write transport, no main modifications, no physical admission. Existing ModuleManager, ExecutionPort and shared safety/recipe machinery remain owners. Future actual integration requires separate bounded source work and full paired emulator; actual FX acceptance remains open.
+
+D20: BW600_INTEGRATION_CONTRACT.md adds direct local WiFi proposal and USB setup/qualification, source audit, pure write codec/roundtrip and readback checks. Do not adopt upstream cached run or RX timestamp as physical OFF/fresh ADC; no replay ON after ambiguous loss. No raw arbitrary writes or CDC owner. Existing execution owner remains authoritative, D08 active WIP untouched. Actual integration and paired emulator remain distinct tasks.

@@ -319,13 +319,13 @@
     },
     {
       "path": "docs/BW600_INTEGRATION_CONTRACT.md",
-      "bytes": 7012,
-      "sha256": "47554b68632322520621b7f763dc7cdd2427d756adb590439c60d5497a3fcdf9"
+      "bytes": 11485,
+      "sha256": "c3a4494e9d05a804c4ce5b13a4cec1b0f7dd50f4b738f1495ca0d472f10b478b"
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 47159,
-      "sha256": "f238bdae6975a8822bcf1af378d25b672742d2816185d777ba35512f4d87aff3"
+      "bytes": 47561,
+      "sha256": "5299737050824f4f8408aa79944354df776b84fd2ddbb5b25caa057078999277"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -334,8 +334,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 2241,
-      "sha256": "5f5bed6cc5114ae47392ca561c7e299d1a14d370fa513541e70fdae2ef70fa9e"
+      "bytes": 2250,
+      "sha256": "b88559064d3ee302d4fdef5533ec70c55cd176fce5a238764f0bcfc1b56bdeef"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -359,8 +359,8 @@
     },
     {
       "path": "docs/INTEGRATION_RD6018.md",
-      "bytes": 30170,
-      "sha256": "6a4374a5f3724652dabe63d7268bdd4aeaa4ac2cc229e2bf352bcb76fef0ed98"
+      "bytes": 30614,
+      "sha256": "6947e47405b333ac3b3c3ecfc7bd99d2d8861264d6454a9fc3b97a03e30ea167"
     },
     {
       "path": "docs/KNOWLEDGE_START.md",
@@ -516,6 +516,16 @@
       "path": "tools/d19_bw600_test.py",
       "bytes": 6942,
       "sha256": "164ad86e7ac85ec45536dc1d586b8029057e57204fd69df518dedcd961c77c51"
+    },
+    {
+      "path": "tools/d20_bw600_commands.py",
+      "bytes": 3323,
+      "sha256": "c5812327a195f7f6e5447113b05cc766400ac74848fcbca4fe96785e167f1f58"
+    },
+    {
+      "path": "tools/d20_bw600_wire_test.py",
+      "bytes": 5961,
+      "sha256": "6bae1b476f0ad40fed1dc6de0e9d77b36c41ac1594e9ffa53867ffffaa00c7b7"
     },
     {
       "path": "tools/knowledge_index.py",
