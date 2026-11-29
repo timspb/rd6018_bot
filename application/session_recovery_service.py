@@ -25,6 +25,7 @@ from runtime.charge.link_session_recovery import (
     choose_recovery_route,
 )
 from .session_recovery_guard import SessionRecoveryGuard
+from .start_service_review import revalidate_bound_service_review, contain_invalid_restored_review
 
 
 @dataclass(frozen=True)
@@ -167,6 +168,21 @@ class SessionRecoveryService:
 
             return restore_allows_auto_enable(controller)
 
+        async def review_denial():
+            reason = await revalidate_bound_service_review(controller)
+            if reason is None:
+                return False
+            nonlocal output_on
+            confirmed = await contain_invalid_restored_review(execution_port_getter(), reason)
+            if confirmed:
+                output_on = False
+                set_last_known_output_on(controller, False)
+            effect("warning", "Restored battery review rejected: %s; OFF confirmed=%s",
+                   log_arguments=(reason, confirmed))
+            effect("notify", "RECOVERY: " + reason +
+                   ("; Output OFF confirmed" if confirmed else "; Output OFF unconfirmed"))
+            return True
+
         if recovery_guard.quarantined:
             effect(
                 "warning",
@@ -180,6 +196,10 @@ class SessionRecoveryService:
             # profile's generic MAIN target after connection loss.
             recovery_guard.quarantine("step_recipe_link_reconciliation_required")
             effect("warning","Step recipe link recovery blocked; explicit reconciliation required")
+        elif (route is RecoveryRoute.ACTIVE_LINK or
+              (route is RecoveryRoute.NONE and controller._was_unavailable
+               and controller.current_stage not in {controller.STAGE_IDLE, controller.STAGE_DONE})) and await review_denial():
+            pass
         elif route is RecoveryRoute.ACTIVE_LINK and authorize_recovery_action(
             RecoveryAuthorizationInput(
                 route=route,
@@ -231,6 +251,8 @@ class SessionRecoveryService:
                 is_cc=observation.is_cc,
             )
             if ok and msg:
+                if await review_denial():
+                    return SessionRecoveryCycleResult(route, tuple(effects), output_on)
                 correct_restore_times()
                 action = authorize_recovery_action(RecoveryAuthorizationInput(
                     route=route,
@@ -307,6 +329,8 @@ class SessionRecoveryService:
                 is_cc=observation.is_cc,
             )
             if ok and msg:
+                if await review_denial():
+                    return SessionRecoveryCycleResult(route, tuple(effects), output_on)
                 correct_restore_times()
                 action = authorize_recovery_action(RecoveryAuthorizationInput(
                     route=route,

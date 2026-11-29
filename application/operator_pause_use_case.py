@@ -58,9 +58,6 @@ async def _toggle_operator_pause_locked(host: Any, port: Any) -> str:
             return "Пауза не включена: состояние не сохранено"
         return "Пауза включена · Output OFF подтверждён"
 
-    if getattr(host.charge_controller,"_step_recipe_session_identity",None) is not None:
-        return "Продолжение пошагового рецепта после паузы пока не поддерживается; завершите сессию через STOP."
-
     if not output_off:
         try:
             off = await port.request_verified_off()
@@ -76,6 +73,9 @@ async def _toggle_operator_pause_locked(host: Any, port: Any) -> str:
             return "Продолжение заблокировано: Output не подтверждён OFF"
         live = after
         output_off = True
+
+    if getattr(host.charge_controller,"_step_recipe_session_identity",None) is not None:
+        return "Продолжение пошагового рецепта после паузы пока не поддерживается; завершите сессию через STOP."
 
     temp_ext = host._safe_float(live.get("temp_ext"))
     input_voltage = host._safe_float(live.get("input_voltage"), 0.0)
@@ -103,6 +103,11 @@ async def _toggle_operator_pause_locked(host: Any, port: Any) -> str:
         )
         if not ok:
             return "Продолжение заблокировано: сессия не восстановлена"
+
+    from application.start_service_review import revalidate_bound_service_review
+    review_reason = await revalidate_bound_service_review(host.charge_controller)
+    if review_reason is not None:
+        return "Продолжение RECOVERY остановлено: оценка АКБ неактуальна. Пауза сохранена."
 
     pause_seconds = max(
         0.0, host.time.time() - float(host._operator_pause_state.started_at or host.time.time())

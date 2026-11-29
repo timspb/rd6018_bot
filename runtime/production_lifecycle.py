@@ -150,6 +150,14 @@ class ProductionRuntimeLifecycle:
                         )
                         raise
                     if ok and msg:
+                        from application.start_service_review import revalidate_bound_service_review, contain_invalid_restored_review
+                        review_reason = await revalidate_bound_service_review(controller)
+                        if review_reason is not None:
+                            confirmed = await contain_invalid_restored_review(execution_port, review_reason)
+                            app.logger.warning("Startup restored battery review rejected: %s; OFF confirmed=%s",
+                                               review_reason, confirmed)
+                            ok = False
+                    if ok and msg:
                         app._apply_restore_time_corrections(controller, live)
                         app.last_checkpoint_time = app.time.time()
                         temp_ext = app._safe_float(live.get("temp_ext"))

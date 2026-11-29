@@ -254,3 +254,39 @@ class AdmissionTests(unittest.IsolatedAsyncioTestCase):
             parse_service_review("efb-70 | recovery | default | insufficient | confirmed_loss | clear | | history | method | domain | inspection")
         with self.assertRaises(ValueError):
             parse_service_review("efb-70 | recovery | step:test:0 | insufficient | confirmed_loss | clear | load | history | method | domain | inspection")
+
+    async def test_bound_review_resume_uses_exact_original_review(self):
+        from application.start_service_review import revalidate_bound_service_review
+        from runtime.charge.evidence.service_assessment import SessionServiceReview
+        from tests.test_session_recovery_cycle import FakeController, SessionRecoveryCycleTests, observation
+        rid=await self.save()
+        controller=FakeController("MAIN",unavailable=True)
+        controller._v2_trace_session_id="test-session"
+        controller._v2_battery_id="efb-70"
+        controller._v2_intent=ChargeIntent.RECOVERY
+        controller._v2_condition_before=BatteryCondition.UNKNOWN
+        controller.battery_type="EFB"
+        controller.ah_capacity=70
+        controller._service_review_binding=SessionServiceReview(
+            rid,"test-session","efb-70","recovery","default")
+        self.assertIsNone(await revalidate_bound_service_review(controller))
+        # Same facts but a new review is not the original START review.
+        await self.save()
+        self.assertIn("superseded",await revalidate_bound_service_review(controller))
+        for observed in (observation(),observation(output_on=True,current=1.)):
+            result,port,_=await SessionRecoveryCycleTests()._run(controller,observed)
+            self.assertEqual(port.calls,[("off",)])
+            self.assertTrue(port.session_recovery_guard.quarantined)
+            self.assertFalse(result.output_on)
+        await self.save(evidence=self.evidence(dangerous_defect=True))
+        self.assertIn("SAFETY_STOP",await revalidate_bound_service_review(controller))
+        # Operator pause retains its existing OFF containment, even for steps.
+        from tests.test_modularization_operator_pause_use_case import Host
+        from application.operator_pause_use_case import toggle_operator_pause
+        h=Host(output="on",paused=100.)
+        h.charge_controller._service_review_binding=controller._service_review_binding
+        h.charge_controller._step_recipe_session_identity=object()
+        await toggle_operator_pause(h)
+        self.assertEqual(h.port.events,["off"])
+        self.assertEqual(h.clears,0)
+        self.assertTrue(h._operator_pause_active())

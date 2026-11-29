@@ -455,6 +455,13 @@ class StartupRecovery:
                 controller.current_stage,
             )
 
+        from application.start_service_review import revalidate_bound_service_review, contain_invalid_restored_review
+        review_reason = await revalidate_bound_service_review(controller)
+        if review_reason is not None:
+            confirmed = await contain_invalid_restored_review(execution_port, review_reason)
+            logger.warning("Deferred restored battery review rejected: %s; OFF confirmed=%s",
+                           review_reason, confirmed)
+            return
         if app._operator_pause_active():
             app.logger.info("Deferred startup auto-resume skipped: operator pause is active")
             return
@@ -514,6 +521,10 @@ class StartupRecovery:
         candidate = getattr(controller, "_guarded_restore_activation_candidate", None)
         if candidate is None or getattr(controller, "is_active", False) is not True:
             return blocked("restored_controller_or_candidate_missing")
+        from application.start_service_review import revalidate_bound_service_review
+        review_reason = await revalidate_bound_service_review(controller)
+        if review_reason is not None:
+            return blocked(review_reason)
         native_reader = getattr(app.hass, "get_native_guard_pre_on_snapshot", None)
         if not callable(native_reader):
             return blocked("direct_native_snapshot_api_unavailable")

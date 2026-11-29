@@ -80,3 +80,55 @@ async def review_automatic_start(*, profile: str, capacity_ah: float, battery_id
     except Exception:
         logger.exception("D08 service review unavailable")
         return StartServiceReview(RecoveryReview.REVIEW_REQUIRED, detail="review_unavailable")
+
+
+async def revalidate_bound_service_review(host: Any) -> str | None:
+    """Recheck exact START review before resuming a bound session.
+
+    Legacy sessions without a binding retain their previous contract.
+    A newer approval is not a substitute for the original assessment.
+    """
+    from runtime.charge.evidence.service_assessment import SessionServiceReview
+    binding = getattr(host, "_service_review_binding", None)
+    if binding is None:
+        return None
+    try:
+        if not isinstance(binding, SessionServiceReview):
+            return "service_review:REVIEW_REQUIRED:invalid_session_binding"
+        native = getattr(host, "_native_recipe_session_selection", None)
+        step = getattr(host, "_step_recipe_session_identity", None)
+        if native is not None and step is not None:
+            return "service_review:REVIEW_REQUIRED:ambiguous_session_recipe"
+        scope = step.scope if step is not None else recipe_scope(
+            native_name=native.name if native is not None else None,
+            native_version=native.version if native is not None else None)
+        if (binding.session_id != host._v2_trace_session_id
+                or binding.battery_id != host._v2_battery_id
+                or binding.intent != host._v2_intent.value or binding.scope != scope):
+            return "service_review:REVIEW_REQUIRED:session_context_changed"
+        result = await review_automatic_start(
+            profile=host.battery_type, capacity_ah=host.ah_capacity,
+            battery_id=binding.battery_id, intent=host._v2_intent,
+            condition=host._v2_condition_before, scope=scope)
+        if not result.allowed:
+            return result.reason
+        if result.review_id != binding.review_id:
+            return "service_review:REVIEW_REQUIRED:session_review_superseded"
+        return None
+    except Exception:
+        logger.exception("Bound service review revalidation failed")
+        return "service_review:REVIEW_REQUIRED:review_unavailable"
+
+
+async def contain_invalid_restored_review(port: Any, reason: str) -> bool:
+    """Latch existing recovery guard, then request OFF through existing owner."""
+    try:
+        port.session_recovery_guard.quarantine(reason)
+    except Exception:
+        # The guard latches RAM before persistence. Still attempt containment.
+        logger.exception("Recovery containment persistence failed")
+    try:
+        return await port.request_verified_off() is True
+    except Exception:
+        logger.exception("Restored review OFF not confirmed")
+        return False
