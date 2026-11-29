@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 43819,
-      "sha256": "f141468653e397b15be06b136352fbb7890e142fe9eb99a3be19d0715bacb4d4"
+      "bytes": 44529,
+      "sha256": "207573cd41ea3949e996a61ad1f2140a06f7ecb19440073fddac0603271de865"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -329,8 +329,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 2333,
-      "sha256": "0cde82813efef8a87a230d5655b6976eac6f3280ca7caf7a1d0df2a51d02722b"
+      "bytes": 2296,
+      "sha256": "c8fd101499abbba5adb4f8071942f77d6a2f24edec26b26c70dc5659e55c83f6"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -344,8 +344,8 @@
     },
     {
       "path": "docs/HANDOFF_NEW_CHAT.md",
-      "bytes": 2302,
-      "sha256": "9a2f92d07c93fe114f30b827040a2a155d8cca0b299ab4357ba2bfc78565d810"
+      "bytes": 2995,
+      "sha256": "63ba232887f39e0c5f635702e4807cdeda9da297eaa59de96b95336c16e4cfcd"
     },
     {
       "path": "docs/HYPOTHESES.md",
@@ -359,8 +359,8 @@
     },
     {
       "path": "docs/KNOWLEDGE_START.md",
-      "bytes": 7067,
-      "sha256": "990053e53c3d348c038e94b9a0e0c9527451384aa037910c4dda878bd2825257"
+      "bytes": 7817,
+      "sha256": "80c56d4c9116eb1571dc887d01134e9f743e8266647d32854f77de18bd61883f"
     },
     {
       "path": "docs/KNOWLEDGE_SUPPLEMENT.md",
@@ -374,8 +374,8 @@
     },
     {
       "path": "docs/PRACTICAL_CHARGE_DECISIONS.md",
-      "bytes": 20132,
-      "sha256": "852bbbeaa6ecfe0f03715aaa207287c6500e3e21584bd8693e8af6afe9de3a91"
+      "bytes": 32976,
+      "sha256": "08863060cd0d05a151142b35d83998d73e1e320eb462351c9de0d641e64cb238"
     },
     {
       "path": "docs/PRACTICAL_CHARGE_ENDPOINTS.md",
@@ -424,8 +424,8 @@
     },
     {
       "path": "docs/PRACTICAL_WORKFLOW.md",
-      "bytes": 25797,
-      "sha256": "1acc02a9bf7b178159853f999560ecf381d075e8fa70838851c9d866d0417d4e"
+      "bytes": 27096,
+      "sha256": "611c54fdda23076aaca685b65c0f400af6b72fa2f10848f33b79a416f26e96af"
     },
     {
       "path": "docs/README.md",

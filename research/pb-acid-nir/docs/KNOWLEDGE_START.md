@@ -37,3 +37,5 @@ Markdown — первичный версионируемый источник. S
 Наблюдаемость электродных процессов, модель Shi главы 5–6 и сравнение конечных точек: PRACTICAL_CHARGE_OBSERVABILITY.md. Модельные результаты отделены от опытов.
 
 Модель газообразования и CC-Ceta Shi: PRACTICAL_SHI_MODEL.md; ограничения модели, сравнение при разных конечных условиях и аудит метрики эффективности.
+
+**Актуальный прикладной вход D12.12:** PRACTICAL_WORKFLOW.md v1.0; PRACTICAL_CHARGE_DECISIONS.md D12.12 — каталог SERVICE/RECOVERY/DIAGNOSTIC и MIX; PRACTICAL_RECOVERY_METHODS.md D12.10–D12.11 — стратегия DESULF и численные основания; PRACTICAL_CHARGE_OBSERVABILITY.md D12.2/D12.9 — измерения и паузы; INTEGRATION_RD6018.md D12.7/D08 — требования профильному чату. Документальная методика сформирована, универсальные численные профили и физическая эффективность не утверждены. Следовать CURRENT_CHECKPOINT, не старым next.
