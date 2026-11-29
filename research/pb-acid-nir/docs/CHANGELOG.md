@@ -260,3 +260,7 @@ D13.3–D13.5: archival headroom replay, fast/slow windows and persistence, 417 
 29.11.2026 D24: official AC632N SDK register map, identified PA3/PB0 OUT accesses in exact firmware stop/CDC paths, RAM0x41C9 correlated software flag. Eight static anchors PASS. Actual roles/pinout/mux and live status53/54 semantics unresolved; no independent command or physical actions.
 
 29.11.2026 D25: static mode handler branches and common PA3/PB0 writes verified (10 anchors, 7 dispatch bindings PASS). Mode selection can invalidate path state. Generic GPIO init search inconclusive, physical mux/pinout and native independent control unresolved; no firmware/hardware changes.
+
+29.11.2026 D26: actual RD source/fake paired bench, 8 tests PASS, D13/D18/D19/D20/D22 regressions PASS. Mode/STOP invalidate switch evidence; ambiguous pending switch not retried. Existing RD regression 49 PASS +13 subtests; 4 inherited Windows handle errors under MCP launcher, retry pending verification. No live adapter or production changes.
+
+D26 regression resolution: all nine existing optional-module tests PASS after test-process-only subprocess.run wrapper defaults stdin to DEVNULL; no repo or test source modified. Combined distinct focused baseline 53 PASS +13 subtests (four prior failures rerun successfully); not full CI.
