@@ -15,6 +15,7 @@ from recovery_policy import (
 )
 
 from runtime.charge.decisions import AuthorityAction, AuthorityDecision
+from runtime.charge.evidence.service_assessment import MixObjective
 
 
 AUTOMATIC_HV_INTENTS = frozenset({"recovery", "conditioning"})
@@ -40,6 +41,7 @@ def decide_main_transition(
     is_cv: bool = False,
     adaptive_recovery_plateau: str | None = None,
     adaptive_recovery_enabled: bool = False,
+    mix_objective: MixObjective | None = None,
 ) -> AuthorityDecision:
     """Choose the authoritative MAIN transition.
 
@@ -141,9 +143,18 @@ def decide_main_transition(
         if intent_key == "normal":
             return AuthorityDecision(AuthorityAction.COMPLETE_NORMAL, "main_tail_hold_complete_normal")
         if hv_allowed:
+            # Existing AGM profile is deliberately not redefined by this
+            # free-electrolyte objective. Its legacy route needs separate audit.
+            if profile_upper == "AGM":
+                return AuthorityDecision(
+                    AuthorityAction.ENTER_MIX, "main_tail_hold_complete_recovery_mix",
+                )
+            if isinstance(mix_objective, MixObjective) and mix_objective.established_for(profile):
+                return AuthorityDecision(
+                    AuthorityAction.ENTER_MIX, "main_tail_hold_complete_independent_mix_objective",
+                )
             return AuthorityDecision(
-                AuthorityAction.ENTER_MIX,
-                "main_tail_hold_complete_recovery_mix",
+                AuthorityAction.STOP_AND_DIAGNOSE, "main_tail_mix_objective_unestablished",
             )
         return AuthorityDecision(
             AuthorityAction.COMPLETE_TO_SAFE_WAIT,

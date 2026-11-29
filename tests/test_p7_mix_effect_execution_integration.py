@@ -65,12 +65,14 @@ class MixEffectExecutionIntegrationTests(unittest.IsolatedAsyncioTestCase):
             ),
         )
         actions = {}
+        from runtime.charge.evidence.service_assessment import MixObjective
         decision = apply_main_authority_tick(
             controller, record=record,
             first_stage=FirstStageAssessment(FirstStageState.TAIL_READY, .002, .28, .004, True, "synthetic"),
             timestamp_s=4 * 3600.0,
             voltage=14.8, current=0.4, temp=25.0, ah=4.0,
             is_cv=True, actions=actions,
+            mix_objective=MixObjective("Ca/Ca", "synthetic independent objective", True, True, True),
         )
         self.assertIs(decision.action, AuthorityAction.ENTER_MIX)
         self.assertTrue(actions["log_event"].startswith("MIX_STARTED |"))

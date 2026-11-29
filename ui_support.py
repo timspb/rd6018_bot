@@ -169,34 +169,20 @@ def build_program_preview(
         f"<b>MAIN:</b> {MAIN_TARGETS[chemistry].replace('V', 'В')} · до {envelope.main_current_limit_a:g} А",
     ]
 
-    if intent in {ChargeIntent.NORMAL, ChargeIntent.RECOVERY, ChargeIntent.CONDITIONING}:
-        mix_v = MIX_TARGETS_V[chemistry]
-        qualifier = (
-            "Восстановление и MIX — при необходимости."
-            if intent == ChargeIntent.NORMAL
-            else "Только при выполнении условий программы."
-        )
-        lines.extend(
-            [
-                "<b>Высоковольтный этап (MIX)</b>",
-                qualifier,
-                f"MIX: до <b>{mix_v:.1f} В</b> · до {envelope.hv_current_limit_a:g} А · до {MIX_LIMIT_HOURS[chemistry]} ч",
-                "Финиш: CV — Imin → ΔI; CC — Vmax → ΔV",
-                "После Δ: финальная выдержка 2 ч → безопасное ожидание.",
-                "⚠️ Перед MIX отключите АКБ от бортсети авто.",
-            ]
-        )
+    if intent == ChargeIntent.NORMAL:
+        lines.append("Завершение по критериям MAIN. Автоматических DESULF и MIX нет.")
+    elif intent in {ChargeIntent.RECOVERY, ChargeIntent.CONDITIONING}:
+        lines.append("Восстановление — по критериям программы и в пределах бюджета.")
+        if chemistry == BatteryChemistry.AGM:
+            lines.append("Существующий AGM MIX — отдельный режим, требует проверки цели.")
+        else:
+            lines.append("MIX — только по отдельному обоснованию; иначе OFF и оценка.")
     else:
-        lines.extend(
-            [
-                "<b>Высоковольтный этап: запрещён</b>",
-                "Проверка без автоматического восстановления и MIX.",
-            ]
-        )
+        lines.append("<b>Высоковольтный этап: запрещён</b>")
 
     lines.extend(
         [
-            f"Предел профиля: <b>{envelope.voltage_ceiling_v:.2f} В</b>",
+            f"Верхний предел оболочки: <b>{envelope.voltage_ceiling_v:.2f} В</b>",
             "Напряжение корректируется по температуре АКБ в пределах профиля.",
         ]
     )

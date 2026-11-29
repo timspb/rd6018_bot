@@ -97,20 +97,37 @@ class V2MainAuthorityTests(unittest.TestCase):
         self.assertEqual(exhausted.action, AuthorityAction.STOP_AND_DIAGNOSE)
         self.assertEqual(exhausted.reason, "recovery_budget_exhausted_review")
 
-    def test_efb_recovery_waits_three_hours_since_accepted_minimum_then_mix(self):
+    def test_efb_recovery_tail_requires_independent_mix_objective(self):
         tail = assessment(FirstStageState.TAIL_READY, threshold=0.32)
         for age in (0, 60, 3 * 3600 - 1):
             decision = main_decision(first_stage=tail, seconds_since_current_min=age)
             self.assertEqual(decision.action, AuthorityAction.CONTINUE)
         decision = main_decision(first_stage=tail, seconds_since_current_min=3 * 3600)
-        self.assertEqual(decision.action, AuthorityAction.ENTER_MIX)
-        self.assertEqual(decision.reason, "main_tail_hold_complete_recovery_mix")
+        self.assertEqual(decision.action, AuthorityAction.STOP_AND_DIAGNOSE)
+        self.assertEqual(decision.reason, "main_tail_mix_objective_unestablished")
+        from runtime.charge.evidence.service_assessment import MixObjective
+        for basis in (MixObjective("EFB", "", True, True, True),
+                      MixObjective("EFB", "test", False, True, True),
+                      MixObjective("Ca/Ca", "test", True, True, True),
+                      MixObjective("EFB", "test", True, False, True),
+                      MixObjective("EFB", "test", True, True, False)):
+            self.assertEqual(main_decision(first_stage=tail, seconds_since_current_min=3*3600,
+                                          mix_objective=basis).action, AuthorityAction.STOP_AND_DIAGNOSE)
+        basis = MixObjective("EFB", "synthetic independent objective", True, True, True)
+        self.assertEqual(main_decision(first_stage=tail, seconds_since_current_min=3*3600,
+                                      mix_objective=basis).action, AuthorityAction.ENTER_MIX)
+        self.assertEqual(main_decision(first_stage=tail, seconds_since_current_min=3*3600,
+                                      mix_objective=basis, main_elapsed_s=72*3600,
+                                      main_limit_s=72*3600).action, AuthorityAction.STOP_AND_DIAGNOSE)
+        self.assertEqual(main_decision(first_stage=tail, seconds_since_current_min=3*3600,
+                                      mix_objective=basis, policy_decision=RecoveryDecision.HOLD_OUTPUT_OFF).action,
+                         AuthorityAction.STOP_AND_DIAGNOSE)
 
     def test_new_confirmed_imin_restores_full_three_hour_wait(self):
         tail = assessment(FirstStageState.TAIL_READY, threshold=0.32)
         before = main_decision(first_stage=tail, seconds_since_current_min=3 * 3600)
         after = main_decision(first_stage=tail, seconds_since_current_min=0)
-        self.assertEqual(before.action, AuthorityAction.ENTER_MIX)
+        self.assertEqual(before.action, AuthorityAction.STOP_AND_DIAGNOSE)
         self.assertEqual(after.action, AuthorityAction.CONTINUE)
 
     def test_tail_clock_cannot_override_unsafe_evidence_or_normal_intent(self):

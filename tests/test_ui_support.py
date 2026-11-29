@@ -19,18 +19,19 @@ class V2UiTests(unittest.TestCase):
                     self.assertIn("MAIN:", text)
                     if intent == ChargeIntent.DIAGNOSTIC:
                         self.assertIn("запрещён", text)
+                    elif intent == ChargeIntent.NORMAL:
+                        self.assertIn("Автоматических DESULF и MIX нет.", text)
                     else:
-                        self.assertIn("Перед MIX", text)
+                        self.assertIn("MIX", text)
 
-    def test_normal_preview_preserves_standard_auto_hv_chain(self):
+    def test_normal_preview_describes_actual_main_only_policy(self):
         preview = build_program_preview(
             profile="AGM", capacity_ah=70, intent=ChargeIntent.NORMAL,
             condition=BatteryCondition.HEALTHY,
         )
-        self.assertIn("Высоковольтный этап", preview.text)
-        self.assertIn("Восстановление и MIX — при необходимости.", preview.text)
-        self.assertIn("MIX: до <b>16.3 В</b>", preview.text)
-        self.assertIn("Предел профиля: <b>16.30 В</b>", preview.text)
+        self.assertIn("Автоматических DESULF и MIX нет.", preview.text)
+        self.assertNotIn("MIX:", preview.text)
+        self.assertIn("Верхний предел оболочки: <b>16.30 В</b>", preview.text)
 
     def test_diagnostic_preview_explicitly_forbids_high_voltage_stage(self):
         preview = build_program_preview(
@@ -38,19 +39,15 @@ class V2UiTests(unittest.TestCase):
             condition=BatteryCondition.HEALTHY,
         )
         self.assertIn("Высоковольтный этап: запрещён", preview.text)
-        self.assertIn("Предел профиля: <b>15.00 В</b>", preview.text)
+        self.assertIn("Верхний предел оболочки: <b>15.00 В</b>", preview.text)
 
     def test_recovery_preview_exposes_hv_and_mode_specific_finish(self):
         preview = build_program_preview(
             profile="EFB", capacity_ah=80, intent=ChargeIntent.RECOVERY,
             condition=BatteryCondition.SULFATED_SUSPECTED,
         )
-        self.assertIn("Высоковольтный этап", preview.text)
-        self.assertIn("16.5 В", preview.text)
-        self.assertIn("24 ч", preview.text)
-        self.assertIn("Imin → ΔI", preview.text)
-        self.assertIn("Vmax → ΔV", preview.text)
-        self.assertIn("финальная выдержка 2 ч", preview.text)
+        self.assertIn("MIX — только по отдельному обоснованию", preview.text)
+        self.assertNotIn("MIX:", preview.text)
 
     def test_cv_detail_uses_current_evidence_only(self):
         text = format_active_evidence({

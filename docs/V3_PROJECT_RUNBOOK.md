@@ -8785,3 +8785,8 @@ Pinned corrected NIR commit 830cf129bcc1a5776f73ded45fe7226825a0933f read from G
 ## 2026-11-29 - D08 MAIN qualified evidence
 
 Previous 689d8fde full CI 46237334351 PASS (Python 3.10/3.11/3.12). REQ03/07 follow-up: existing data_logger passes already-read Native report to MAIN evidence owner; verified source/generation/unique callback, fresh R17/R18/R8/R9/U/I/T, confirmed CV and non-clipped current; transitions, gaps, stale/replayed data, pause and guard retarget break Imin/hold/plateau; existing analyzer and trace retained. Replay export preserves validity and invalid-sample gaps. No second poller, new actuator, threshold or safety change. Targeted regression 166 PASS +28 subtests, final overlapping focused 38 PASS +4 subtests. Exact current CI and BOT/ESP emulator still required. No installed cadence, T placement, R33 OFF qualification or physical effectiveness claim. REQ03/07 partial; admission/FINISH/MIX purpose, bounded DESULF and remaining D08 work open. See D08 implementation plan. Node104/ESP/NIR unchanged.
+
+
+## 2026-11-29 - D08 independent MIX objective
+
+Baseline c680b382 CI 46238409485 PASS. Ca/Ca/EFB MAIN tail cannot itself authorize MIX. Existing MAIN strategy and STOP owner use explicit reviewed free-electrolyte MixObjective or TARGET_UNESTABLISHED; budget exhaustion LIMIT_STOP. Positive synthetic effect tested; actual battery/session review producer not wired. AGM legacy transition/numeric profile and direct Auto MIX unchanged pending separate audit, not accepted. Telegram preview aligned with actual policy. Targeted final 97 PASS +170 subtests, full current CI/emulator outstanding. REQ01/05 partial; next reviewed START admission, model FINISH/envelope, bounded DESULF. Node104/ESP/NIR unchanged. See D08 plan.

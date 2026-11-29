@@ -396,7 +396,7 @@ class V2EntrypointTests(unittest.TestCase):
             manager.mode = old_mode
             manager._edge_autonomous = old_edge_autonomous
 
-    def test_charge_mode_copy_matches_normal_full_auto_contract(self):
+    def test_charge_mode_copy_matches_normal_main_contract(self):
         text = production_runtime._charge_modes_text()
         self.assertIn("Выберите тип аккумулятора", text)
         self.assertNotIn("\n\n", text)
@@ -405,7 +405,7 @@ class V2EntrypointTests(unittest.TestCase):
         from pb_domain import ChargeIntent
         normal = build_program_preview(profile="Ca/Ca", capacity_ah=72, intent=ChargeIntent.NORMAL).text
         diagnostic = build_program_preview(profile="Ca/Ca", capacity_ah=72, intent=ChargeIntent.DIAGNOSTIC).text
-        self.assertIn("Восстановление и MIX — при необходимости.", normal)
+        self.assertIn("Автоматических DESULF и MIX нет.", normal)
         self.assertNotIn("Высоковольтный этап: запрещён", normal)
         self.assertIn("Высоковольтный этап: запрещён", diagnostic)
 

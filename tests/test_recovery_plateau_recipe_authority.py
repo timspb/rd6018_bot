@@ -33,8 +33,8 @@ def draft(recipe="native_efb_recovery", **overrides):
     ))
 
 
-def test_existing_unpinned_strategy_unchanged():
-    assert choose().action == AuthorityAction.ENTER_MIX
+def test_unpinned_strategy_cannot_invent_mix_objective():
+    assert choose().action == AuthorityAction.STOP_AND_DIAGNOSE
 
 
 def test_adaptive_opt_in_plateau_drives_existing_intermediate_owner():

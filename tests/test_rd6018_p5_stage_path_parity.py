@@ -161,7 +161,7 @@ class RD6018P5StagePathParityTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("set_current", actions)
         self.assertEqual(hass.calls, [])
 
-    async def test_real_main_strategy_dispatches_efb_mix_after_configured_imin_hold(self):
+    async def test_real_main_strategy_requires_independent_mix_objective_after_imin_hold(self):
         from runtime.charge.strategy.main_authority import decide_main_transition
 
         required_hold = standard_tail_hold_seconds()
@@ -202,19 +202,19 @@ class RD6018P5StagePathParityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(observed_decisions, [
             AuthorityAction.CONTINUE.value,
             AuthorityAction.CONTINUE.value,
-            AuthorityAction.ENTER_MIX.value,
+            AuthorityAction.STOP_AND_DIAGNOSE.value,
         ])
         self.assertEqual(
             actions["recovery_shadow"]["authority_decision"],
             {
-                "action": AuthorityAction.ENTER_MIX.value,
-                "reason": "main_tail_hold_complete_recovery_mix",
+                "action": AuthorityAction.STOP_AND_DIAGNOSE.value,
+                "reason": "main_tail_mix_objective_unestablished",
             },
         )
-        self.assertEqual(host.current_stage, host.STAGE_MIX)
-        self.assertTrue(actions["log_event"].startswith("MIX_STARTED | reason="))
-        self.assertIn("set_voltage", actions)
-        self.assertIn("set_current", actions)
+        self.assertEqual(host.current_stage, host.STAGE_DONE)
+        self.assertTrue(actions["turn_off"])
+        self.assertNotIn("set_voltage", actions)
+        self.assertNotIn("set_current", actions)
         self.assertNotIn("turn_on", actions)
         self.assertEqual(hass.calls, [])
 

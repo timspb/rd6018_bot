@@ -44,7 +44,7 @@ logger = logging.getLogger("rd6018.charge.main_runtime")
 def apply_main_authority_tick(
     host: Any, *, record: Any, first_stage: Any, timestamp_s: float,
     voltage: float, current: float, temp: float, ah: float,
-    is_cv: bool, actions: Dict[str, Any], decision_veto=None,
+    is_cv: bool, actions: Dict[str, Any], decision_veto=None, mix_objective=None,
 ) -> Any:
     """Own MAIN transition evaluation and dispatch into typed stage effects."""
     from runtime.charge.decisions import AuthorityAction, AuthorityDecision
@@ -95,6 +95,7 @@ def apply_main_authority_tick(
         main_limit_s=float(native_main.get("fallback_hours", main_fallback_seconds() / 3600.0)) * 3600.0,
         current_a=float(current),
         is_cv=bool(is_cv),
+        mix_objective=mix_objective,
         adaptive_recovery_enabled=native_main.get("adaptive_plateau_enabled", 0) == 1,
         adaptive_recovery_plateau=getattr(
             getattr(host, "_recovery_plateau_latest", None), "verdict", None

@@ -76,3 +76,24 @@ def review_recovery(
             or not isinstance(recovery_basis, str) or not recovery_basis.strip()):
         return RecoveryReview.REVIEW_REQUIRED
     return RecoveryReview.CANDIDATE_REVIEWED
+
+
+@dataclass(frozen=True)
+class MixObjective:
+    """Reviewed, independent free-electrolyte objective; no new setpoints."""
+    profile: str
+    evidence_reference: str
+    free_electrolyte_confirmed: bool
+    applicability_confirmed: bool
+    safe_domain_established: bool
+
+    def established_for(self, profile: str) -> bool:
+        return (
+            profile in {"Ca/Ca", "EFB"}
+            and self.profile == profile
+            and isinstance(self.evidence_reference, str)
+            and bool(self.evidence_reference.strip())
+            and self.free_electrolyte_confirmed is True
+            and self.applicability_confirmed is True
+            and self.safe_domain_established is True
+        )
