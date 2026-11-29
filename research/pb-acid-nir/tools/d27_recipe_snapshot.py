@@ -15,6 +15,7 @@ def change(path,old,new):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("repo",type=Path)
+    parser.add_argument("--mixed-budget",action="store_true")
     args=parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="rd-d27-") as folder:
         root=Path(folder); archive=root/"rd.zip"
@@ -50,6 +51,10 @@ def main():
              "tests/test_user_recipe_dispatch.py","tests/test_user_recipe_runner_store.py",
              "tests/test_user_recipe_preflight.py","tests/test_recipe_studio_offline_import.py",
              "tests/test_user_recipe_execution_adapter.py","tests/test_user_recipe_session_lifecycle.py"]
+        if args.mixed_budget:
+            # Avoid unrelated installed tests package shadowing local namespace.
+            (root/"tests"/"__init__.py").touch(exist_ok=True)
+            cmd.extend([str(HERE/"d28_mixed_budget_test.py"),"tests/test_d08_recovery_budget_ledger.py","tests/test_d08_reviewed_budget_plan.py"])
         subprocess.run(cmd,cwd=root,env=env,stdin=subprocess.DEVNULL,check=True)
         print("D27_SNAPSHOT_PASS",BASELINE,flush=True)
 if __name__=="__main__":main()
