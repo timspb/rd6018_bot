@@ -18,6 +18,9 @@ class Router:
     def __init__(self):
         self.handlers = []
 
+    def message(self, predicate):
+        return self.callback_query(predicate)
+
     def callback_query(self, predicate):
         def register(handler):
             self.handlers.append(handler)
@@ -129,6 +132,23 @@ class BatteryAddInputLifecycleTests(unittest.IsolatedAsyncioTestCase):
             "<code>ID | AGM/EFB/Ca/Ca | Ah | Производитель | Модель</code>\n"
             "Например:\n<code>varta70 | AGM | 70 | Varta | Silver Dynamic AGM</code>",
         )
+
+    async def test_review_command_respects_acl_and_records_without_actuation(self):
+        from unittest.mock import patch
+        app, _ = self.install(set())
+        message = SimpleNamespace(
+            text="/recovery_review b1 | recovery | default | insufficient | confirmed_loss | clear | load | history | method | domain | inspection",
+            answer=AsyncMock(),
+        )
+        with patch("runtime.ui.telegram.battery_selection.record_service_review", new_callable=AsyncMock, return_value=7) as save:
+            app._check_chat_and_respond.return_value = False
+            await app._battery_service_review_handler(message)
+            save.assert_not_awaited()
+            app._check_chat_and_respond.return_value = True
+            await app._battery_service_review_handler(message)
+            save.assert_awaited_once()
+            self.assertEqual(save.await_args.args, ("b1",))
+            self.assertIn("№7",message.answer.await_args.args[0])
 
     def test_production_supplies_the_existing_owner_contract(self):
         source = (ROOT / "production_bot_ui.py").read_text(encoding="utf-8")

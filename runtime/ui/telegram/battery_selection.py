@@ -10,9 +10,13 @@ import html
 from typing import Any, Callable, Optional
 
 from aiogram import F
+from aiogram.filters import Command
+import time
 from aiogram.enums import ParseMode
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-from battery_registry import BatteryRecord
+from battery_registry import BatteryRecord, record_service_review, latest_service_review
+from pb_domain import ChargeIntent
+from runtime.charge.evidence.service_assessment import ServiceReviewEvidence, FunctionalAssessment
 from battery_catalog import list_batteries
 from ui_support import battery_button_label, profile_for_chemistry
 
@@ -68,6 +72,38 @@ def selected_battery_for_user(user_id: int) -> Optional[BatteryRecord]:
     return _selected_battery.get(int(user_id))
 
 
+def parse_service_review(text: str):
+    fields = [v.strip() for v in text.split("|")]
+    if len(fields) != 11:
+        raise ValueError("Нужно 11 полей через |; неизвестное значение — unknown, пустая ссылка — пустое поле.")
+    battery_id, intent, scope, function, history, defect, *refs = fields
+    if not battery_id or intent not in {"recovery", "conditioning"}:
+        raise ValueError("Укажите ID АКБ и recovery или conditioning.")
+    if scope != "default":
+        parts = scope.split(":")
+        if (len(parts) != 3 or parts[0] not in {"native", "step"} or not parts[1]
+                or not parts[2].isdigit() or int(parts[2]) <= 0
+                or str(int(parts[2])) != parts[2]):
+            raise ValueError("Программа: default, native:имя:версия или step:имя:версия.")
+    defects = {"clear": False, "danger": True, "unknown": None}
+    if defect not in defects:
+        raise ValueError("Дефект: clear, danger или unknown.")
+    evidence = ServiceReviewEvidence(
+        FunctionalAssessment(function.upper()), history, defects[defect], *refs,
+    )
+    return battery_id, ChargeIntent(intent), scope, evidence
+
+
+_SERVICE_REVIEW_HELP = (
+    "Оценка АКБ для восстановления: /recovery_review ID — показать.\n"
+    "Запись: /recovery_review ID | recovery/conditioning | default | "
+    "insufficient/adequate/unknown | ordinary_charge/confirmed_loss/unknown | "
+    "clear/danger/unknown | результат функции | история | метод | пределы | осмотр.\n"
+    "Последние 5 полей — ссылки или описания фактических данных; пустое поле = нет данных. "
+    "Для своей программы: native:имя:версия или step:имя:версия."
+)
+
+
 def install_battery_add_route(
     app: Any,
     *,
@@ -85,6 +121,43 @@ def install_battery_add_route(
     """Own battery-add callback and its free-text continuation."""
     if getattr(app, "_battery_add_route_installed", False):
         return
+
+    @app.router.message(Command("recovery_review"))
+    async def recovery_review_handler(message: Any) -> None:
+        if not await app._check_chat_and_respond(message):
+            return
+        body = (message.text or "").partition(" ")[2].strip()
+        if not body:
+            await message.answer(_SERVICE_REVIEW_HELP)
+            return
+        try:
+            if "|" in body:
+                battery_id, intent, scope, evidence = parse_service_review(body)
+                review_id = await record_service_review(
+                    battery_id, intent=intent, recipe_scope=scope,
+                    evidence=evidence, reviewed_at=time.time(),
+                )
+                await message.answer(f"Оценка №{review_id} сохранена. Заряд не запущен.")
+                return
+            review = await latest_service_review(body)
+            if review is None:
+                await message.answer("Оценки нет. " + _SERVICE_REVIEW_HELP)
+                return
+            status = review.evidence.assess(review.identity, review.intent).value if review.current else "REVIEW_REQUIRED"
+            e = review.evidence
+            text = (f"{body}: оценка №{review.review_id} · {status}\n"
+                    f"{review.intent.value} · {review.recipe_scope}\n"
+                    f"Функция: {e.function.value} — {e.function_reference or 'нет данных'}\n"
+                    f"История: {e.history_kind} — {e.history_reference or 'нет данных'}\n"
+                    f"Метод: {e.method_reference or 'нет данных'}\n"
+                    f"Область: {e.domain_reference or 'нет данных'}\n"
+                    f"Осмотр: {e.defect_reference or 'нет данных'}\n"
+                    "Это оценка, не подтверждение безопасности или запуска.")
+            await message.answer(text[:3900], parse_mode=None)
+        except (ValueError, KeyError) as exc:
+            await message.answer(str(exc))
+        except Exception:
+            await message.answer("Не удалось прочитать или записать оценку АКБ.")
 
     @app.router.callback_query(F.data == "v2_battery_add")
     async def battery_add_handler(call: Any) -> None:
@@ -140,6 +213,7 @@ def install_battery_add_route(
             reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
         )
 
+    app._battery_service_review_handler = recovery_review_handler
     app._battery_add_handler = battery_add_handler
     app.handle_battery_add_input = handle_battery_add_input
     app._battery_add_route_installed = True

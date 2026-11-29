@@ -342,6 +342,12 @@ class StartFeedbackResult(Protocol):
 def format_start_feedback(result: StartFeedbackResult) -> str:
     """Describe the route result without confusing ACTIVE with DRY_RUN."""
     trace = result.trace_id[:8]
+    if not result.accepted and "service_review:" in result.reason:
+        if "service_review:SAFETY_STOP" in result.reason:
+            return "Восстановление не начато: выявлен опасный дефект. Нужна диагностика."
+        if "service_review:NO_NEED" in result.reason:
+            return "Восстановление не требуется: функция АКБ достаточна."
+        return "Восстановление не начато: нужна актуальная оценка АКБ. /recovery_review"
     if not result.accepted:
         return f"START отклонён: {result.reason}"
 

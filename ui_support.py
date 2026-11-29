@@ -172,7 +172,7 @@ def build_program_preview(
     if intent == ChargeIntent.NORMAL:
         lines.append("Завершение по критериям MAIN. Автоматических DESULF и MIX нет.")
     elif intent in {ChargeIntent.RECOVERY, ChargeIntent.CONDITIONING}:
-        lines.append("Восстановление — по критериям программы и в пределах бюджета.")
+        lines.append("Восстановление: нужна оценка АКБ (/recovery_review).")
         if chemistry == BatteryChemistry.AGM:
             lines.append("Существующий AGM MIX — отдельный режим, требует проверки цели.")
         else:

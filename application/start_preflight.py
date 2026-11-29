@@ -6,6 +6,7 @@ from typing import Any, Mapping
 
 from application.execution_port import get_or_create_execution_port
 from application.recipe_policy import chemistry_for_profile
+from application.start_service_review import recipe_scope, review_automatic_start
 from pb_domain import BatteryIdentity, ChargeContext
 from recipe_engine import select_recipe_envelope
 from runtime.ui.commands.models import CommandResult, CommandStatus, DomainIntent
@@ -60,6 +61,19 @@ class StartPreflightService:
             reasons.append("profile_chemistry_mismatch")
         if abs(float(identity.nominal_capacity_ah) - float(request.capacity_ah)) > 1e-9:
             reasons.append("profile_capacity_mismatch")
+
+        review = await review_automatic_start(
+            profile=request.profile, capacity_ah=request.capacity_ah, battery_id=identity.battery_id,
+            intent=request.intent, condition=request.condition,
+            scope=recipe_scope(recipe_id=request.context.get("user_recipe_id"),
+                               recipe_version=request.context.get("user_recipe_version"),
+                               native_name=request.context.get("native_recipe_name"),
+                               native_version=request.context.get("native_recipe_version")),
+        )
+        if not review.allowed:
+            reasons.append(review.reason)
+        elif review.battery_identity is not None:
+            identity = review.battery_identity
 
         live = await get_or_create_execution_port(self.app).read_live()
         snapshot = snapshot_from_live(live)

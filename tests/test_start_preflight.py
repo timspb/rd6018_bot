@@ -85,7 +85,7 @@ def capacity_request(capacity_ah):
         profile="AGM",
         capacity_ah=capacity_ah,
         battery_identity=BatteryIdentity("bat-capacity", BatteryChemistry.AGM, capacity_ah),
-        intent=ChargeIntent.RECOVERY,
+        intent=ChargeIntent.NORMAL,
         operator="operator-1",
     )
 

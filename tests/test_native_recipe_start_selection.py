@@ -15,6 +15,19 @@ from test_start_transaction_service import FakeApp, FakeMessage, PENDING
 
 
 class NativeSelectionStartTests(unittest.IsolatedAsyncioTestCase):
+    def _install_synthetic_review(self):
+        from unittest.mock import AsyncMock
+        from application.start_service_review import StartServiceReview
+        from runtime.charge.evidence.service_assessment import RecoveryReview
+        # Admission itself is exercised against an isolated real DB in D08 tests.
+        reviewer = patch("application.start_transaction_service.review_automatic_start",
+                         new=AsyncMock(return_value=StartServiceReview(RecoveryReview.CANDIDATE_REVIEWED)))
+        reviewer.start()
+        self.addCleanup(reviewer.stop)
+
+    async def asyncSetUp(self):
+        self._install_synthetic_review()
+
     def _prepared(self, root):
         session_patch = patch(
             "runtime.charge.persistence.SESSION_FILE",

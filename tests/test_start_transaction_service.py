@@ -317,7 +317,18 @@ class OffReceiptBoundaryTests(unittest.TestCase):
 
 
 class V2StartupTests(unittest.IsolatedAsyncioTestCase):
+    def _install_synthetic_review(self):
+        from unittest.mock import AsyncMock
+        from application.start_service_review import StartServiceReview
+        from runtime.charge.evidence.service_assessment import RecoveryReview
+        # Admission itself is exercised against an isolated real DB in D08 tests.
+        reviewer = patch("application.start_transaction_service.review_automatic_start",
+                         new=AsyncMock(return_value=StartServiceReview(RecoveryReview.CANDIDATE_REVIEWED)))
+        reviewer.start()
+        self.addCleanup(reviewer.stop)
+
     async def asyncSetUp(self):
+        self._install_synthetic_review()
         self._temporary = tempfile.TemporaryDirectory(prefix="rd6018-start-test-")
         self.session_path = Path(self._temporary.name) / "charge_session.json"
         # Expose the isolated canonical path to fake ordering hooks.

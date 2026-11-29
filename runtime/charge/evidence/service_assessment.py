@@ -97,3 +97,48 @@ class MixObjective:
             and self.applicability_confirmed is True
             and self.safe_domain_established is True
         )
+
+
+@dataclass(frozen=True)
+class ServiceReviewEvidence:
+    """Documented human assessment, not inferred from condition or charge Ah.
+
+    References point to actual observations and the reviewed method/domain.
+    They are retained verbatim; this object does not verify their science.
+    """
+    function: FunctionalAssessment
+    history_kind: str
+    dangerous_defect: bool | None
+    function_reference: str = ""
+    history_reference: str = ""
+    method_reference: str = ""
+    domain_reference: str = ""
+    defect_reference: str = ""
+
+    def __post_init__(self):
+        if not isinstance(self.function, FunctionalAssessment):
+            raise ValueError("explicit functional assessment required")
+        if self.history_kind not in {"ordinary_charge", "confirmed_loss", "unknown"}:
+            raise ValueError("invalid history kind")
+        if self.dangerous_defect is not None and type(self.dangerous_defect) is not bool:
+            raise ValueError("invalid defect assessment")
+        for value in (self.function_reference, self.history_reference,
+                      self.method_reference, self.domain_reference, self.defect_reference):
+            if not isinstance(value, str):
+                raise ValueError("evidence references must be text")
+        if self.function is not FunctionalAssessment.UNKNOWN and not self.function_reference.strip():
+            raise ValueError("functional assessment requires evidence")
+        if self.history_kind != "unknown" and not self.history_reference.strip():
+            raise ValueError("charge/loss history requires evidence")
+        if self.dangerous_defect is not None and not self.defect_reference.strip():
+            raise ValueError("defect assessment requires evidence")
+
+    def assess(self, battery: BatteryIdentity, intent: ChargeIntent) -> RecoveryReview:
+        return review_recovery(
+            battery=battery, intent=intent, function=self.function,
+            ordinary_charge_adequate=self.history_kind == "ordinary_charge",
+            confirmed_loss_history=self.history_kind == "confirmed_loss",
+            dangerous_defect=self.dangerous_defect,
+            safe_domain_established=True if self.domain_reference.strip() else None,
+            recovery_basis=self.method_reference,
+        )

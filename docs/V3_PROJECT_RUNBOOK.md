@@ -8790,3 +8790,8 @@ Previous 689d8fde full CI 46237334351 PASS (Python 3.10/3.11/3.12). REQ03/07 fol
 ## 2026-11-29 - D08 independent MIX objective
 
 Baseline c680b382 CI 46238409485 PASS. Ca/Ca/EFB MAIN tail cannot itself authorize MIX. Existing MAIN strategy and STOP owner use explicit reviewed free-electrolyte MixObjective or TARGET_UNESTABLISHED; budget exhaustion LIMIT_STOP. Positive synthetic effect tested; actual battery/session review producer not wired. AGM legacy transition/numeric profile and direct Auto MIX unchanged pending separate audit, not accepted. Telegram preview aligned with actual policy. Targeted final 97 PASS +170 subtests, full current CI/emulator outstanding. REQ01/05 partial; next reviewed START admission, model FINISH/envelope, bounded DESULF. Node104/ESP/NIR unchanged. See D08 plan.
+
+
+## 2026-11-29 - D08 recovery review at START
+
+Baseline 3910e214 CI 46239416180 PASS. New battery registry assessment, actual current review checked in existing preflight and serialized START for RECOVERY/CONDITIONING, tied to battery registry revision and program scope; unknown/mismatch/store error review required, adequate no need, dangerous defect diagnostic stop. NORMAL/DIAGNOSTIC independent. /recovery_review under existing ACL records/reads evidence only, no output operation. START logs review ID. Final targeted 159 PASS +27 subtests; real isolated SQLite/START tests with fake actuator; no physical proof. Numerical domain limits/model FINISH, default scope release pin, session restore review binding and independent MIX producer still open; text refs are not safety proof. REQ01/A3/A6 partial. Full exact CI/emulator and separate release required. Node104/ESP/NIR unchanged. See D08 plan.

@@ -19,6 +19,7 @@ from typing import Any
 from application.execution_intent.models import ExecutionIntent, SafetyContext
 from application.execution_port import get_or_create_execution_port
 from application.recipe_policy import chemistry_for_profile
+from application.start_service_review import recipe_scope, review_automatic_start
 from application.start_transaction_adapter import StartTransactionOutcome, StartPersistenceStatus
 from application.start_transaction_validation import (
     canonical_candidate_readback_matches,
@@ -282,6 +283,20 @@ async def start_profile_transactional_result(app: Any, event: Any, pending: Any)
     selected_recipe = selection.selected_recipe
     selected_native = selection.selected_native
 
+    # Re-read the current assessment in the single serialized START owner,
+    # rather than trust a GUI flag or an earlier preview.
+    service_review = await review_automatic_start(
+        profile=pending.profile, capacity_ah=pending.capacity_ah, battery_id=pending.battery_id,
+        intent=pending.intent, condition=pending.condition,
+        scope=recipe_scope(recipe_id=getattr(pending, "recipe_id", None),
+                           recipe_version=getattr(pending, "recipe_version", None),
+                           native_name=getattr(pending, "native_recipe_name", None),
+                           native_version=getattr(pending, "native_recipe_version", None)),
+    )
+    if not service_review.allowed:
+        await message.answer("START: " + service_review.reason)
+        return outcome(False, service_review.reason)
+
     battery_v = snapshot.battery_voltage_v
     current = snapshot.current_a
     temp_ext = snapshot.temp_ext_c
@@ -337,7 +352,7 @@ async def start_profile_transactional_result(app: Any, event: Any, pending: Any)
             app, battery_v=battery_v, temp_ext=temp_ext, ah_now=ah_now,
             controller=candidate, now_s=started_at,
         )
-        battery_identity = BatteryIdentity(
+        battery_identity = service_review.battery_identity or BatteryIdentity(
             battery_id=pending.battery_id,
             chemistry=chemistry_for_profile(pending.profile),
             nominal_capacity_ah=float(pending.capacity_ah),
@@ -701,8 +716,9 @@ async def start_profile_transactional_result(app: Any, event: Any, pending: Any)
             if prep_skipped else "V2_START | PREP_REQUIRED | "
         )
     )
+    review_note = f" | service_review_id={service_review.review_id}" if service_review.review_id is not None else ""
     app.log_event(live_controller.current_stage, battery_v, current, temp_ext,
-                  ah_now, f"{start_reason}intent={pending.intent.value} battery={pending.battery_id}")
+                  ah_now, f"{start_reason}intent={pending.intent.value} battery={pending.battery_id}{review_note}")
     prep_line = (
         f"\nПервый SET рецепта: {target_v:.2f} В / {requested_i:.2f} А."
         if recipe_binding is not None else (

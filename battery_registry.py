@@ -1,9 +1,12 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+import json
+import math
 from typing import List, Optional
 
 from database import get_db
+from runtime.charge.evidence.service_assessment import FunctionalAssessment, ServiceReviewEvidence
 from pb_domain import (
     BatteryChemistry,
     BatteryCondition,
@@ -125,6 +128,23 @@ async def init_battery_registry() -> None:
     await db.execute(
         "CREATE INDEX IF NOT EXISTS idx_recovery_cycles_battery_started "
         "ON recovery_cycles(battery_id, started_at)"
+    )
+    await db.execute(
+        """
+        CREATE TABLE IF NOT EXISTS battery_service_reviews (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            battery_id TEXT NOT NULL,
+            reviewed_at REAL NOT NULL,
+            battery_snapshot TEXT NOT NULL,
+            intent TEXT NOT NULL,
+            recipe_scope TEXT NOT NULL,
+            evidence_json TEXT NOT NULL,
+            FOREIGN KEY (battery_id) REFERENCES batteries(battery_id)
+        )
+        """
+    )
+    await db.execute(
+        "CREATE INDEX IF NOT EXISTS idx_service_review_battery ON battery_service_reviews(battery_id, id)"
     )
     await db.commit()
 
@@ -391,3 +411,86 @@ async def list_recovery_cycles(
             )
         )
     return result
+
+
+@dataclass(frozen=True)
+class StoredServiceReview:
+    review_id: int
+    identity: BatteryIdentity
+    condition: BatteryCondition
+    reviewed_at: float
+    intent: ChargeIntent
+    recipe_scope: str
+    evidence: ServiceReviewEvidence
+    current: bool
+
+
+def _service_review_battery_snapshot(row) -> str:
+    # Existing registry revision changes when battery data or completed cycle changes.
+    # No wall-clock expiry or new signature scheme.
+    fields = ("battery_id", "chemistry", "nominal_capacity_ah", "manufacturer",
+              "model", "condition", "refill_timestamp", "updated_at",
+              "measured_capacity_ah", "cca_a", "internal_resistance_mohm",
+              "water_added_total_ml", "water_added_per_cell_ml", "cycles_since_refill")
+    return json.dumps({key: row[key] for key in fields}, sort_keys=True, allow_nan=False)
+
+
+async def record_service_review(
+    battery_id: str, *, intent: ChargeIntent, recipe_scope: str,
+    evidence: ServiceReviewEvidence, reviewed_at: float,
+) -> int:
+    """Append the assessment against the current battery registry row.
+
+    This is a diagnostic record only; it neither starts nor changes output.
+    A later assessment supersedes the earlier one even if incomplete.
+    """
+    if intent not in {ChargeIntent.RECOVERY, ChargeIntent.CONDITIONING}:
+        raise ValueError("review must refer to recovery or conditioning")
+    if not isinstance(recipe_scope, str) or not recipe_scope.strip():
+        raise ValueError("review requires a program identity")
+    if not isinstance(evidence, ServiceReviewEvidence):
+        raise ValueError("typed evidence required")
+    if not math.isfinite(reviewed_at) or reviewed_at <= 0:
+        raise ValueError("invalid review timestamp")
+    db = await get_db()
+    async with db.execute("SELECT * FROM batteries WHERE battery_id = ?", (battery_id,)) as cursor:
+        row = await cursor.fetchone()
+    if row is None:
+        raise KeyError("unknown battery")
+    snapshot = _service_review_battery_snapshot(row)
+    payload = asdict(evidence)
+    payload["function"] = evidence.function.value
+    async with db.execute(
+        """INSERT INTO battery_service_reviews
+           (battery_id, reviewed_at, battery_snapshot, intent, recipe_scope, evidence_json)
+           VALUES (?, ?, ?, ?, ?, ?)""",
+        (battery_id, reviewed_at, snapshot, intent.value, recipe_scope, json.dumps(payload)),
+    ) as cursor:
+        review_id = int(cursor.lastrowid)
+    await db.commit()
+    return review_id
+
+
+async def latest_service_review(battery_id: str) -> Optional[StoredServiceReview]:
+    """Read current registry and latest assessment in the same SQL snapshot."""
+    db = await get_db()
+    async with db.execute(
+        """SELECT b.*, r.id AS review_id, r.reviewed_at, r.battery_snapshot,
+                  r.intent AS review_intent, r.recipe_scope, r.evidence_json
+           FROM batteries b JOIN battery_service_reviews r ON r.id = (
+               SELECT MAX(id) FROM battery_service_reviews WHERE battery_id = b.battery_id)
+           WHERE b.battery_id = ?""", (battery_id,),
+    ) as cursor:
+        row = await cursor.fetchone()
+    if row is None:
+        return None
+    payload = json.loads(row["evidence_json"])
+    payload["function"] = FunctionalAssessment(payload["function"])
+    return StoredServiceReview(
+        review_id=int(row["review_id"]), reviewed_at=float(row["reviewed_at"]),
+        identity=BatteryIdentity(row["battery_id"], BatteryChemistry(row["chemistry"]),
+                                 float(row["nominal_capacity_ah"]), row["manufacturer"], row["model"]),
+        condition=BatteryCondition(row["condition"]), intent=ChargeIntent(row["review_intent"]),
+        recipe_scope=row["recipe_scope"], evidence=ServiceReviewEvidence(**payload),
+        current=row["battery_snapshot"] == _service_review_battery_snapshot(row),
+    )

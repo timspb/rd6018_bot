@@ -299,7 +299,7 @@ def install_production(app: Any, *, install_ui: bool = True) -> None:
             await _send_result("Не удалось подтвердить START. Проверьте состояние перед повтором.")
             return
         if not result.accepted:
-            await _send_result(f"START отклонён: {result.reason}")
+            await _send_result(format_start_feedback(result))
             return
         if await _send_result(format_start_feedback(result)):
             _clear_pending_program_state(app, user_id)

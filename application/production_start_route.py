@@ -121,5 +121,7 @@ class ProductionStartRouteAdapter:
             intent=values["intent"],
             condition=values["condition"],
             operator=intent.user,
-            context={"source": intent.source},
+            context={"source": intent.source, **{key: values.get(key) for key in (
+                "user_recipe_id", "user_recipe_version", "native_recipe_name", "native_recipe_version",
+            )}},
         )
