@@ -17,6 +17,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from battery_registry import BatteryRecord, record_service_review, latest_service_review
 from pb_domain import ChargeIntent
 from runtime.charge.evidence.service_assessment import ServiceReviewEvidence, FunctionalAssessment
+from runtime.charge.strategy.desulfation import DesulfationResearchDomain
 from battery_catalog import list_batteries
 from ui_support import battery_button_label, profile_for_chemistry
 
@@ -74,8 +75,8 @@ def selected_battery_for_user(user_id: int) -> Optional[BatteryRecord]:
 
 def parse_service_review(text: str):
     fields = [v.strip() for v in text.split("|")]
-    if len(fields) != 11:
-        raise ValueError("Нужно 11 полей через |; неизвестное значение — unknown, пустая ссылка — пустое поле.")
+    if len(fields) not in (11, 12):
+        raise ValueError("Нужно 11 полей через | (12 для численной области DESULF); неизвестное значение — unknown, пустая ссылка — пустое поле.")
     battery_id, intent, scope, function, history, defect, *refs = fields
     if not battery_id or intent not in {"recovery", "conditioning"}:
         raise ValueError("Укажите ID АКБ и recovery или conditioning.")
@@ -88,8 +89,18 @@ def parse_service_review(text: str):
     defects = {"clear": False, "danger": True, "unknown": None}
     if defect not in defects:
         raise ValueError("Дефект: clear, danger или unknown.")
+    domain = None
+    if len(refs) == 6:
+        limits = refs.pop().split()
+        if len(limits) != 5 or scope == "default":
+            raise ValueError("DESULF: Umax Imax tmax(с) Ahmax Whmax и версия программы.")
+        try:
+            domain = DesulfationResearchDomain(refs[3], *(float(x.replace(",", ".")) for x in limits))
+        except ValueError as exc:
+            raise ValueError("DESULF: нужны пять конечных положительных пределов и обоснование.") from exc
     evidence = ServiceReviewEvidence(
         FunctionalAssessment(function.upper()), history, defects[defect], *refs,
+        desulfation_domain=domain,
     )
     return battery_id, ChargeIntent(intent), scope, evidence
 
@@ -100,7 +111,9 @@ _SERVICE_REVIEW_HELP = (
     "insufficient/adequate/unknown | ordinary_charge/confirmed_loss/unknown | "
     "clear/danger/unknown | результат функции | история | метод | пределы | осмотр.\n"
     "Последние 5 полей — ссылки или описания фактических данных; пустое поле = нет данных. "
-    "Для своей программы: native:имя:версия или step:имя:версия."
+    "Для своей программы: native:имя:версия или step:имя:версия.\n"
+    "Для НИР необязательное 12-е поле: Umax(В) Imax(А) tmax(с) Ahmax Whmax через пробел. "
+    "Численная область сохраняется для оценки; исполнение с таким бюджетом пока не подключено."
 )
 
 
@@ -153,6 +166,11 @@ def install_battery_add_route(
                     f"Область: {e.domain_reference or 'нет данных'}\n"
                     f"Осмотр: {e.defect_reference or 'нет данных'}\n"
                     "Это оценка, не подтверждение безопасности или запуска.")
+            if e.desulfation_domain is not None:
+                d = e.desulfation_domain
+                text += (f"\nDESULF: пределы {d.max_voltage_v:g} В; {d.max_current_a:g} А; "
+                         f"{d.max_active_s:g} с; {d.max_ah:g} А·ч; {d.max_wh:g} Вт·ч."
+                         "\nИсследовательская область; автоматическое исполнение пока не подключено.")
             await message.answer(text[:3900], parse_mode=None)
         except (ValueError, KeyError) as exc:
             await message.answer(str(exc))

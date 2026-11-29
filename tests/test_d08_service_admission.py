@@ -134,6 +134,96 @@ class AdmissionTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(outcome.started,outcome.reason)
         self.assertIn(f"service_review_id={review_id}",app.events[-1][-1])
 
+    async def test_numeric_domain_is_versioned_and_never_silently_ignored(self):
+        from runtime.charge.strategy.desulfation import DesulfationResearchDomain
+        from dataclasses import replace
+        # Synthetic test values only; no calibrated battery recommendation.
+        domain=DesulfationResearchDomain("synthetic reviewed domain",15.,1.,60.,.1,1.5)
+        evidence=self.evidence(desulfation_domain=domain)
+        with self.assertRaisesRegex(ValueError,"explicit recipe version"):
+            await self.save(evidence=evidence)
+        for scope in ("native:test:0","step:test:01","native::1"):
+            with self.subTest(scope=scope), self.assertRaises(ValueError):
+                await self.save(evidence=evidence,scope=scope)
+        with self.assertRaisesRegex(ValueError,"reviewed domain evidence"):
+            self.evidence(desulfation_domain=replace(domain,evidence_reference="different reference"))
+        review_id=await self.save(evidence=evidence,scope="native:test:2")
+        await database.close_db()
+        stored=await latest_service_review("efb-70")
+        self.assertEqual(stored.review_id,review_id)
+        self.assertEqual(stored.evidence.desulfation_domain,domain)
+        review=await self.review(scope="native:test:2")
+        self.assertEqual(review.desulfation_domain,domain)
+        self.assertFalse(review.allowed)
+        self.assertEqual(review.detail,"numeric_domain_budget_not_executable")
+        for scope in ("default","native:test:3","step:test:2"):
+            self.assertEqual((await self.review(scope=scope)).detail,"review_context_changed")
+        for field in ("max_voltage_v","max_current_a"):
+            await self.save(evidence=self.evidence(desulfation_domain=replace(domain,**{field:99.})),
+                            scope="native:test:2")
+            review=await self.review(scope="native:test:2")
+            self.assertFalse(review.allowed)
+            self.assertEqual(review.detail,"numeric_domain_outside_existing_envelope")
+        await self.save(evidence=evidence,scope="native:test:2")
+        await upsert_battery(self.identity,BatteryLifecycle(),updated_at=300.)
+        self.assertEqual((await self.review(scope="native:test:2")).detail,"review_context_changed")
+
+    async def test_numeric_review_is_not_a_legacy_default_start(self):
+        from runtime.charge.strategy.desulfation import DesulfationResearchDomain
+        domain=DesulfationResearchDomain("synthetic reviewed domain",15.,1.,60.,.1,1.5)
+        await self.save(evidence=self.evidence(desulfation_domain=domain),scope="native:test:2")
+        service=StartPreflightService(_App())
+        result=await service.evaluate(self.request(context={"native_recipe_name":"test","native_recipe_version":2}))
+        self.assertFalse(result.allowed)
+        self.assertIn("numeric_domain_budget_not_executable"," ".join(result.reasons))
+        app=FakeApp(EnableResult(enabled=True))
+        app.session_path=self.session_path
+        pending=SimpleNamespace(profile="EFB",capacity_ah=70.,intent=ChargeIntent.RECOVERY,
+                                battery_id="efb-70",condition=BatteryCondition.UNKNOWN)
+        with patch("application.start_transaction_service.get_or_create_execution_port",
+                   side_effect=lambda a:a.execution_port), patch(
+                   "runtime.charge.persistence.SESSION_FILE",str(self.session_path)):
+            outcome=await start_profile_transactional_result(app,FakeMessage(),pending)
+        self.assertFalse(outcome.started)
+        self.assertEqual(outcome.persistence_status.value,"NOT_ATTEMPTED")
+        self.assertIsNone(app.hass.enable_kwargs)
+        self.assertFalse(self.session_path.exists())
+        # Resolve the actual saved pinned native recipe, not just the default
+        # scope mismatch. The review is current but its budget is not executable.
+        from runtime.charge.programs.native_recipe_draft_library import NativeRecipeDraftLibrary
+        from runtime.charge.programs.recipe_catalog import RecipeCatalog
+        from runtime.charge.programs.recipe_library import RecipeLibrary
+        root=Path(self.root.name)
+        app._user_recipe_catalog=RecipeCatalog(RecipeLibrary(
+            root/"user_recipes",max_voltage_v=15.5,max_current_a=7.2))
+        library=NativeRecipeDraftLibrary(root/"native_recipe_drafts")
+        for version in (1,2):
+            library.save("test",version,{
+                "schema":1,"base_recipe_id":"native_efb_recovery",
+                "execution_kind":"native_authority","overrides":{},
+            })
+        pending.native_recipe_name="test"
+        pending.native_recipe_version=2
+        with patch("application.start_transaction_service.get_or_create_execution_port",
+                   side_effect=lambda a:a.execution_port), patch(
+                   "runtime.charge.persistence.SESSION_FILE",str(self.session_path)):
+            outcome=await start_profile_transactional_result(app,FakeMessage(),pending)
+        self.assertFalse(outcome.started)
+        self.assertIn("numeric_domain_budget_not_executable",outcome.reason)
+        self.assertEqual(outcome.persistence_status.value,"NOT_ATTEMPTED")
+        self.assertIsNone(app.hass.enable_kwargs)
+        self.assertFalse(self.session_path.exists())
+
+    def test_parse_numeric_domain_with_explicit_revision(self):
+        base="efb-70 | recovery | native:test:2 | insufficient | confirmed_loss | clear | load | history | method | domain | inspection"
+        _,_,_,evidence=parse_service_review(base+" | 15 1 60 0,1 1.5")
+        self.assertEqual(evidence.desulfation_domain.max_ah,.1)
+        self.assertEqual(evidence.desulfation_domain.evidence_reference,"domain")
+        for command in (base+" | 15 1 60 0 1.5",base+" | 15 1 nan 0.1 1.5",
+                        base+" | 15 1 60",base.replace("native:test:2","default")+" | 15 1 60 .1 1.5"):
+            with self.subTest(command=command), self.assertRaises(ValueError):
+                parse_service_review(command)
+
     async def test_review_missing_store_denies_instead_of_implicit_admission(self):
         with patch("battery_registry.latest_service_review",new_callable=AsyncMock,side_effect=OSError("synthetic")):
             self.assertEqual((await self.review()).status,RecoveryReview.REVIEW_REQUIRED)

@@ -6,7 +6,9 @@ from typing import Any
 import logging
 
 from application.recipe_policy import chemistry_for_profile
-from pb_domain import BatteryIdentity, BatteryCondition, ChargeIntent
+from pb_domain import BatteryIdentity, BatteryCondition, ChargeIntent, ChargeContext
+from recipe_engine import select_recipe_envelope
+from runtime.charge.strategy.desulfation import DesulfationResearchDomain
 from runtime.charge.evidence.service_assessment import RecoveryReview
 
 logger = logging.getLogger("rd6018")
@@ -18,6 +20,7 @@ class StartServiceReview:
     review_id: int | None = None
     battery_identity: BatteryIdentity | None = None
     detail: str = ""
+    desulfation_domain: DesulfationResearchDomain | None = None
 
     @property
     def allowed(self) -> bool:
@@ -55,7 +58,25 @@ async def review_automatic_start(*, profile: str, capacity_ah: float, battery_id
                 or record.recipe_scope != scope):
             return StartServiceReview(RecoveryReview.REVIEW_REQUIRED, record.review_id, detail="review_context_changed")
         status = record.evidence.assess(record.identity, intent)
-        return StartServiceReview(status, record.review_id, record.identity)
+        domain = record.evidence.desulfation_domain
+        if status is RecoveryReview.CANDIDATE_REVIEWED and domain is not None:
+            # Numeric experimental domains do not extend the generic/hardware
+            # target envelope. They are phase bounds, not ordinary MAIN limits.
+            envelope = select_recipe_envelope(ChargeContext(
+                identity=record.identity, intent=intent, condition=record.condition))
+            if (domain.max_voltage_v > envelope.voltage_ceiling_v
+                    or domain.max_current_a > envelope.hv_current_limit_a):
+                return StartServiceReview(
+                    RecoveryReview.REVIEW_REQUIRED, record.review_id, record.identity,
+                    "numeric_domain_outside_existing_envelope", domain)
+            # Existing sampled exposure is explicitly not budget_eligible.
+            # Never silently execute a numeric-domain experiment as legacy
+            # fixed DESULF or discard its declared limits.
+            return StartServiceReview(
+                RecoveryReview.REVIEW_REQUIRED, record.review_id, record.identity,
+                "numeric_domain_budget_not_executable", domain)
+        return StartServiceReview(status, record.review_id, record.identity,
+                                  desulfation_domain=domain)
     except Exception:
         logger.exception("D08 service review unavailable")
         return StartServiceReview(RecoveryReview.REVIEW_REQUIRED, detail="review_unavailable")

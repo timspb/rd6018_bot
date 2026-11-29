@@ -342,6 +342,10 @@ class StartFeedbackResult(Protocol):
 def format_start_feedback(result: StartFeedbackResult) -> str:
     """Describe the route result without confusing ACTIVE with DRY_RUN."""
     if not result.accepted and "service_review:" in result.reason:
+        if "numeric_domain_budget_not_executable" in result.reason:
+            return "Исследовательская область сохранена; исполнительный бюджет DESULF пока не подключён."
+        if "numeric_domain_outside_existing_envelope" in result.reason:
+            return "Исследовательская область выходит за текущие пределы программы."
         if "service_review:SAFETY_STOP" in result.reason:
             return "Восстановление не начато: выявлен опасный дефект. Нужна диагностика."
         if "service_review:NO_NEED" in result.reason:

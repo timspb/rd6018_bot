@@ -7,6 +7,7 @@ from typing import List, Optional
 
 from database import get_db
 from runtime.charge.evidence.service_assessment import FunctionalAssessment, ServiceReviewEvidence
+from runtime.charge.strategy.desulfation import DesulfationResearchDomain
 from pb_domain import (
     BatteryChemistry,
     BatteryCondition,
@@ -450,6 +451,12 @@ async def record_service_review(
         raise ValueError("review requires a program identity")
     if not isinstance(evidence, ServiceReviewEvidence):
         raise ValueError("typed evidence required")
+    if evidence.desulfation_domain is not None:
+        parts = recipe_scope.split(":")
+        if (len(parts) != 3 or parts[0] not in {"native", "step"}
+                or not parts[1] or not parts[2].isascii() or not parts[2].isdigit()
+                or int(parts[2]) <= 0 or str(int(parts[2])) != parts[2]):
+            raise ValueError("numeric DESULF domain requires an explicit recipe version")
     if not math.isfinite(reviewed_at) or reviewed_at <= 0:
         raise ValueError("invalid review timestamp")
     db = await get_db()
@@ -486,6 +493,8 @@ async def latest_service_review(battery_id: str) -> Optional[StoredServiceReview
         return None
     payload = json.loads(row["evidence_json"])
     payload["function"] = FunctionalAssessment(payload["function"])
+    if payload.get("desulfation_domain") is not None:
+        payload["desulfation_domain"] = DesulfationResearchDomain(**payload["desulfation_domain"])
     return StoredServiceReview(
         review_id=int(row["review_id"]), reviewed_at=float(row["reviewed_at"]),
         identity=BatteryIdentity(row["battery_id"], BatteryChemistry(row["chemistry"]),

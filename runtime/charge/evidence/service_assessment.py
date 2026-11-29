@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 from pb_domain import BatteryIdentity, ChargeIntent
+from runtime.charge.strategy.desulfation import DesulfationResearchDomain
 
 
 class TerminationReason(str, Enum):
@@ -114,6 +115,7 @@ class ServiceReviewEvidence:
     method_reference: str = ""
     domain_reference: str = ""
     defect_reference: str = ""
+    desulfation_domain: DesulfationResearchDomain | None = None
 
     def __post_init__(self):
         if not isinstance(self.function, FunctionalAssessment):
@@ -126,6 +128,12 @@ class ServiceReviewEvidence:
                       self.method_reference, self.domain_reference, self.defect_reference):
             if not isinstance(value, str):
                 raise ValueError("evidence references must be text")
+        if self.desulfation_domain is not None:
+            if not isinstance(self.desulfation_domain, DesulfationResearchDomain):
+                raise ValueError("typed DESULF research domain required")
+            if (not self.domain_reference.strip()
+                    or self.desulfation_domain.evidence_reference != self.domain_reference):
+                raise ValueError("numeric DESULF domain must refer to reviewed domain evidence")
         if self.function is not FunctionalAssessment.UNKNOWN and not self.function_reference.strip():
             raise ValueError("functional assessment requires evidence")
         if self.history_kind != "unknown" and not self.history_reference.strip():
