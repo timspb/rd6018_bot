@@ -14,8 +14,8 @@
     },
     {
       "path": "docs/01_SOURCES.md",
-      "bytes": 42306,
-      "sha256": "2675f59352abee6ead6b7574965aebb97e17c8ecbf418b55260ea337f53701ea"
+      "bytes": 43156,
+      "sha256": "0346fe2f7db31c335b498389e4beac2c4a8a1959719eaaacf1adf2d466fbd6f5"
     },
     {
       "path": "docs/02_EXPERIMENTS.md",
@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 26625,
-      "sha256": "1b4560fb51e5714460d1adce95c05f6284f258192ddda0f27825566d4391ce43"
+      "bytes": 27170,
+      "sha256": "f14e2cf7cc5fc780e25d7aee09bab5941844726cc8a634f0c9c7504e58dda3c3"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -329,8 +329,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 3180,
-      "sha256": "ce4df88a6ab39d83d5a94429256664afdc33aae2f60e0f7061583013fc454af8"
+      "bytes": 3430,
+      "sha256": "5f9fceccdda1076f5c8aca9807ca1d8e2df2165e2ab6d6a037a5141bbb7a13f2"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -379,8 +379,8 @@
     },
     {
       "path": "docs/PRACTICAL_CHARGE_ENDPOINTS.md",
-      "bytes": 12236,
-      "sha256": "ad1d3e759873275054c26e51189816a8150d9263ddcfdc4b2a323acc5f39b839"
+      "bytes": 12836,
+      "sha256": "00d4f778c50cc1d09ff21bc144f69ec57f51a8c416a28944b93a855c52100edb"
     },
     {
       "path": "docs/PRACTICAL_CHARGE_OBSERVABILITY.md",
@@ -394,8 +394,8 @@
     },
     {
       "path": "docs/PRACTICAL_ELECTROTRANSPORT.md",
-      "bytes": 22837,
-      "sha256": "f7a7df6da61969a6418fead754f056c37b683b4055f9c258586827a9fd058532"
+      "bytes": 33942,
+      "sha256": "169f59d12574cd20e9f81023f8416d05208fccd4ddd4449b384e1790c736accb"
     },
     {
       "path": "docs/PRACTICAL_OUTCOME_ASSESSMENT.md",
@@ -404,8 +404,8 @@
     },
     {
       "path": "docs/PRACTICAL_RECOVERY_METHODS.md",
-      "bytes": 11441,
-      "sha256": "ec7e7c6eaca0fc79570e47adf06e4202dc695abe290b26ca24727e71d0a40e7f"
+      "bytes": 12488,
+      "sha256": "5863fd3eac8d87299f28b173b5ee5647b93fe15e277e7f9ec361d55a63b38447"
     },
     {
       "path": "docs/PRACTICAL_SHI_2013.md",
