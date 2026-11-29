@@ -207,3 +207,83 @@ class ReviewedPlanTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(load_runner(path,self.recipe).pending,result.command)
         with self.assertRaises(ValueError):
             await reserve_pending_set(**args)
+
+    async def test_existing_runner_reserve_set_off_settle_order(self):
+        from application.recovery_budget_runner import ReviewedRecipeBudget,StepContainmentBounds,ObservedOff
+        from application.recipe_session_lifecycle import RecipeSession,advance_durable_recipe_session
+        from application.recipe_execution_adapter import RecipeExecutionIdentity
+        from application.execution_intent.models import SafetyContext
+        from runtime.output.command_receipt import OutputCommandReceipt
+        from runtime.charge.programs.recipe_runner_store import load_runner
+        from types import SimpleNamespace
+        rid=await record_service_review("battery",intent=ChargeIntent.RECOVERY,
+             recipe_scope="step:fixture:1",evidence=self.evidence,reviewed_at=200.)
+        identity=replace(fixture().plan.identity,review_id=rid,recipe_scope="step:fixture:1",
+                         recipe_digest=self.recipe.digest)
+        binding=SessionServiceReview(rid,identity.session_id,"battery","recovery","step:fixture:1")
+        await create_reviewed_budget(BudgetLedger(self.reviewed.bind(identity),clock(0),"synthetic initial OFF"),
+                                    session_review=binding,selected_recipe=self.recipe)
+        path=Path(self.tmp.name)/"runner-integration.json"
+        events=[]
+        outer=self
+        class Port:
+            async def read_live(self):
+                return {"switch":"off"}
+            async def enable(self,intent,**kwargs):
+                rev,ledger=await read_budget(identity)
+                pending=load_runner(path,outer.recipe).pending
+                outer.assertEqual(ledger.pending.operation_id,pending.action_id)
+                outer.assertEqual(intent.source_decision_id,pending.action_id)
+                events.append("SET")
+                return SimpleNamespace(accepted=True,verified=True)
+            async def disable(self,intent,**kwargs):
+                rev,ledger=await read_budget(identity)
+                outer.assertIsNotNone(ledger.pending)
+                events.append("OFF")
+                return SimpleNamespace(accepted=True,verified=True)
+        elapsed=[0.]
+        def bounds(pending):
+            return StepContainmentBounds(clock(elapsed[0]),30.,15.,2.,"synthetic enforced bounds")
+        def off_observation(receipt):
+            return ObservedOff(OutputCommandReceipt("off-1",False,"APPLIED",0,11.,2,"raw"),
+                (0,{"source":"esp_native_api","source_key":"output_state_code_v2",
+                    "native_type":"SensorState","status":"ok","connection_generation":2,
+                    "subscription_timestamp_monotonic":12.,"device_id":0,"key":10}),
+                10.,13.,0.,clock(13.))
+        budget=ReviewedRecipeBudget(identity,binding,bounds,off_observation)
+        port=Port()
+        session=RecipeSession(self.recipe,RecipeExecutionIdentity(identity.session_id,"trace"))
+        async def tick_at(session,t,ctx=budget):
+            return await advance_durable_recipe_session(session,port=port,now_s=t,
+                measurements={},safety_context=SafetyContext(),recipe_voltage_ceiling_v=15.5,
+                state_path=path,reviewed_budget=ctx)
+        # Missing bounds must leave the write-ahead record, but no
+        # exposure reservation and no hardware command. Use a separate
+        # runner path: the uncertain pending file cannot be replayed.
+        rejected_path=Path(self.tmp.name)/"rejected-runner.json"
+        with self.assertRaisesRegex(ValueError,"containment bounds unavailable"):
+            await advance_durable_recipe_session(session,port=port,now_s=100.,
+                measurements={},safety_context=SafetyContext(),recipe_voltage_ceiling_v=15.5,
+                state_path=rejected_path,reviewed_budget=replace(budget,bounds_for=lambda _pending:None))
+        self.assertEqual(events,[])
+        self.assertEqual((await read_budget(identity))[0],0)
+        self.assertIsNotNone(load_runner(rejected_path,self.recipe).pending)
+        session,_=await tick_at(session,100.)
+        self.assertEqual(events,["SET"])
+        self.assertEqual((await read_budget(identity))[0],1)
+        session,_=await tick_at(session,110.)
+        self.assertEqual(events,["SET","OFF"])
+        rev,ledger=await read_budget(identity)
+        self.assertEqual(rev,2)
+        self.assertIsNone(ledger.pending)
+        self.assertIsNone(ledger.invalid_reason)
+        elapsed[0]=15.
+        session,_=await tick_at(session,115.)
+        self.assertEqual(events,["SET","OFF","SET"])
+        self.assertGreaterEqual((await read_budget(identity))[1].reserved_program_s,60.)
+        # The OFF operation must happen even when its proof provider is absent.
+        with self.assertRaisesRegex(ValueError,"unknown_exposure_or_off"):
+            await tick_at(session,125.,replace(budget,observed_off_for=lambda _receipt:None))
+        self.assertEqual(events,["SET","OFF","SET","OFF"])
+        self.assertIsNotNone((await read_budget(identity))[1].invalid_reason)
+        self.assertIsNotNone(load_runner(path,self.recipe).pending)

@@ -5,7 +5,7 @@ A caller must own charge-session admission and provide its existing ExecutionPor
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Mapping, Callable
 from pathlib import Path
 
@@ -20,6 +20,7 @@ from runtime.charge.programs.recipe_runner_store import save_runner, load_runner
 from runtime.charge.programs.recipe_journal import append_event
 from runtime.charge.programs.recipe_measurements import record_measurement
 from application.execution_intent.models import SafetyContext
+from application.recovery_budget_runner import ReviewedRecipeBudget
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,8 @@ async def advance_recipe_session(
     measurements: Mapping[str, float], safety_context: SafetyContext,
     recipe_voltage_ceiling_v: float | None = None,
     persist_state: Callable[[RunnerState], None] | None = None,
+    reviewed_budget: ReviewedRecipeBudget | None = None,
+    budget_state_path: str | Path | None = None,
 ) -> tuple[RecipeSession, ActionReceipt | None]:
     """Advance one step through canonical port; never perform START."""
     if session.restored_inactive:
@@ -57,10 +60,16 @@ async def advance_recipe_session(
     if persist_state is None:
         raise RuntimeError("durable write-ahead state required for recipe hardware commands")
     persist_state(result.state)
+    if reviewed_budget is not None and result.command.operation=="set":
+        if budget_state_path is None:
+            raise RuntimeError("reviewed budget requires durable runner path")
+        await reviewed_budget.before_set(replace(session,state=result.state),budget_state_path)
     receipt = await execute_recipe_action(
         port=port, pending=result.command, identity=session.identity,
         safety_context=safety_context, recipe_voltage_ceiling_v=recipe_voltage_ceiling_v,
     )
+    if reviewed_budget is not None and result.command.operation=="off":
+        await reviewed_budget.after_off(replace(session,state=result.state),receipt)
     next_state = confirm(result.state, receipt, confirmed_at_s=now_s)
     persist_state(next_state)
     return RecipeSession(session.recipe, session.identity, next_state,
@@ -82,6 +91,7 @@ async def advance_durable_recipe_session(
     recipe_voltage_ceiling_v: float | None = None,
     state_path: str | Path, journal_path: str | Path | None = None,
     measurement_path: str | Path | None = None,
+    reviewed_budget: ReviewedRecipeBudget | None = None,
 ) -> tuple[RecipeSession, ActionReceipt | None]:
     """Use the concrete fsynced runner store, not an unverified callback."""
     path = Path(state_path)
@@ -113,6 +123,7 @@ async def advance_durable_recipe_session(
             session, port=port, now_s=now_s, measurements=measurements,
             safety_context=safety_context, recipe_voltage_ceiling_v=recipe_voltage_ceiling_v,
             persist_state=persist,
+            reviewed_budget=reviewed_budget,budget_state_path=path,
         )
     except Exception as exc:
         if journal_path is not None and path.exists():

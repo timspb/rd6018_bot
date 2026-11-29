@@ -68,6 +68,7 @@ async def advance_in_existing_session(
     safety_context: SafetyContext, voltage_ceiling_v: float,
     state_path: str | Path, journal_path: str | Path | None = None,
     measurement_path: str | Path | None = None,
+    reviewed_budget=None,
 ):
     """Use production V/I caps for SET, with caller's actual recipe envelope.
 
@@ -94,7 +95,7 @@ async def advance_in_existing_session(
         session, port=port, now_s=now_s, measurements=measurements,
         safety_context=safety_context, recipe_voltage_ceiling_v=float(voltage_ceiling_v),
         state_path=state_path, journal_path=journal_path,
-        measurement_path=measurement_path,
+        measurement_path=measurement_path,reviewed_budget=reviewed_budget,
     )
 
 
