@@ -14,8 +14,8 @@
     },
     {
       "path": "docs/01_SOURCES.md",
-      "bytes": 50719,
-      "sha256": "5cedf5848fcd547e85a81c977aff880fbac1971e798a6f5ec8dca43014f16263"
+      "bytes": 51363,
+      "sha256": "2c285cdd838fceac97cebf896b1428802f0f26029e04cd3ddd5c0d68edbf133a"
     },
     {
       "path": "docs/02_EXPERIMENTS.md",
@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 32395,
-      "sha256": "b21c930ecd710dcd5fbff7a65d446d89901b4ebe70505d07ad4d1a43904a8040"
+      "bytes": 32736,
+      "sha256": "2ad458342b14ac4a0b0885476a7448fe29bc42dd0e1a8c713d2136ae868a4866"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -329,8 +329,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 6424,
-      "sha256": "dda0c2c8b4b8313cafc99702e95ddae25bbe826e043e6e6134e10626a4dc52db"
+      "bytes": 6672,
+      "sha256": "ab3ace0d35fba8eb464042cce0a83e413613bb2d1cbf0f205779d7bc6f69e052"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -379,13 +379,13 @@
     },
     {
       "path": "docs/PRACTICAL_CHARGE_ENDPOINTS.md",
-      "bytes": 21308,
-      "sha256": "0ae21273dc30b00c46872c37b757a85e4884b977e3eea1a4c3cc639cd8637ae8"
+      "bytes": 24118,
+      "sha256": "ed7a5650440bc8ad76e8efd62f7befa5ca37bf64106d111f6448aa91f53c0f75"
     },
     {
       "path": "docs/PRACTICAL_CHARGE_OBSERVABILITY.md",
-      "bytes": 23252,
-      "sha256": "fdcc78ce31de32e9fc0add30f429331792d48a177e2df67f38a23bdb10dd3283"
+      "bytes": 23777,
+      "sha256": "789f557abfc4c1399c9fa3df5f9434a3e924b6bc4a67bae05a4d70fa72999b0f"
     },
     {
       "path": "docs/PRACTICAL_DIAGNOSTIC_DECISIONS.md",
@@ -394,8 +394,8 @@
     },
     {
       "path": "docs/PRACTICAL_ELECTROTRANSPORT.md",
-      "bytes": 45660,
-      "sha256": "8c25509f52545f81663e666be1a786da79d1460c5ed7302978e94d0876c85c38"
+      "bytes": 47911,
+      "sha256": "94fd2f31df2741ab08ad7bf7ff3e2cc50bab5107bf1ef9e826ad1d403ff9998a"
     },
     {
       "path": "docs/PRACTICAL_OUTCOME_ASSESSMENT.md",

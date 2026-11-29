@@ -186,3 +186,5 @@ D11 (29.11.2026, решение владельца) — прикладное н�
 29.11.2026 — D11: detailed Piłatowicz2017 §§5.4–5.6 model and validation review, visual Figs89–90/102 and TableVIII. First-hour exclusion, SOC range and untested history accumulation limit transfer to MAIN/MIX. No new independent source or physical changes; C/H/S unchanged.
 
 29.11.2026 — D11: Piłatowicz2017 internal-failure chapter and SRT protocol audit; SCL vs leakage cannot be uniquely distinguished by load/R trend; matched test conditions and original Ah logs, no imported IFD thresholds. Visual Figs129/136–137; raw data/independent fleet validation absent, appendix text only. No hardware changes.
+
+29.11.2026 — D11: ET-KN01 EFB75 longitudinal SG plateau 2021–2024, corrected pack vs cell Qout; continuation indexed only. Wirth2018 20 types conference slide text, measured gas and mass loss vs static/dynamic, oxygen cycle qualification for flooded Ca/Ca. No direct Q recovery or actual water-loss model admitted; no hardware changes.
