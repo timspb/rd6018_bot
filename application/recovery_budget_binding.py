@@ -83,6 +83,11 @@ async def check_budget_binding(plan: BudgetPlan, *, session_review: SessionServi
         from runtime.charge.programs.recipe_preflight import inspect_recipe
         if not inspect_recipe(pinned).admissible_structure or pinned.steps[0]["action"]!="set":
             return deny("budget_recipe_unbounded_or_not_startable")
+        # The first ledger version settles each SET exposure at physical OFF.
+        # Adjacent SETs would leave the previous exposure unresolved.
+        if any(step["action"]=="set" and n>0 and pinned.steps[n-1]["action"]=="set"
+               for n,step in enumerate(pinned.steps)):
+            return deny("budget_contiguous_set_requires_shared_reservation")
         active={f"step:{n}":step for n,step in enumerate(pinned.steps) if step["action"]=="set"}
         if set(active)!={p.phase_id for p in plan.phases}:
             return deny("budget_active_step_coverage_mismatch")
@@ -107,3 +112,25 @@ async def check_budget_binding(plan: BudgetPlan, *, session_review: SessionServi
         return BudgetBindingCheck(True,"complete_reviewed_step_plan_identity_match_only")
     except Exception:
         return deny("budget_binding_unavailable")
+
+def validate_reviewed_step_reservation(ledger, proposal, recipe):
+    """Bind one reservation to the next actual immutable SET.
+
+    The present step runner has no loops or re-entry. A new operation ID
+    must not allow replay, skipping phases, or paying for less than the
+    configured maximum SET duration. Actual physical containment remains
+    independently required; this is only a structural lower bound.
+    """
+    active=[(f"step:{index}",step) for index,step in enumerate(recipe.steps)
+            if step["action"]=="set"]
+    consumed=len(ledger.entries)
+    if consumed>=len(active) or proposal.phase_id!=active[consumed][0]:
+        raise ValueError("budget_step_sequence_mismatch")
+    step=active[consumed][1]
+    params=step["params"]
+    if (proposal.enforced_voltage_upper_v<params["voltage_v"]
+            or proposal.enforced_current_upper_a<params["current_a"]):
+        raise ValueError("budget_enforced_bound_below_recipe_target")
+    duration=step["until"].get("after_seconds",step.get("timeout_seconds"))
+    if duration is None or proposal.through_off_upper_s<=duration:
+        raise ValueError("budget_reservation_omits_step_or_off_margin")

@@ -95,6 +95,15 @@ class ReviewedPlanTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(created.reviewed)
         with self.assertRaisesRegex(ValueError,"preserve reviewed ledger mode"):
             await reserve_budget(identity,0,proposal(phase="step:0"))
+        for invalid,reason in (
+            (proposal(phase="step:2"),"budget_step_sequence_mismatch"),
+            (proposal(phase="step:0",u=14.),"budget_enforced_bound_below_recipe_target"),
+            (proposal(phase="step:0",i=.5),"budget_enforced_bound_below_recipe_target"),
+            (proposal(phase="step:0",duration=10.),"budget_reservation_omits_step_or_off_margin"),
+        ):
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError,reason):
+                await reserve_reviewed_budget(identity,0,invalid,**args)
+            self.assertEqual(await read_budget(identity),(0,created))
         rev,pending=await reserve_reviewed_budget(identity,0,proposal(phase="step:0"),**args)
         self.assertEqual(rev,1)
         self.assertEqual(await read_budget(identity),(rev,pending))
@@ -115,3 +124,31 @@ class ReviewedPlanTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError,"budget_review_not_current"):
             await reserve_reviewed_budget(identity,rev,proposal("two","step:2",10.),**args)
         self.assertEqual(await read_budget(identity),(rev,closed))
+
+    async def test_second_set_only_after_settlement_and_no_replay(self):
+        from application.recovery_budget_off_evidence import record_budget_off
+        from runtime.output.command_receipt import OutputCommandReceipt
+        rid=await record_service_review("battery",intent=ChargeIntent.RECOVERY,
+             recipe_scope="step:fixture:1",evidence=self.evidence,reviewed_at=200.)
+        identity=replace(fixture().plan.identity,review_id=rid,recipe_scope="step:fixture:1",
+                         recipe_digest=self.recipe.digest)
+        plan=self.reviewed.bind(identity)
+        binding=SessionServiceReview(rid,identity.session_id,"battery","recovery","step:fixture:1")
+        args=dict(session_review=binding,selected_recipe=self.recipe)
+        await create_reviewed_budget(BudgetLedger(plan,clock(0),"synthetic initial OFF"),**args)
+        await reserve_reviewed_budget(identity,0,proposal(phase="step:0"),**args)
+        with self.assertRaises(ValueError):
+            await reserve_reviewed_budget(identity,1,proposal("two","step:2",10.),**args)
+        rev,closed=await record_budget_off(identity,1,operation_id="one",
+            receipt=OutputCommandReceipt("off-1",False,"APPLIED",0,3.,2,"raw"),
+            native_report=(0,{"source":"esp_native_api","source_key":"output_state_code_v2",
+                    "native_type":"SensorState","status":"ok","connection_generation":2,
+                    "subscription_timestamp_monotonic":4.,"device_id":0,"key":10}),
+            request_started_monotonic=2.,observed_monotonic=5.,origin_monotonic=0.,elapsed=clock(5.))
+        self.assertIsNone(closed.invalid_reason)
+        with self.assertRaisesRegex(ValueError,"budget_step_sequence_mismatch"):
+            await reserve_reviewed_budget(identity,rev,proposal("new-id","step:0",10.),**args)
+        rev,pending=await reserve_reviewed_budget(identity,rev,proposal("two","step:2",10.),**args)
+        self.assertEqual(rev,3)
+        self.assertEqual(pending.pending.phase_id,"step:2")
+        self.assertGreaterEqual(pending.reserved_program_s,60.)

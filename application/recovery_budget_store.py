@@ -160,6 +160,8 @@ async def _advance(identity,expected_revision,event,value, *, binding=None):
                 raise ValueError("reservation must preserve reviewed ledger mode")
             if binding is not None:
                 await _require_current_binding(db,ledger.plan,*binding)
+                from application.recovery_budget_binding import validate_reviewed_step_reservation
+                validate_reviewed_step_reservation(ledger,value,binding[1])
             updated=reserve_exposure(ledger,value)
         elif event=="SETTLE":
             updated=settle_exposure(ledger,value)
