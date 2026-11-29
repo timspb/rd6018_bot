@@ -346,7 +346,7 @@ def qualify_main_native(
 
     meta = live.get("_meta")
     report = {"eligible": False, "reason": "missing_native_metadata",
-              "fields": {}}
+              "native_fresh": False, "fields": {}}
     stamps, generations, identities = [], set(), set()
     for key, source_key in _MAIN_NATIVE_FIELDS.items():
         raw = live.get(key)
@@ -389,6 +389,7 @@ def qualify_main_native(
         return reject(report["reason"], previous)
     if len(generations) != 1 or max(stamps)-min(stamps) > DEFAULT_CRITICAL_MAX_SKEW_S:
         return reject("mixed_native_epoch", previous)
+    report["native_fresh"] = True
     generation = next(iter(generations))
     vset = float(live["set_voltage_readback_v2"])
     iset = float(live["set_current_readback_v2"])

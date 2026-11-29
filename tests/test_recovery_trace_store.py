@@ -102,6 +102,17 @@ class RecoveryTraceStoreTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(summary["budget_eligible"])
         self.assertEqual(summary["consumed_cadence"]["count"],2)
 
+    async def test_analytical_conclusion_quality_survives_existing_trace_export(self):
+        shadow=self._shadow(100.)
+        metadata={"sample_valid":True,"native_fresh":False,"comparable_window":None,
+                  "functional_assessment":"UNKNOWN","useful_effect":"UNKNOWN",
+                  "limitations":["native_freshness_unestablished"]}
+        shadow["trace_point"]["analytical_conclusion"]=metadata
+        await self._record(shadow)
+        await database.close_db()
+        cycle=(await export_replay_document("efb-70:100000"))["cycles"][0]
+        self.assertEqual(cycle["trace"][0]["analytical_conclusion"],metadata)
+
     async def test_duplicate_poll_updates_same_trace_point(self):
         await self._record(self._shadow(100.0, current=0.60))
         await self._record(self._shadow(130.0, current=0.55))

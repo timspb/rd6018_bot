@@ -423,6 +423,8 @@ async def export_replay_document(session_id: str) -> Dict[str, Any]:
             point["main_native"] = captured.get("main_native")
         if "recovery_exposure" in captured:
             point["recovery_exposure"] = captured["recovery_exposure"]
+        if isinstance(captured.get("analytical_conclusion"), Mapping):
+            point["analytical_conclusion"] = captured["analytical_conclusion"]
         if row["output_on"] is not None:
             point["output_on"] = bool(row["output_on"])
         skipped_native_main = False

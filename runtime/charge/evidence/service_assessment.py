@@ -220,3 +220,29 @@ def project_service_review(host, document, previous) -> None:
     read_session_service_review(document)
     if same_session and SERVICE_REVIEW_KEY in previous and previous[SERVICE_REVIEW_KEY]!=document[SERVICE_REVIEW_KEY]:
         raise ValueError("service review binding changed in active session")
+
+
+class UsefulEffect(str, Enum):
+    UNKNOWN = "UNKNOWN"
+    SUPPORTED = "SUPPORTED"
+    INSUFFICIENT = "INSUFFICIENT"
+    WORSENED = "WORSENED"
+
+
+@dataclass(frozen=True)
+class FunctionalResult:
+    """Independent functional/effect assessment, never a derivative or Ah-in."""
+    function: FunctionalAssessment = FunctionalAssessment.UNKNOWN
+    effect: UsefulEffect = UsefulEffect.UNKNOWN
+    function_reference: str = ""
+    effect_reference: str = ""
+
+    def __post_init__(self):
+        if not isinstance(self.function,FunctionalAssessment) or not isinstance(self.effect,UsefulEffect):
+            raise ValueError("typed functional result required")
+        for value,ref,unknown in (
+            (self.function,self.function_reference,FunctionalAssessment.UNKNOWN),
+            (self.effect,self.effect_reference,UsefulEffect.UNKNOWN),
+        ):
+            if not isinstance(ref,str) or (value is not unknown and not ref.strip()):
+                raise ValueError("independent assessment reference required")

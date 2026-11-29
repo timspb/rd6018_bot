@@ -106,8 +106,9 @@ def recovery_exposure_sample(live, *, segment, now_monotonic, interrupted=False)
         stamps.append(stamp)
         generations.add(generation)
         identities.add(identity)
-    valid = (valid and len(stamps)==len(fields) and len(generations)==1
-             and max(stamps)-min(stamps)<=DEFAULT_CRITICAL_MAX_SKEW_S
+    native_fresh = (valid and len(stamps)==len(fields) and len(generations)==1
+                    and max(stamps)-min(stamps)<=DEFAULT_CRITICAL_MAX_SKEW_S)
+    valid = (native_fresh
              and raw["output_state_code_v2"]["value"] in (0.,1.)
              and as_bool(live.get("switch")) is bool(raw["output_state_code_v2"]["value"])
              and raw["regulation_code"]["value"] in (0.,1.)
@@ -116,7 +117,8 @@ def recovery_exposure_sample(live, *, segment, now_monotonic, interrupted=False)
     return_data = {"schema_version": EXPOSURE_SCHEMA_VERSION,
                    "process_epoch": _EXPOSURE_PROCESS_EPOCH,
                    "consumed_monotonic": now_monotonic}
-    return {**return_data, "segment":list(segment), "valid":bool(valid), "interrupted":bool(interrupted),
+    return {**return_data, "segment":list(segment), "valid":bool(valid),
+            "native_fresh":bool(native_fresh), "interrupted":bool(interrupted),
             "fields":raw, "native_ah":finite_float(live.get("ah")),
             "native_wh":finite_float(live.get("wh"))}
 

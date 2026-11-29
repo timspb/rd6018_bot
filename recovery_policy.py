@@ -63,6 +63,10 @@ class RecoveryDecisionPolicy:
     )
     MAIN_STAGE_NAMES = frozenset({"main", "main charge", "bulk", "absorption"})
 
+    def decide_desulfation(self, domain, exposure, **kwargs):
+        from runtime.charge.strategy.recovery_method_policy import decide_research_operation
+        return decide_research_operation(domain, exposure, **kwargs)
+
     @staticmethod
     def _normalize_stage(stage: str) -> str:
         return " ".join(str(stage).strip().lower().replace("_", " ").split())

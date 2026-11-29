@@ -144,7 +144,7 @@ class OptionalModuleManagerTests(unittest.TestCase):
                         mirror(sub, target / sub.name)
                 elif item.is_dir():
                     if item.name in {".git", "tests", "__pycache__", ".recipe-studio-local", ".venv", "venv",
-                                     "docs", "reports", "state"}:
+                                     "docs", "reports", "state", ".worktrees", ".pytest_cache"}:
                         continue
                     mirror(item, shadow / item.name)
                 elif item.is_file() and item.suffix == ".py":

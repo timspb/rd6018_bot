@@ -119,3 +119,9 @@ class MainNativeIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(actions["recovery_shadow"]["trace_point"]["main_native"]["reason"],
                          "current_at_limit_or_unknown")
         self.assertFalse(actions["recovery_shadow"]["trace_point"]["main_cv_eligible"])
+        conclusion=host._analytical_conclusion
+        self.assertTrue(conclusion.native_fresh)
+        self.assertIsNone(conclusion.comparable_window)
+        self.assertEqual(conclusion.functional.function.value,"UNKNOWN")
+        self.assertEqual(conclusion.functional.effect.value,"UNKNOWN")
+        self.assertEqual(actions["recovery_shadow"]["trace_point"]["analytical_conclusion"]["useful_effect"],"UNKNOWN")

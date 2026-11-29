@@ -74,6 +74,7 @@ async def run_charge_session_tick(
     main_sample_transition: bool = False,
 ) -> Dict[str, Any]:
     """Run application tick plus production Cooling pause/resume orchestration."""
+    host._analytical_conclusion = None
     if getattr(host, "_recipe_observation_binding", None) is not None:
         observe_recipe_tick(host, timestamp_s=time.time(), voltage=voltage,
                             current=current, temperature=temp_ext)
@@ -546,6 +547,18 @@ async def _run_charge_session_tick_body(
             timestamp_s=float(timestamp_s),
         )
 
+        from runtime.charge.evidence.analytical_conclusion import project_analytical_conclusion
+        host._analytical_conclusion = project_analytical_conclusion(
+            record, session_id=host._v2_trace_session_id,
+            battery_id=host._v2_battery_id, output_on=normalize_output_on(output_is_on),
+            history=getattr(getattr(runtime, "tracker", None), "evidence", None),
+            diagnostics=getattr(host, "_diagnostic_assessment", None),
+            native_fresh=(recovery_exposure.get("native_fresh") if recovery_exposure is not None
+                          else main_native.get("native_fresh") if main_native is not None else None),
+            # MAIN eligibility is the existing qualified CV window, not a
+            # general claim that functional observations are comparable.
+            comparable_window=None,
+        )
         _observe_efb_recovery_plateau_shadow(
             host, stage_before=stage_before, timestamp_s=timestamp_s,
             voltage=voltage, current=current, temp_ext=temp_ext,
@@ -596,6 +609,8 @@ async def _run_charge_session_tick_body(
         if main_native is not None:
             trace_point["main_cv_eligible"] = main_cv_eligible
             trace_point["main_native"] = main_native
+        from runtime.charge.evidence.analytical_conclusion import conclusion_metadata
+        trace_point["analytical_conclusion"] = conclusion_metadata(host._analytical_conclusion)
         actions["recovery_shadow"] = build_shadow_metadata(
             record,
             trace_point=trace_point,
@@ -604,6 +619,7 @@ async def _run_charge_session_tick_body(
         )
     except Exception as exc:
         logger.exception("Recovery observation/authority failed")
+        host._analytical_conclusion = None
         host._v2_session_signal_context = None
         trace_point = build_trace_point_metadata(TracePointInput(
             timestamp_s=timestamp_s,

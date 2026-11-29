@@ -44,6 +44,7 @@ def initialize_session(
 ) -> None:
     host.reset_session_data()
     host._service_review_binding = None
+    host._analytical_conclusion = None
     host.battery_type = battery_type
     host.ah_capacity = max(1, ah_capacity)
     host._stage_tracking_enabled = True
