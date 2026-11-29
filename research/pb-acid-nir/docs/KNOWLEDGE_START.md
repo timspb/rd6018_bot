@@ -43,3 +43,5 @@ Markdown — первичный версионируемый источник. S
 D13.1 — программы разряда и общая аналитика: PRACTICAL_DISCHARGE_PROGRAMS.md. CAPACITY/PARTIAL/LOAD_TEST/RETENTION/CYCLE/CUSTOM; слабая банка, ранняя остановка, наблюдение кривой, валидность Q/Wh, межблочная блокировка RD/BW. Документный проект, не приемка BW600.
 
 D13.6–D18 — PRACTICAL_SERVICE_DECISIONS.md: адаптивный разряд, гипотезы слабой банки, конечный КТЦ, gross/net Ah/Wh, сохраняемость, история и общий выбор программы. Проверяемая модель tools/d18_service_contract.py; документный итог, без физического допуска.
+
+D19 — BW600_INTEGRATION_CONTRACT.md: source protocol audit, pure codec, deterministic fake and 576 interlock combinations. See tools/d19_bw600_codec.py, d19_bw600_emulator.py, d19_bw600_test.py. NIR source/fake only, no new physical owner.
