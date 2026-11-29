@@ -864,3 +864,19 @@ re-export and characterization test kept it alive.
 Persisted `v2_*` keys, `*.v2.json` files, deployed HA/ESPHome `*_v2` entity IDs,
 and already-issued Telegram callback tokens remain explicit unresolved
 boundaries. No node, Telegram API, lease, Output, or hardware action was taken.
+
+Historical decision recovered from 69e5cea1 (2026-10-07); not a new acceptance.
+
+## 2026-10-07 alternate runtime eradication
+
+Operational-root reachability proved the staged alternate runtime stack
+(`runtime/app.py`, `runtime/application/*`, `runtime/lifecycle.py`,
+`runtime/dependencies.py`) had zero inbound edges from production, tools or
+standalone CLIs. Its only callers were replay/orchestrator characterization tests.
+
+The stack and those characterization tests were deleted. Current production remains
+owned by `bot.py`, `ProductionComposition` and `runtime.production_runtime`.
+No alternate runtime root or lifecycle remains.
+
+No production behavior, persisted state or hardware semantics changed in this
+boundary.
