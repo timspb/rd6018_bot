@@ -258,3 +258,5 @@ D13.3–D13.5: archival headroom replay, fast/slow windows and persistence, 417 
 29.11.2026 D23: downloaded exact original BW600 V2.0.5, CRC-verified 688088-byte app, official q32s disassembly, 79-entry USB dispatcher (41 default exits). CDC modes and run-state RAM vs live bytes52/53/54 mapped; no independent switch handler among unused commands, GPIO and status semantics pending. Reproducible audit script PASS, binaries/disasm local only. No physical actions.
 
 29.11.2026 D24: official AC632N SDK register map, identified PA3/PB0 OUT accesses in exact firmware stop/CDC paths, RAM0x41C9 correlated software flag. Eight static anchors PASS. Actual roles/pinout/mux and live status53/54 semantics unresolved; no independent command or physical actions.
+
+29.11.2026 D25: static mode handler branches and common PA3/PB0 writes verified (10 anchors, 7 dispatch bindings PASS). Mode selection can invalidate path state. Generic GPIO init search inconclusive, physical mux/pinout and native independent control unresolved; no firmware/hardware changes.
