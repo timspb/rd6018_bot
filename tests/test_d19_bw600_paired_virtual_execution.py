@@ -66,11 +66,23 @@ class FakePairedRig:
             self.physical_witness,
             epoch=self.epoch, revision=self.revision,
         )
+        # The synthetic RD state must also respect the existing edge
+        # ownership/lease boundary. A reboot, stale Modbus evidence or an
+        # expired managed lease cannot be treated as a fresh RD-off grant
+        # to the BW/XH branch, even if R18 happens to read zero.
+        owner_ready = (
+            self.esp.managed is True
+            and self.esp.autonomous is False
+            and self.esp.lease_deadline is not None
+            and self.esp.logical_clock < self.esp.lease_deadline
+            and self.esp.modbus_age_s <= 20.0
+        )
         return InterlockFacts(
             rd=rd, bw=self.bw, path=p,
-            fresh=self.connected and self.esp.connected and not self.unsafe,
+            fresh=self.connected and self.esp.connected
+            and not self.unsafe and owner_ready,
             independent_switch_control=self.switch_capability_proven,
-            safety_ok=not self.unsafe, admitted=admitted,
+            safety_ok=not self.unsafe and owner_ready, admitted=admitted,
             nonconducting=noncond,
             charge_path_ready=charge_ready,
         )

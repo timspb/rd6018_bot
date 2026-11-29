@@ -254,9 +254,36 @@ class FullStackVirtualTests(unittest.IsolatedAsyncioTestCase):
         auto.reboot()
         self.assertTrue(auto.autonomous)
         self.assertEqual(auto.rd.fc03(18), (1,))
-        auto.rd.registers[16] = 2
+        # Match canonical rd6018_intrinsic_safety.yaml: R16 1/2 remain
+        # observational for ESP software, while R16 3/unknown trip OFF.
+        for observable in (1, 2):
+            auto.rd.registers[16] = observable
+            auto.tick(1)
+            self.assertEqual(auto.rd.fc03(18), (1,))
+        auto.rd.registers[16] = 3
         auto.tick(1)
         self.assertEqual(auto.rd.fc03(18), (0,))
+
+    async def test_virtual_r16_intrinsic_policy_matches_current_firmware_source(self):
+        # OVP=1/OCP=2 are observability in the ESP software guard; do not
+        # invent physical hardware behavior from the raw status register.
+        for code in (1, 2):
+            with self.subTest(raw_r16=code):
+                esp = VirtualESP()
+                self.assertTrue(esp.arm_managed())
+                await esp.turn_on()
+                esp.rd.registers[16] = code
+                esp.tick(1)
+                self.assertEqual(esp.rd.fc03(18), (1,))
+                self.assertTrue(esp.renew_managed())
+        for code in (3, 4):
+            with self.subTest(raw_r16=code):
+                esp = VirtualESP()
+                self.assertTrue(esp.arm_managed())
+                await esp.turn_on()
+                esp.rd.registers[16] = code
+                esp.tick(1)
+                self.assertEqual(esp.rd.fc03(18), (0,))
 
     async def test_joint_power_cycle_uses_psu_boot_power_not_autonomous_permission(self):
         """No invented ESP-only PSU power: Output initially obeys RD R68."""

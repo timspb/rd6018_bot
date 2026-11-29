@@ -103,7 +103,10 @@ class VirtualESP:
 
     def tick(self, delta_s: float) -> None:
         self.logical_clock += delta_s
-        if self.rd.fc03(16)[0] != 0:
+        # Mirror current canonical ESPHome intrinsic-safety policy: R16=1
+        # (OVP) and R16=2 (OCP) are observable status, NOT extra software
+        # OFF causes. R16=3 OPP and unknown nonzero remain intrinsic OFF.
+        if self.rd.fc03(16)[0] not in (0, 1, 2):
             self.rd.fc06(18, 0)
             self.current_a = 0.0
         if self.managed and (self.lease_deadline is None or self.logical_clock >= self.lease_deadline):
@@ -122,8 +125,11 @@ class VirtualESP:
 
     def renew_managed(self) -> bool:
         """Model explicit validated edge lease renewal; TTL remains 900s."""
+        # Current ESP lease renew checks managed ownership and actual
+        # control freshness, not a software OVP/OCP veto. Intrinsic fault
+        # shutdown has its own independent edge owner.
         if (not self.managed or self.autonomous or not self.connected
-                or self.modbus_age_s > 20.0 or self.rd.fc03(16)[0] != 0):
+                or self.modbus_age_s > 20.0):
             return False
         self.lease_deadline = self.logical_clock + 900.0
         self.publish()
