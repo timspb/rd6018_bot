@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 40421,
-      "sha256": "315e00d5c5b5823e09135f1d766433eb34ebbd3e34c9687fc0b1cac199152609"
+      "bytes": 41412,
+      "sha256": "43285d5a6db2e77b57966f2fd81b39f435861be1321e9cb1866d0587cd628803"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -329,8 +329,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 2218,
-      "sha256": "388ba856ad350ea219d690d8473a6272591cf0d0eb4fa841dbf0d36483a377bb"
+      "bytes": 2290,
+      "sha256": "37016110c2de6658cb2401cc44f3e1b84c3711753d9af226bcdfb911c518c808"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -354,8 +354,8 @@
     },
     {
       "path": "docs/INTEGRATION_RD6018.md",
-      "bytes": 20920,
-      "sha256": "f67301ba86964a2156befeb75fcd06fa7b13d4cb670c5325cb303a4c1cf56654"
+      "bytes": 26547,
+      "sha256": "3d18b2655115d4a8e549490adb3a972394497be3397a156711053d0ef261e08f"
     },
     {
       "path": "docs/KNOWLEDGE_START.md",
@@ -424,8 +424,8 @@
     },
     {
       "path": "docs/PRACTICAL_WORKFLOW.md",
-      "bytes": 24425,
-      "sha256": "f3bf57dd73b4ecdbcb15bccfbbe0b7400ea4cd6037c12a2b521c23080ad625c4"
+      "bytes": 24792,
+      "sha256": "f7f8e4a87ab593bc25ea9b5da250a93411fbeeb503a8cb6056a56f0b3390f7c7"
     },
     {
       "path": "docs/README.md",
@@ -444,8 +444,8 @@
     },
     {
       "path": "docs/RUNBOOK.md",
-      "bytes": 3349,
-      "sha256": "6f44f7e53d9e617dcb3f00d6e88ea2fb7acf78103e2f43bfa80c1b67a3793229"
+      "bytes": 4794,
+      "sha256": "aaa8bf101e16e1ab2c9c1746f5accbe1b83b56962d73c5094e3f062a73f822c2"
     },
     {
       "path": "docs/TELEGRAM_CONNECTOR.md",
