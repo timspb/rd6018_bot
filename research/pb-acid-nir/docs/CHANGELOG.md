@@ -162,3 +162,5 @@ D11 (29.11.2026, решение владельца) — прикладное н�
 29.11.2026 — D11: Электротранспорт, продолжение ET-Y01, уточнение ET-N01, новые ET-K01/V02; сопоставлены старый визуально проверенный и новый текстовый паспорта Delta GX12-100; различены Qin/Qout, конечная отдача и пригодность, условия float по ревизии. Журналы/графики недоступны. Никаких изменений режимов, C/H/S, оборудования.
 
 29.11.2026 — D11: ET-K02/P01/A01/C03/F01, сравнимость отдачи, хвост, SG и хранение; пять первичных HTML и текущая рекомендация АКОМ. Вложения, калибровка, точные паспорта экземпляров и независимая репликация отсутствуют. Обновлены практические справочники, источники, checkpoint. C/H/S, уставки и оборудование неизменны.
+
+29.11.2026 — D11: new GS Yuasa 2004 primary technical report machine text, real 1-week/2-month start-stop field tests and residual NAM PbSO4 after recovery, residual vs post-charge capacity separated. PDF screenshots cache miss and local download timeout; SAE2019 abstract and two forum snippets only, no new forum cases admitted. CASE-002 seven-hour observation recorded locally; no cause confirmed, no equipment or settings changed. C/H/S unchanged.
