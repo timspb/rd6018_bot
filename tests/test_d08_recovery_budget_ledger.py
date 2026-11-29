@@ -12,7 +12,7 @@ from runtime.charge.strategy.recovery_budget_ledger import (
     ExposureReservation,OffSettlement,BudgetLedger,ProgramRetirement,
     assess_reservation,reserve_exposure,settle_exposure,
 )
-from runtime.charge.recovery_budget_store import (
+from application.recovery_budget_store import (
     create_budget,read_budget,reserve_budget,settle_budget,retire_budget,
 )
 
@@ -35,7 +35,7 @@ def proposal(name="one",phase="desulf",t=0.,duration=30.,u=15.,i=2.,epoch="synth
 
 
 def off(name,t,epoch="synthetic-one",verified=True):
-    return OffSettlement(name,clock(t,epoch),verified,"synthetic OFF readback")
+    return OffSettlement(name,clock(t,epoch),verified,"synthetic OFF readback:"+name)
 
 
 class LedgerTests(unittest.TestCase):

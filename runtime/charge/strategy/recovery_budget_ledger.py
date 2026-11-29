@@ -248,6 +248,10 @@ def settle_exposure(ledger: BudgetLedger, settlement: OffSettlement) -> BudgetLe
     if (not settlement.verified_off or not _text(settlement.evidence_reference)
             or not _same_clock(ledger,settlement.at)):
         reason="unknown_exposure_or_off"
+    elif any(e.settlement is not None and e.settlement.verified_off
+             and e.settlement.evidence_reference==settlement.evidence_reference
+             for e in ledger.entries[:-1]):
+        reason="off_evidence_replayed"
     elif settlement.at.upper_s-pending.at.lower_s>pending.through_off_upper_s:
         reason="reservation_exposure_overrun"
     return replace(ledger,entries=ledger.entries[:-1]+(ReservationEntry(pending,settlement),),
