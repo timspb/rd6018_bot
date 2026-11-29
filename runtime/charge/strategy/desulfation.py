@@ -85,6 +85,80 @@ class DesulfationResearchDomain:
 
 
 @dataclass(frozen=True)
+class ResearchBudgetWindow:
+    """Caller-supplied upper bounds, never derived from the sampled trace.
+
+    Potential ON time starts before the first possibly effective command,
+    includes gaps and ends only at independently proven OFF. A restart
+    without a conservative elapsed bound is represented by None. The
+    prospective window includes the next exposure and worst-case time to
+    physical OFF; a nominal poll or lease setting is not such a guarantee.
+    The voltage/current upper bounds must be physically established by the
+    existing execution/safety owner, not just declared working setpoints.
+    """
+    potential_on_upper_s: float | None
+    next_window_through_off_upper_s: float | None
+    enforced_voltage_upper_v: float | None
+    enforced_current_upper_a: float | None
+
+
+@dataclass(frozen=True)
+class ResearchBudgetAssessment:
+    reason: str
+    charged_upper_s: float | None = None
+    charged_upper_ah: float | None = None
+    charged_upper_wh: float | None = None
+    remaining_s: float | None = None
+    remaining_ah: float | None = None
+    remaining_wh: float | None = None
+
+    @property
+    def can_continue(self) -> bool:
+        return self.reason == "research_budget_within_bounds"
+
+
+def assess_research_budget(domain: DesulfationResearchDomain,
+                           window: ResearchBudgetWindow | None) -> ResearchBudgetAssessment:
+    """Conservative arithmetic only. Does not prove the supplied physical bounds.
+
+    Charge every potentially ON second at the independently established
+    maximum U/I. Sampled Ah/Wh cannot reduce this upper bound. No grant
+    when elapsed/containment time or actual physical bounds are unknown.
+    """
+    if not isinstance(window, ResearchBudgetWindow):
+        return ResearchBudgetAssessment("desulfation_data_invalid")
+    elapsed, future, u, i = (
+        window.potential_on_upper_s, window.next_window_through_off_upper_s,
+        window.enforced_voltage_upper_v, window.enforced_current_upper_a,
+    )
+    if (any(type(x) not in (int,float) or not math.isfinite(x)
+            for x in (elapsed,future,u,i))
+            or elapsed < 0 or future <= 0 or u <= 0 or i <= 0):
+        return ResearchBudgetAssessment("desulfation_data_invalid")
+    if u > domain.max_voltage_v or i > domain.max_current_a:
+        return ResearchBudgetAssessment("desulfation_safety_stop")
+    ah = elapsed*i/3600.
+    wh = elapsed*u*i/3600.
+    future_ah = future*i/3600.
+    future_wh = future*u*i/3600.
+    if not all(math.isfinite(x) for x in (ah,wh,future_ah,future_wh)):
+        return ResearchBudgetAssessment("desulfation_data_invalid")
+    left_s = domain.max_active_s-elapsed
+    left_ah = domain.max_ah-ah
+    left_wh = domain.max_wh-wh
+    # Compare prospective totals directly, avoiding cancellation when
+    # subtracting remaining budget. Round toward the conservative side.
+    total_s = math.nextafter(elapsed + future, math.inf)
+    total_ah = math.nextafter(total_s*i/3600., math.inf)
+    total_wh = math.nextafter(total_s*u*i/3600., math.inf)
+    enough = (total_s < domain.max_active_s and total_ah < domain.max_ah
+              and total_wh < domain.max_wh)
+    return ResearchBudgetAssessment(
+        "research_budget_within_bounds" if enough else "desulfation_budget_exhausted",
+        elapsed,ah,wh,max(0.,left_s),max(0.,left_ah),max(0.,left_wh))
+
+
+@dataclass(frozen=True)
 class DesulfationExposure:
     active_s: float
     ah: float
@@ -109,6 +183,7 @@ def evaluate_research_desulfation(
     domain: DesulfationResearchDomain, exposure: DesulfationExposure, *,
     proposed_target: DesulfationTarget | None = None,
     proposal_evidence: str | None = None,
+    budget_window: ResearchBudgetWindow | None = None,
 ) -> ResearchDesulfationDecision:
     """Pure policy contract for reviewed experimental exposures.
 
@@ -138,6 +213,20 @@ def evaluate_research_desulfation(
         return stop("desulfation_budget_exhausted")
     if exposure.response in {"no_effect", "pause_required", "unknown"}:
         return stop("desulfation_response_unestablished")
+    budget = assess_research_budget(domain, budget_window)
+    if not budget.can_continue:
+        return stop(budget.reason)
+    # A contradiction between observed exposure and the asserted physical
+    # upper bound invalidates the proposed budget, not the observed data.
+    if (exposure.active_s > budget.charged_upper_s
+            or exposure.ah > budget.charged_upper_ah
+            or exposure.wh > budget.charged_upper_wh):
+        return stop("desulfation_data_invalid")
+    if (max(exposure.actual_voltage_v, exposure.confirmed_target.voltage_v)
+            > budget_window.enforced_voltage_upper_v
+            or max(exposure.actual_current_a, exposure.confirmed_target.current_a)
+            > budget_window.enforced_current_upper_a):
+        return stop("desulfation_safety_stop")
     if proposed_target is not None:
         if not isinstance(proposal_evidence, str) or not proposal_evidence.strip():
             return stop("desulfation_response_unestablished")
@@ -161,6 +250,9 @@ __all__ = [
     "DesulfationTarget",
     "DesulfationResearchDomain",
     "DesulfationExposure",
+    "ResearchBudgetWindow",
+    "ResearchBudgetAssessment",
+    "assess_research_budget",
     "ResearchDesulfationDecision",
     "evaluate_research_desulfation",
     "decide_desulfation",

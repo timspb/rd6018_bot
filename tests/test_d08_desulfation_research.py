@@ -4,6 +4,7 @@ import unittest
 from runtime.charge.strategy.desulfation import (
     DesulfationAction, DesulfationTarget, DesulfationResearchDomain,
     DesulfationExposure, evaluate_research_desulfation, decide_desulfation,
+    ResearchBudgetWindow, assess_research_budget,
 )
 from runtime.charge.runtime.recovery_scaffold import apply_desulfation_authority_tick
 from tests import test_d123_p3_desulfation_completion_effect as completion_tests
@@ -16,21 +17,63 @@ class ResearchDesulfationTests(unittest.TestCase):
         self.exposure = DesulfationExposure(30., .01, .14, 14.1, .8,
                                             DesulfationTarget(14.5, 1.), "CC", True, True,
                                             "supported")
+        self.budget = ResearchBudgetWindow(30.,10.,15.,2.)
 
     def test_no_implicit_domain_or_increase(self):
         for mode in ("CC", "CV"):
             x = replace(self.exposure, mode=mode)
-            self.assertEqual(evaluate_research_desulfation(self.domain,x).decision.action,
+            self.assertEqual(evaluate_research_desulfation(self.domain,x,budget_window=self.budget).decision.action,
                              DesulfationAction.CONTINUE)
             down = DesulfationTarget(14., .8)
             self.assertEqual(evaluate_research_desulfation(self.domain,x,
-                  proposed_target=down,proposal_evidence="synthetic reviewed decision").target,down)
+                  proposed_target=down,proposal_evidence="synthetic reviewed decision",budget_window=self.budget).target,down)
             for target in (DesulfationTarget(14.6,1.),DesulfationTarget(14.5,1.1)):
                 result = evaluate_research_desulfation(self.domain,x,proposed_target=target,
-                                                      proposal_evidence="synthetic")
+                                                      proposal_evidence="synthetic",budget_window=self.budget)
                 self.assertEqual(result.decision.action,DesulfationAction.STOP_AND_DIAGNOSE)
                 self.assertIsNone(result.target)
-            self.assertIsNone(evaluate_research_desulfation(self.domain,x,proposed_target=down).target)
+            self.assertIsNone(evaluate_research_desulfation(self.domain,x,proposed_target=down,budget_window=self.budget).target)
+
+    def test_worst_case_budget_reserves_containment_and_charges_unknown_time(self):
+        result=assess_research_budget(self.domain,self.budget)
+        self.assertTrue(result.can_continue)
+        self.assertEqual(result.charged_upper_s,30.)
+        self.assertAlmostEqual(result.charged_upper_ah,60/3600)
+        self.assertAlmostEqual(result.charged_upper_wh,900/3600)
+        self.assertAlmostEqual(result.remaining_ah,.1-60/3600)
+        self.assertAlmostEqual(result.remaining_wh,1.5-.25)
+        # The same observed values cannot turn a larger unknown duration
+        # into zero charge. At exact prospective exhaustion, refuse.
+        for changes in (dict(max_active_s=40.),dict(max_ah=80/3600),dict(max_wh=1200/3600)):
+            with self.subTest(changes=changes):
+                d=replace(self.domain,**changes)
+                r=assess_research_budget(d,self.budget)
+                self.assertFalse(r.can_continue)
+                self.assertEqual(r.reason,"desulfation_budget_exhausted")
+        gap=replace(self.budget,potential_on_upper_s=115.)
+        r=evaluate_research_desulfation(self.domain,self.exposure,budget_window=gap)
+        self.assertEqual(r.decision.reason,"desulfation_budget_exhausted")
+        self.assertIsNone(r.target)
+
+    def test_missing_bounds_restart_and_contradictions_stop(self):
+        for window in (None,replace(self.budget,potential_on_upper_s=None),
+                       replace(self.budget,next_window_through_off_upper_s=None),
+                       replace(self.budget,enforced_current_upper_a=None),
+                       replace(self.budget,next_window_through_off_upper_s=0.),
+                       replace(self.budget,potential_on_upper_s=float("nan"))):
+            with self.subTest(window=window):
+                r=evaluate_research_desulfation(self.domain,self.exposure,budget_window=window)
+                self.assertEqual(r.decision.reason,"desulfation_data_invalid")
+                self.assertIsNone(r.target)
+        for field,value in (("active_s",31.),("ah",.02),("wh",.26)):
+            r=evaluate_research_desulfation(self.domain,replace(self.exposure,**{field:value}),
+                                            budget_window=self.budget)
+            self.assertEqual(r.decision.reason,"desulfation_data_invalid")
+        for window in (replace(self.budget,enforced_voltage_upper_v=16.),
+                       replace(self.budget,enforced_current_upper_a=3.),
+                       replace(self.budget,enforced_voltage_upper_v=14.2)):
+            r=evaluate_research_desulfation(self.domain,self.exposure,budget_window=window)
+            self.assertEqual(r.decision.reason,"desulfation_safety_stop")
 
     def test_all_budgets_win_at_boundary(self):
         for field, value in (("active_s",120.),("ah",.1),("wh",1.5)):
