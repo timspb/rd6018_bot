@@ -27,8 +27,8 @@ def inspect_recipe(recipe: Recipe) -> Preflight:
             errors.append(f"step {index+1}: WAIT must immediately follow OFF")
         if action == "off" and index > 0 and recipe.steps[index - 1]["action"] == "off":
             warnings.append(f"step {index+1}: repeated OFF")
-        if condition != "after_seconds":
-            warnings.append(f"step {index+1}: sensor condition has no intrinsic timeout")
+        if condition != "after_seconds" and "timeout_seconds" not in step:
+            errors.append(f"Step {index+1}: sensor condition requires timeout_seconds; save a new version")
     if recipe.steps[0]["action"] == "wait":
         errors.append("first step may not be WAIT")
     return Preflight(not errors, tuple(errors), tuple(warnings))

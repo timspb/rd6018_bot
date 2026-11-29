@@ -15,7 +15,7 @@ from runtime.charge.strategy import (
 from runtime.config.variable_spec import VariableSpec
 
 
-def native_recipe_parameters(recipe_id: str) -> tuple[VariableSpec, ...]:
+def native_recipe_parameters(recipe_id: str, *, include_retired: bool = False) -> tuple[VariableSpec, ...]:
     entry = get_native_recipe(recipe_id)
     profile = entry.profile
     # AGM MAIN follows its own stepped voltage profile. The generic Pb
@@ -45,7 +45,7 @@ def native_recipe_parameters(recipe_id: str) -> tuple[VariableSpec, ...]:
     ]
     if main_voltage is not None:
         specs.insert(0, main_voltage)
-    else:
+    elif include_retired:
         # Historical parameter remains readable in old drafts.
         # require_supported_native_execution rejects it for new starts.
         specs.append(main_variables.AGM_TIMEOUT_TAIL_CURRENT_A)

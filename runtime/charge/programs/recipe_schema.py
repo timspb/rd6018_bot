@@ -49,7 +49,7 @@ def parse_recipe(document: Mapping[str, Any], *,
     ceiling_i = _number(max_current_a, "current ceiling", positive=True)
     normalized = []
     for index, raw in enumerate(steps):
-        if not isinstance(raw, Mapping) or set(raw) != {"action", "params", "until"}:
+        if not isinstance(raw, Mapping) or set(raw) not in ({"action", "params", "until"}, {"action", "params", "until", "timeout_seconds"}):
             raise ValueError(f"step {index}: expected action, params and until")
         action, params, until = raw["action"], raw["params"], raw["until"]
         if action not in ACTIONS or not isinstance(params, Mapping):
@@ -76,8 +76,12 @@ def parse_recipe(document: Mapping[str, Any], *,
         if predicate != "after_seconds" and predicate not in CONDITIONS:
             raise ValueError(f"step {index}: unsupported condition")
         threshold = _number(value, predicate, positive=predicate == "after_seconds")
-        normalized.append({"action": action, "params": clean_params,
-                           "until": {predicate: threshold}})
+        step = {"action": action, "params": clean_params, "until": {predicate: threshold}}
+        if "timeout_seconds" in raw:
+            if predicate == "after_seconds":
+                raise ValueError(f"step {index}: timed step already has a finite duration")
+            step["timeout_seconds"] = _number(raw["timeout_seconds"], "timeout_seconds", positive=True)
+        normalized.append(step)
     canonical = {"id": recipe_id, "version": version, "steps": normalized}
     payload = json.dumps(canonical, sort_keys=True, separators=(",", ":"))
     return Recipe(recipe_id, version, tuple(normalized),

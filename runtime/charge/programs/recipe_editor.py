@@ -16,6 +16,8 @@ def edit_step(catalog: RecipeCatalog, recipe_id: str, source_version: int,
     step = steps[index]
     if field in ("voltage_v", "current_a") and step["action"] == "set":
         step["params"][field] = value
+    elif field == "timeout_seconds" and "after_seconds" not in step["until"]:
+        step[field] = value
     elif field.startswith("until:"):
         predicate = field[6:]
         if predicate not in step["until"]:
@@ -65,6 +67,8 @@ def transform_steps(catalog: RecipeCatalog, recipe_id: str, version: int,
         if condition not in CONDITIONS | {"after_seconds"}:
             raise ValueError("unsupported condition")
         steps[index]["until"] = {condition: threshold}
+        if condition == "after_seconds":
+            steps[index].pop("timeout_seconds", None)
     else:
         raise ValueError("unsupported operation")
     return catalog.next_version(recipe_id, steps)

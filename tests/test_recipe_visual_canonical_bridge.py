@@ -46,7 +46,7 @@ def step(kind, *, v=0, i=0, threshold=30, cond="after_seconds", mode="CUSTOM", m
 @unittest.skipUnless(shutil.which("node"), "Node.js runtime unavailable in this test environment")
 class RecipeVisualCanonicalBridgeTests(unittest.TestCase):
     def test_canonical_roundtrip_and_python_parser(self):
-        stages = [step("set", v=14.7, i=3, cond="current_lte", threshold=1),
+        stages = [dict(step("set", v=14.7, i=3, cond="current_lte", threshold=1), timeout_seconds=120),
                   step("off"), step("wait", threshold=15)]
         data = visual(stages)
         exported = javascript_bridge("export", data)

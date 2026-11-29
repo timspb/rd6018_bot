@@ -1311,18 +1311,6 @@ window.RD6018_NATIVE_CATALOG = {
           "change_effect": "restart_required"
         },
         {
-          "key": "charge.main.agm_timeout_tail_current_a",
-          "description": "Maximum AGM current allowing MAIN timeout to continue to final Mix in CV.",
-          "unit": "A",
-          "default": 0.2,
-          "type": "float",
-          "minimum": 0.0,
-          "maximum": 5.0,
-          "editable": true,
-          "owner": "runtime.charge.strategy.main",
-          "change_effect": "restart_required"
-        },
-        {
           "key": "charge.desulfation.duration_hours",
           "description": "Active DESULFATION duration before the recovery SAFE_WAIT transition.",
           "unit": "h",
@@ -1469,18 +1457,6 @@ window.RD6018_NATIVE_CATALOG = {
           "type": "int",
           "minimum": 0,
           "maximum": 20,
-          "editable": true,
-          "owner": "runtime.charge.strategy.main",
-          "change_effect": "restart_required"
-        },
-        {
-          "key": "charge.main.agm_timeout_tail_current_a",
-          "description": "Maximum AGM current allowing MAIN timeout to continue to final Mix in CV.",
-          "unit": "A",
-          "default": 0.2,
-          "type": "float",
-          "minimum": 0.0,
-          "maximum": 5.0,
           "editable": true,
           "owner": "runtime.charge.strategy.main",
           "change_effect": "restart_required"
@@ -1637,18 +1613,6 @@ window.RD6018_NATIVE_CATALOG = {
           "change_effect": "restart_required"
         },
         {
-          "key": "charge.main.agm_timeout_tail_current_a",
-          "description": "Maximum AGM current allowing MAIN timeout to continue to final Mix in CV.",
-          "unit": "A",
-          "default": 0.2,
-          "type": "float",
-          "minimum": 0.0,
-          "maximum": 5.0,
-          "editable": true,
-          "owner": "runtime.charge.strategy.main",
-          "change_effect": "restart_required"
-        },
-        {
           "key": "charge.desulfation.duration_hours",
           "description": "Active DESULFATION duration before the recovery SAFE_WAIT transition.",
           "unit": "h",
@@ -1795,18 +1759,6 @@ window.RD6018_NATIVE_CATALOG = {
           "type": "int",
           "minimum": 0,
           "maximum": 20,
-          "editable": true,
-          "owner": "runtime.charge.strategy.main",
-          "change_effect": "restart_required"
-        },
-        {
-          "key": "charge.main.agm_timeout_tail_current_a",
-          "description": "Maximum AGM current allowing MAIN timeout to continue to final Mix in CV.",
-          "unit": "A",
-          "default": 0.2,
-          "type": "float",
-          "minimum": 0.0,
-          "maximum": 5.0,
           "editable": true,
           "owner": "runtime.charge.strategy.main",
           "change_effect": "restart_required"

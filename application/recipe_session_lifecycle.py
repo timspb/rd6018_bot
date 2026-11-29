@@ -92,11 +92,15 @@ async def advance_durable_recipe_session(
     elif session.state != RunnerState():
         raise RuntimeError("progress exists without durable record")
     if measurement_path is not None:
-        record_measurement(
-            measurement_path, recipe=session.recipe,
-            session_id=session.identity.session_id,
-            timestamp_s=now_s, values=measurements,
-        )
+        try:
+            record_measurement(
+                measurement_path, recipe=session.recipe,
+                session_id=session.identity.session_id,
+                timestamp_s=now_s, values=measurements,
+            )
+        except ValueError as exc:
+            from runtime.charge.programs.recipe_engine import RecipeStepStop
+            raise RecipeStepStop("DATA_INVALID") from exc
     def persist(state: RunnerState) -> None:
         save_runner(path, session.recipe, state)
         if journal_path is not None and state.pending is not None:

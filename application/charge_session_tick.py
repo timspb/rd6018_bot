@@ -99,7 +99,8 @@ async def run_charge_session_tick(
             values["temperature"] = temp_ext
         if getattr(host, '_recipe_tick_fault', None) is not None:
             host.last_update_time = time.time()
-            return {}
+            # Retry only containment, never the uncertain recipe command.
+            return {"turn_off": True}
         try:
             updated, receipt = await advance_in_existing_session(
                 recipe_binding.session, host=host, port=recipe_binding.port,
@@ -111,14 +112,19 @@ async def run_charge_session_tick(
                 measurement_path=recipe_binding.measurement_path,
             )
         except Exception as exc:
-            import logging
-            host._recipe_tick_fault = f'{type(exc).__name__}: {exc}'
-            logging.getLogger('rd6018.recipe').exception('Recipe tick stopped; no automatic fallback')
+            from runtime.charge.programs.recipe_engine import RecipeStepStop
+            host._recipe_tick_fault = f"{type(exc).__name__}: {exc}"
+            logger.exception("Recipe tick stopped; no automatic fallback")
             host.last_update_time = time.time()
-            return {'notify': ('⚠️ Пользовательский рецепт остановлен: ' +
-                               host._recipe_tick_fault[:250] +
-                               '. Автоматическое продолжение отключено.')}
+            reason = exc.reason if isinstance(exc, RecipeStepStop) else "SAFETY_STOP"
+            return {"turn_off": True, "log_event": f"RECIPE_STOP | {reason}",
+                    "notify": "Рецепт остановлен. Запрошен OFF; подтверждения пока нет. " + host._recipe_tick_fault[:250]}
         recipe_binding.session = updated
+        if receipt is not None and updated.state.pending is not None:
+            host._recipe_tick_fault = "unverified_recipe_receipt"
+            host.last_update_time = time.time()
+            return {"turn_off": True, "log_event": "RECIPE_STOP | SAFETY_STOP",
+                    "notify": "Команда не подтверждена. Запрошен OFF."}
         if updated.state.completed:
             # Terminal OFF has been acknowledged by the existing execution port.
             # Retire the controller through its normal session lifecycle.

@@ -1,9 +1,9 @@
 # RD6018 — D08 implementation plan (2026-11-29)
 
-Status: SOURCE IMPLEMENTATION IN PROGRESS; not a release authorization.
-Input NIR branch research/pb-acid-nir, exact commit f56e42dc11c8e482a11bb9cea177d5b97b4c679e, path research/pb-acid-nir/docs/INTEGRATION_RD6018.md D12.7/D08; supporting PRACTICAL_WORKFLOW.md, PRACTICAL_RECOVERY_METHODS.md, PRACTICAL_CHARGE_OBSERVABILITY.md, 00_CANON.md D12.2/D12.4.
+Status: SOURCE IMPLEMENTATION IN PROGRESS; not a release authorization. Corrected authoritative D08 reconciliation appended below; previous provisional interpretation is historical and not acceptance.
+Historical first-slice input NIR branch research/pb-acid-nir, exact commit f56e42dc11c8e482a11bb9cea177d5b97b4c679e, path research/pb-acid-nir/docs/INTEGRATION_RD6018.md D12.7/D08; supporting PRACTICAL_WORKFLOW.md, PRACTICAL_RECOVERY_METHODS.md, PRACTICAL_CHARGE_OBSERVABILITY.md, 00_CANON.md D12.2/D12.4.
 Baseline main ab084f54, previous CI 46227052370 success. NIR branch unchanged.
-Source defect: D08 section contains 4863 literal ASCII '?' in the Git blob, including Cyrillic passages F1-F5, REQ01-09, A1-A7; PRACTICAL_WORKFLOW v0.8 also affected. No guess presented as exact text. Readable identifiers, English acceptance clauses, intact earlier sections and D12.4 are the basis of the following partial implementation. Obtain uncorrupted D08 before final requirements signoff. No new physical parameters adopted.
+Historical source defect (resolved in corrected commit): D08 section contains 4863 literal ASCII '?' in the Git blob, including Cyrillic passages F1-F5, REQ01-09, A1-A7; PRACTICAL_WORKFLOW v0.8 also affected. No guess presented as exact text. Readable identifiers, English acceptance clauses, intact earlier sections and D12.4 are the basis of the following partial implementation. Obtain uncorrupted D08 before final requirements signoff. No new physical parameters adopted.
 
 ## Architecture invariants
 
@@ -48,3 +48,52 @@ Next: obtain intact D08 source (NIR must correct its corrupted document); contin
 Safety-priority review: first-stage unsafe/invalid evidence precedes MAIN timeout; overcurrent/power veto precedes load cutoff. Known data/thermal/voltage veto reasons use the existing journal classification. No positive OFF claim is made.
 
 Final targeted safety-priority regression: 63 PASS + 6 subtests. Full candidate CI/ESP emulator and D08 acceptance remain open.
+
+
+## Corrected D08 source — authoritative reconciliation (2026-11-29)
+
+Exact NIR source: research/pb-acid-nir@830cf129bcc1a5776f73ded45fe7226825a0933f, research/pb-acid-nir/docs/INTEGRATION_RD6018.md, D12.7/D08. Read directly from the pinned Git blob: the section contains zero literal question marks. The corrected F1–F5, REQ-01–09 and A1–A7 supersede the provisional interpretation above. Earlier test results are component regressions only, not full D08 acceptance. Source baseline for this follow-up: main 6003c49d7e8256a8238b58f1c1aa7980dbcb33df.
+
+### F1–F5: confirmed implementation versus remaining gaps
+
+| Fact | Current owner / verified delta | Remaining |
+|---|---|---|
+| F1 | root recipe_engine.select_recipe_envelope, application.production_target_policy, main_authority.decide_main_transition. Prior timeout and attempt exhaustion STOP_AND_DIAGNOSE retained; diagnostic no-HV and existing normal tail completion retained. | NORMAL generic envelope still inherits recovery ceiling; explicit reviewed recovery admission, model FINISH and independent free-electrolyte MIX purpose not implemented. Legacy tail-to-MIX remains; do not claim A3. |
+| F2 | desulfation.select_desulfation_target/decide_desulfation; recovery_scaffold; desulfation_completion. Existing pinned duration and SAFE_WAIT/MAIN return; stage timing includes existing pause handling, not a proven measured active exposure integral. | Bounded adaptive response policy, no-effect exit, active-time/energy validity, diagnostic pause sequence and readback evidence. No new physical thresholds. |
+| F3 | mix.py, mix_scaffold, mix_entry; existing active clock and CC/CV confirmation, current-limit censor, diagnostic veto. Existing effect integration test still covers the historical tail-to-MIX path, not independent D08 admission. | Explicit purpose/applicability and physical target evidence; existing AGM MIX separate audit, no new VRLA gas mixing. |
+| F4 | programs.recipe_schema/preflight/engine/runner/store, application.recipe_existing_session and recipe_session_lifecycle. Optional timeout_seconds on sensor steps now required by execution preflight; timed steps already bounded. First step clock initialized at verified START; existing runner/receipt owner and immutable revisions retained. | Compound predicates, phase Ah/Wh, durable termination status, complete restart/receipt scenario matrix and native phase budgets. Host tick deadline is not a hard real-time physical cutoff. |
+| F5 | main_current_guard and application.main_guard_transaction.execute_desulfation_main_return; controller_action_execution dispatches existing verified restoration before stage commit. Existing SignalAnalyzer resets hold on non-CV/gap; guard/restore tests passed. | Raw Native mode, Iset, freshness/transition/clipped-window qualification for MAIN and measured end-to-end cadence. Nominal Modbus/host periods are not measurements. |
+
+### REQ-01–09: exact trace and acceptance status
+
+| Requirement | Current result | Required next work |
+|---|---|---|
+| REQ-01 | PARTIAL. Existing ChargeIntent; descriptive review accepts adequate ordinary charge OR confirmed loss history, with model/evidence/safe-domain basis. | Bind evidence to existing START admission, service/model FINISH, independent MIX purpose; UNKNOWN review without automatic escalation. |
+| REQ-02 | OPEN. Existing protections and numeric profiles preserved. | Separate hardware and thermal/electrical limits from model-specific ordinary profile and justified recovery envelope; CUSTOM/expert is insufficient. Review existing AGM MIX separately. |
+| REQ-03 | PARTIAL. Existing MAIN Guard and verified restoration path retained, focused regression passed. | Qualify actual CV/free acceptance from valid Native Iset and regulation, reject clipped, stale and transitional evidence in hold/plateau. |
+| REQ-04 | OPEN. Existing DESULF/SAFE_WAIT owner retained. | Explicit bounded low-current CC/CV policy, exposure budget, measured response, rests, verified target adjustment; no automatic voltage rise on current drop or uncertainty. Numeric calibration is NIR work. |
+| REQ-05 | PARTIAL. Timeout/budget exhaustion stops; five termination codes and descriptive MAIN journal entries. | Evidence-gated continuation, independent MIX purpose/free electrolyte, full reason/physical goal/function separation and safe MAIN return scenarios. |
+| REQ-06 | PARTIAL, extended in this follow-up. Finite explicit sensor timeout, deadline precedence, immutable revision migration, editor/UI/preflight and OFF-only fault path. | Complete active-phase budgets including Ah/Wh where applicable, compound predicates, durable stop/verified OFF and restart tests; no second executor. |
+| REQ-07 | OPEN. Existing analyzer/trace/native metadata retained. | Preserve actual raw values and validity/provenance/phase/Ah/Wh/reasons; compare callback and consumed intervals; T probe location/R33 OFF; no new recorder or speculative frequency changes. |
+| REQ-08 | PARTIAL. Prior optional read-only load contract and synthetic observation provider retained. | Full dynamic simulation/serialized command/receipt integration, actual FX capability and hardware OFF/backfeed/fail-safe qualification after delivery. Kelvin/T2/OFF streaming and short-load/C20 evidence not established; RD-only independent. |
+| REQ-09 | PARTIAL. Descriptive outcome/function separation and evidence reference only. | Comparable before/after U/T/history/SOC when known; short-load vs C20, partial Ah, CCA estimate vs measured cranking; functional adequacy, improvement, retention, uncertainty. |
+
+### Concrete changes and regression evidence
+
+- Recipe schema accepts explicit positive finite timeout_seconds only for sensor predicates. Old unbounded sensor versions remain readable with unchanged digest; execution preflight rejects them. Create a new version with the explicit budget using existing editor /recipe_set or Recipe Studio. No implicit physical default. At or after deadline LIMIT_STOP wins over a satisfied sensor predicate. Invalid/missing measurements map to DATA_INVALID. Existing timed steps remain unchanged.
+- Existing charge_session_tick requests turn_off via existing owner on typed limit/data stop, unexpected failure or unverified receipt. Faulted binding does not replay the uncertain command or fall back to another program. Subsequent ticks request OFF only. Physical OFF is not asserted from the request. Existing lease/transport-loss handling remains in force. Durable terminal outcome and restart/full containment proof are still open.
+- Native recipe parameters: retired AGM timeout override removed from current editor/catalog, historical draft parsing explicitly includes retired fields; executable selection rejects obsolete override. Generated native catalog refreshed. Existing AGM numeric settings unchanged.
+- Prior full CI 46236101305 failed (inspected Python 3.10 log: 4287 tests, 3 skips; 3 failures and 4 subtest errors). Four errors were the retired field still advertised in native catalog; two failures stale generated catalog; one legacy MIX effect test relied on removed timeout escalation. Updated the integration test to exercise the existing tail completion path rather than restore forbidden escalation.
+- Corrected-source follow-up targeted combined regression: 184 PASS +194 subtests, exit 0 (32.46 s). Includes guard/restore/transaction, MAIN, optional load, service review, bounded step, native parity, MIX effect, terminal, UI/offline and virtual scenarios. This does not substitute for exact full CI or BOT+ESP emulator. No ESP or hardware action.
+
+### A1–A7 against corrected source
+
+A1 PARTIAL: exact source mapping and owner audit established; remaining field-level and runtime evidence verification above.
+A2 OPEN: full current candidate CI and exact bot + ESP dry-run, normal/user modes, protections and lease.
+A3 PARTIAL: timeout/exhaustion stop and preserved normal tail; guard restore regression. Independent admission/purpose, model FINISH, qualified MAIN CV, bounded DESULF and complete safety scenario verification open.
+A4 PARTIAL: bounded sensor step, immutable migration, invalid/deadline and failed receipt OFF request, existing native/step separation verified; full restart/active/OFF/WAIT/replay, durable verified OFF and phase budget scenarios open.
+A5 PARTIAL: previous read-only load contract regression retained; real dynamic simulator/executor and hardware qualification open.
+A6 PARTIAL: outcome codes and descriptive MAIN logs retained, no physical or functional inference; complete persistent projection/concise HMI open.
+A7 NOT EXECUTED: no release request, no deployment/actuation, exact dry-run and owner release decision required. Slot30 and rollback29 untouched. No numerical recovery values or new protections adopted.
+
+Next ordered implementation: existing START recovery admission and profile/MIX purpose (REQ01/02/05), MAIN native eligibility and DESULF evidence/budgets (REQ03/04), remaining recipe phase budgets and restart/terminal receipt scenarios (REQ06), actual telemetry provenance/cadence and outcome (REQ07/09), optional BW simulator (REQ08). Corrected NIR text is no longer a blocker. Open items are incomplete engineering work; no checkbox advancement in P0–P9 or full D08 acceptance.

@@ -55,6 +55,7 @@ def review_recovery(
     function: FunctionalAssessment, ordinary_charge_adequate: bool | None,
     safe_domain_established: bool | None, dangerous_defect: bool | None,
     recovery_basis: str | None,
+    confirmed_loss_history: bool | None = None,
 ) -> RecoveryReview:
     """Classify review needs, never admit START or approve a numeric profile.
 
@@ -70,7 +71,7 @@ def review_recovery(
     if (not isinstance(battery, BatteryIdentity) or not battery.model.strip()
             or not battery.manufacturer.strip()
             or function != FunctionalAssessment.INSUFFICIENT
-            or ordinary_charge_adequate is not True
+            or (ordinary_charge_adequate is not True and confirmed_loss_history is not True)
             or safe_domain_established is not True or dangerous_defect is not False
             or not isinstance(recovery_basis, str) or not recovery_basis.strip()):
         return RecoveryReview.REVIEW_REQUIRED

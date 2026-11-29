@@ -245,11 +245,11 @@ def install_recipe_catalog_commands(app: Any, *, catalog: RecipeCatalog,
             return
         try:
             name, version, index, field, raw_value = parts[1:]
-            if field not in {"voltage_v", "current_a", "after_seconds",
+            if field not in {"voltage_v", "current_a", "after_seconds", "timeout_seconds",
                              "voltage_gte", "voltage_lte", "current_gte",
                              "current_lte", "temperature_gte", "temperature_lte"}:
                 raise ValueError("unsupported field")
-            field = field if field in {"voltage_v", "current_a"} else "until:" + field
+            field = field if field in {"voltage_v", "current_a", "timeout_seconds"} else "until:" + field
             value = float(raw_value.replace(",", "."))
             result = edit_step(catalog, name, int(version), int(index) - 1,
                                field=field, value=value)

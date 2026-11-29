@@ -10,6 +10,7 @@ from application.execution_port import ExecutionPort
 from charge_controller import ManagedChargeController
 from recovery_policy import RecoveryDecision
 from runtime.charge.decisions import AuthorityAction
+from runtime.charge.evidence.first_stage import FirstStageAssessment, FirstStageState
 from runtime.charge.runtime.main_scaffold import apply_main_authority_tick
 from runtime.ui.telegram.charge import CHARGE_CALLBACK_DATA
 
@@ -59,13 +60,15 @@ class MixEffectExecutionIntegrationTests(unittest.IsolatedAsyncioTestCase):
         record = SimpleNamespace(
             decision=SimpleNamespace(decision=RecoveryDecision.CONTINUE),
             analysis=SimpleNamespace(
-                metrics=SimpleNamespace(main_stable_hold_s=0.0),
+                metrics=SimpleNamespace(main_stable_hold_s=4 * 3600.0),
                 sample=SimpleNamespace(is_cc=False),
             ),
         )
         actions = {}
         decision = apply_main_authority_tick(
-            controller, record=record, first_stage=None, timestamp_s=73 * 3600.0,
+            controller, record=record,
+            first_stage=FirstStageAssessment(FirstStageState.TAIL_READY, .002, .28, .004, True, "synthetic"),
+            timestamp_s=4 * 3600.0,
             voltage=14.8, current=0.4, temp=25.0, ah=4.0,
             is_cv=True, actions=actions,
         )

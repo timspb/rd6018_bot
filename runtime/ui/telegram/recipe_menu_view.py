@@ -66,6 +66,10 @@ def step_summary(recipe, *, archived: bool, latest: int,
         condition, unit = predicates[predicate]
         lines.append(f"{number + 1}. <b>{html.escape(description)}</b> → "
                      f"{condition} {target:g} {unit}")
+        if predicate != "after_seconds":
+            timeout = step.get("timeout_seconds")
+            lines.append(f"   Лимит: {timeout:g} с" if timeout is not None
+                         else "   До START укажите лимит времени")
     lines.append("Просмотр не запускает зарядку.")
     return "\n".join(lines)
 

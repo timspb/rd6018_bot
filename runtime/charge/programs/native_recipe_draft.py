@@ -45,7 +45,7 @@ def validate_native_draft(document: Mapping[str, object]) -> NativeRecipeDraft:
     raw = document["overrides"]
     if not isinstance(raw, Mapping):
         raise ValueError("overrides must be a mapping")
-    allowed = {spec.key: spec for spec in native_recipe_parameters(recipe_id)
+    allowed = {spec.key: spec for spec in native_recipe_parameters(recipe_id, include_retired=True)
                if spec.override_policy == OverridePolicy.CONFIG_FILE}
     normalized = []
     for key, value in raw.items():

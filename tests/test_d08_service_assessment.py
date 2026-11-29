@@ -28,6 +28,10 @@ class ServiceAssessmentTests(unittest.TestCase):
         self.assertEqual(self.review(function=FunctionalAssessment.ADEQUATE), RecoveryReview.NO_NEED)
         self.assertEqual(self.review(function=FunctionalAssessment.UNKNOWN), RecoveryReview.REVIEW_REQUIRED)
         self.assertEqual(self.review(ordinary_charge_adequate=None), RecoveryReview.REVIEW_REQUIRED)
+        self.assertEqual(self.review(ordinary_charge_adequate=None, confirmed_loss_history=True),
+                         RecoveryReview.CANDIDATE_REVIEWED)
+        self.assertEqual(self.review(ordinary_charge_adequate=None, confirmed_loss_history=False),
+                         RecoveryReview.REVIEW_REQUIRED)
         self.assertEqual(self.review(recovery_basis=None), RecoveryReview.REVIEW_REQUIRED)
         self.assertEqual(self.review(safe_domain_established=None), RecoveryReview.REVIEW_REQUIRED)
         self.assertEqual(self.review(dangerous_defect=True), RecoveryReview.SAFETY_STOP)

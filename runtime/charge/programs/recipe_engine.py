@@ -24,6 +24,14 @@ class StepDecision:
     parameters: dict[str, float]
 
 
+class RecipeStepStop(ValueError):
+    """Existing session owner must contain; never proceed to the next step."""
+
+    def __init__(self, reason: str):
+        self.reason = reason
+        super().__init__(reason)
+
+
 def _finite(value: object, name: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{name}: numeric measurement required")
@@ -55,9 +63,14 @@ def evaluate_step(recipe: Recipe, state: StepState | None, *,
         reached = now - state.entered_at_s >= threshold
     else:
         name, comparison = condition.rsplit("_", 1)
-        if name not in measurements:
-            raise ValueError(f"missing measurement: {name}")
-        actual = _finite(measurements[name], name)
+        try:
+            actual = _finite(measurements.get(name), name)
+        except ValueError as exc:
+            raise RecipeStepStop("DATA_INVALID") from exc
+        # At the exact deadline the budget wins; no new energized step.
+        timeout = step.get("timeout_seconds")
+        if timeout is not None and now - state.entered_at_s >= timeout:
+            raise RecipeStepStop("LIMIT_STOP")
         reached = actual >= threshold if comparison == "gte" else actual <= threshold
     if not reached:
         return StepDecision(state, False, False, None, {})
