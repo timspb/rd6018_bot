@@ -1,3 +1,5 @@
+> **CURRENT 2026-11-29:** node104 slot30 `be10e99f` COMMITTED, OFF-idle operational acceptance PASS, immediate slot29 rollback byte-verified. Mandatory closeout incomplete: node104 cleanup blocked by tool, obsolete backups/staging remain. P3/P8 physical and Telegram visual acceptance remain open. See final entry below.
+
 > **CURRENT OWNER DECISION 2026-11-29:** main integration authorized independently of outstanding P3/P8 physical tests. Slot29 remains installed. Historical merge HOLD is superseded.
 
 > **CURRENT 2026-11-29:** node104 slot29 `181be822` COMMITTED; slot28 rollback retained. Operational OFF-idle acceptance PASS. See `docs/acceptance/SLOT29_ACTIVATION_20261129.md`. Older slot28 records below are historical. P3/P8 energized physical acceptance remains open.
@@ -9227,3 +9229,11 @@ Windows isolated run on earlier UI snapshot completed 4228 tests, 191 skipped, 9
 6. Повторно проверить работу сервиса, наличие рабочего отката, свободное место и отсутствие лишних незавершённых операций. Зафиксировать фактический итог. При блокере релиз не считать полностью закрытым.
 
 Процедура использует действующих владельцев деплоя и приёмки; не вводит новых разрешений, подписей, блокировок или менеджеров. Физические испытания и защиты не заменяются уборкой. Документальные коммиты после установки не требуют повторного деплоя неизменённого исполняемого кода.
+
+## 2026-11-29 — slot30 UI deployment and closeout
+
+Installed source `be10e99fa190f3fd4fc207b0dadd240a7e8651b1` (CI 46223117825, all three Python jobs PASS). D145 execute returned COMMITTED slot30, exit 0. Exact installed source manifest: 1858/1858 files match. PID 460695, active, NRestarts=0, one instance, no charge session or physical test socket. Independent Native read-only observations at 2026-11-29T04:21:23Z: R18=0, output 0 V/0 A, R16=0, lease unarmed/untripped generation 5, no boot quarantine, autonomous=false; firmware 2.3-ha-canonical unchanged. No charge START, OTA or rollback. Service journal error-level check empty. OFF-idle operational acceptance PASS; remaining energized P3/P8 and visual Telegram inspection not claimed.
+
+Immediate rollback d144-backup-30 (previous slot29) verified against full D144 before inventory, exact PASS. Execute re-observed candidate identity cfb845a80661d5227ed9c9bc625318f8835ade9eec289aba4c7715d34691242d differs from initial prepare identity 938858e7c203dc26b9ad565a8427846658242d41190d5bb6da833cb65cf7da96; exact Git source and installed receipt verified. Cause of identity difference not established; do not reuse prepare-only recovery pin. Existing transaction history retained.
+
+Mandatory post-install closeout is INCOMPLETE: node104 cleanup invocation blocked by tool before execution. Remain d144-backup-27/28/29 (obsolete), d144-backup-30 (keep), /tmp/rd6018-compact-ui-be10e99f and /tmp/rd6018-consolidated-181be822-20261129 (staging), empty candidate-d144-29/30. Free space 1405 MiB after installation. No deletion claimed. Preserve journals, app, venv, state and active rollback. Local worktrees/branches inventoried: fix/d145-guarded-main-admission proven ancestor of main and safely removed with git branch -d; thirteen other historical refs have unique commits and must be reconciled before deletion, including dryrun_virtual worktree. GitHub has main and independent NIR only, zero open PRs. Next: complete authorized housekeeping, verify service/rollback after cleanup, visually inspect Telegram. No physical acceptance gate removed.
