@@ -180,3 +180,5 @@ D11 (29.11.2026, решение владельца) — прикладное н�
 29.11.2026 — D11: Metlakatla excess charge vs measured Q, Rowlette gas-equivalent current and aging/equalization comparisons, Sauer2007 upgraded abstract to article text with field >200 flooded examples and history dependence. Whole-cycle efficiency distinct from incremental gain and full charge; no universal cutoff or new profiles. PDF visual cache miss, raw data unavailable. No hardware/code changes.
 
 29.11.2026 — D11: diagnostic pause interpretation, Smith2016 additional visual verification and new Smith2018 archived manuscript, DCA vs aging/capacity and current-limit bias; simple polarization counterexample, no quantitative pause rule. No extra physical tests, no settings changes; C/H/S unchanged.
+
+29.11.2026 — owner provided original Piłatowicz2017 thesis, hash-verified local archive. Targeted review: PAM long relaxation, sequential overcharge comparison, history/T/quiescent-current effects, actual teardown and emulated internal failure/plate-disconnection results. Visual checks Figs59/64/65/116, TableXI. No direct independent MAIN/MIX endpoint validation or CASE-002 diagnosis. No hardware changes.
