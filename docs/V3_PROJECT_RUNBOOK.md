@@ -8732,3 +8732,27 @@ Mandatory post-install closeout is INCOMPLETE: node104 cleanup invocation blocke
 ## 2026-11-29 - slot30 local housekeeping follow-up
 
 Removed five redundant Git-reproducible source.tar bundles (4d58a9f5, 181be822, ed0317a4, a4062837, be10e99f; total 121866240 bytes). Every archive matched its manifest and source was a main ancestor before deletion. Existing manifest/profile/transaction receipts and dry-run evidence retained. Removed six superseded local UI regression logs (9660662 bytes); CI results and RUNBOOK retained. Total reclaimed 131526902 bytes. Local refs archive/local-start-logging-f4ff7c0 and fix/d061-off-confirmation removed after reviewing their changes against main commits cacb8295 and debdc016 respectively (logging parity except final newline; OFF observer parity with subsequent canonical OVP/OCP removal and timestamp test correction). Twelve local refs remain including main and the virtual dry-run worktree; eleven non-main refs have differing content and need disposition review, not blind deletion. No new archive created. GitHub CI for previous documentation revision 0a3483e0 PASS. Node104 deletion remains blocked by earlier tool denial; no attempt to bypass. Installed slot30 and immediate rollback untouched. Mandatory closeout remains incomplete.
+
+## Historical evidence recovered during local branch cleanup (2026-11-29)
+
+Source: local commit a3ff193d, 2026-10-07; historical only, not current acceptance.
+
+### 2026-10-07 physical evidence checkpoint - dual-source read-only PASS
+
+After ESP128 was powered back on, the canonical read-only preflight was repeated from HOME-PC using existing local credential sources loaded only into process memory.
+
+Fresh evidence:
+- ESP128 (`192.168.1.28`) ping: PASS;
+- ESPHome native API TCP/6053: PASS;
+- HA102 snapshot: VALID;
+- ESP128 snapshot: VALID;
+- dual-source comparison: MATCH;
+- Output: OFF on both sources;
+- measured voltage/current: 0.00 V / 0.00 A on both sources;
+- battery voltage: ~13.07 V on both sources;
+- configured voltage/current: ~14.43 V / 9.00 A;
+- OVP/OCP: ~14.53 V / 9.10 A;
+- temperature: 28 C;
+- physical writes sent: NONE.
+
+The prior source-availability blocker is cleared. The next physical gate is the independent ESP-direct `OFF -> ON -> OFF` bench transition under the existing manual execution/ARM protocol. This checkpoint itself remains strictly read-only.
