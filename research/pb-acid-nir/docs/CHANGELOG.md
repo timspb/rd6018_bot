@@ -254,3 +254,5 @@ D13.3–D13.5: archival headroom replay, fast/slow windows and persistence, 417 
 29.11.2026 D21 owner correction: include purchased XH-CDC-MK; prior no-board assumption superseded; independent charge-path control/readback and revision unresolved. Updated target architecture and qualification; no physical actuation.
 
 29.11.2026 D22: owner R4-like available board clarification exported; review sources and upstream documented command map rechecked; no standalone switch command established, no new firmware disassembly. Separate CDC path contract and loss model, 6912 synthetic combinations PASS plus D19/D20 regression. Physical acceptance and exact independent control open; no hardware or main changes.
+
+29.11.2026 D23: downloaded exact original BW600 V2.0.5, CRC-verified 688088-byte app, official q32s disassembly, 79-entry USB dispatcher (41 default exits). CDC modes and run-state RAM vs live bytes52/53/54 mapped; no independent switch handler among unused commands, GPIO and status semantics pending. Reproducible audit script PASS, binaries/disasm local only. No physical actions.

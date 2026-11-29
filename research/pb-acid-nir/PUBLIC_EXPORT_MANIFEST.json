@@ -319,13 +319,13 @@
     },
     {
       "path": "docs/BW600_INTEGRATION_CONTRACT.md",
-      "bytes": 18701,
-      "sha256": "cc485620b476aba9626abf675f6356985eb52776be0573896c7daebd06e812fb"
+      "bytes": 22928,
+      "sha256": "4176553947bd39bfb81a806a8e47d3a4d55406f5ef6564d154e482fb5ecdf1bc"
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 48188,
-      "sha256": "1a1dab3cc87f870df02b9d67f27a7d9172bbd98925874984ffd9109ebfcf18e9"
+      "bytes": 48573,
+      "sha256": "1db19b44eeec9ba7ef84e1ae736ee8940c41bb5ade4aeb14dd7e8e18e3b62a44"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -334,8 +334,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 2310,
-      "sha256": "25a5d3592c0aabacd96de0209eb3bfaea7ad38c7366b281a6e0e61df4c3b6ff2"
+      "bytes": 2314,
+      "sha256": "450ddb0fbdd4cf48e8a3660fafe36795bfc45e9662afea4a7aa46be288ceca25"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -359,8 +359,8 @@
     },
     {
       "path": "docs/INTEGRATION_RD6018.md",
-      "bytes": 31471,
-      "sha256": "537a61cb4a03bff50c7539cf59d06ff8cfa040fdf0f0b5f4fed22fe33ef5b250"
+      "bytes": 31881,
+      "sha256": "2dc8053838b2aad9401c14d0a00d17af2f762617ef22319df3b6898cfe8cb749"
     },
     {
       "path": "docs/KNOWLEDGE_START.md",
@@ -531,6 +531,11 @@
       "path": "tools/d22_cdc_contract.py",
       "bytes": 6403,
       "sha256": "fe3f6674c4b9b9f7d200d81557dc8d9e7163757ed86e89540652977092ed8580"
+    },
+    {
+      "path": "tools/d23_bw600_firmware_audit.py",
+      "bytes": 3475,
+      "sha256": "216fd66b3bb7dffdf66b99f2536adc7f46a74afbd5fde7de966478a5413a6785"
     },
     {
       "path": "tools/knowledge_index.py",
