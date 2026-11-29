@@ -16,10 +16,14 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("repo",type=Path)
     parser.add_argument("--mixed-budget",action="store_true")
+    parser.add_argument("--persisted-mixed",action="store_true")
     args=parser.parse_args()
+    if args.persisted_mixed:
+        args.mixed_budget=True
+    baseline="345035a2cc9ca046f8180603b87b0e9a07049293" if args.persisted_mixed else BASELINE
     with tempfile.TemporaryDirectory(prefix="rd-d27-") as folder:
         root=Path(folder); archive=root/"rd.zip"
-        subprocess.run(["git","-C",str(args.repo),"archive","--format=zip","-o",str(archive),BASELINE],check=True,stdin=subprocess.DEVNULL)
+        subprocess.run(["git","-C",str(args.repo),"archive","--format=zip","-o",str(archive),baseline],check=True,stdin=subprocess.DEVNULL)
         with zipfile.ZipFile(archive) as z:z.extractall(root)
         archive.unlink()
         base=root/"runtime/charge/programs"
@@ -43,6 +47,9 @@ def main():
         # and Studio cannot start even manually constructed draft Recipe.
         change(base/"recipe_preflight.py","    # WAIT must never unintentionally inherit an energized output.",
             '    if any(s["action"] not in {"set", "off", "wait"} for s in recipe.steps):\n        errors.append("load draft is not executable by charge-only session")\n    # WAIT must never unintentionally inherit an energized output.')
+        if args.persisted_mixed:
+            from d29_snapshot_hooks import apply
+            apply(root,change)
         env=dict(os.environ)
         env["PYTHONPATH"]=str(HERE)+os.pathsep+str(root)
         env["PYTHONDONTWRITEBYTECODE"]="1"
@@ -55,6 +62,8 @@ def main():
             # Avoid unrelated installed tests package shadowing local namespace.
             (root/"tests"/"__init__.py").touch(exist_ok=True)
             cmd.extend([str(HERE/"d28_mixed_budget_test.py"),"tests/test_d08_recovery_budget_ledger.py","tests/test_d08_reviewed_budget_plan.py"])
+        if args.persisted_mixed:
+            cmd.extend([str(HERE/"d29_mixed_plan_test.py"),"tests/test_d08_recipe_budget_identity.py"])
         subprocess.run(cmd,cwd=root,env=env,stdin=subprocess.DEVNULL,check=True)
-        print("D27_SNAPSHOT_PASS",BASELINE,flush=True)
+        print("D27_SNAPSHOT_PASS",baseline,flush=True)
 if __name__=="__main__":main()

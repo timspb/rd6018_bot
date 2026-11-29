@@ -319,13 +319,13 @@
     },
     {
       "path": "docs/BW600_INTEGRATION_CONTRACT.md",
-      "bytes": 38204,
-      "sha256": "94a5199d49dee4995d1a0ed7bd45ec879e39dc09bc65abf64c1525a07e201030"
+      "bytes": 41168,
+      "sha256": "97aba6d1d8ee031a915b90e6d09c7f937d3abf53aacfa656ce102a2a0041d5a6"
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 50616,
-      "sha256": "99ec390198205b47b48c38e373a1a38bb2110441ca3006c80d99ebfe1e50449f"
+      "bytes": 50999,
+      "sha256": "aff983ba380327de5a6e2360e2c351caccb4350b0ca114c05892c7ab4c46dc6c"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -334,8 +334,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 2272,
-      "sha256": "c5519f47cc3572e308abdb0d00c984900ac8170cba70f17b2edb60732f22345e"
+      "bytes": 2307,
+      "sha256": "219767732df40f5a29cd8695248afd9df21f33917ec141092cabca4091a81db0"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -359,8 +359,8 @@
     },
     {
       "path": "docs/INTEGRATION_RD6018.md",
-      "bytes": 34220,
-      "sha256": "d2a2195a1f0c6d83764f66b45fef297f59b9737da3d44d51cb994940ca6d83a7"
+      "bytes": 34688,
+      "sha256": "3f326edaaf750a2a926c1831bbd72e6149bae6c85461ca9db3bbf62b464044ba"
     },
     {
       "path": "docs/KNOWLEDGE_START.md",
@@ -569,8 +569,8 @@
     },
     {
       "path": "tools/d27_recipe_snapshot.py",
-      "bytes": 4440,
-      "sha256": "b9579a025f03041cae34493b45d9a10ca839bb303cba7d9f99e4b18049685af1"
+      "bytes": 4909,
+      "sha256": "7abae1767a1e4b681bcb1066308db0a550ad9cdd5165a90471b9fdad93c43450"
     },
     {
       "path": "tools/d28_mixed_budget.py",
@@ -581,6 +581,21 @@
       "path": "tools/d28_mixed_budget_test.py",
       "bytes": 5710,
       "sha256": "32cd47df7c90f5e490af41a19946b7a205a15525f747ca4e5e43d303a321b435"
+    },
+    {
+      "path": "tools/d29_mixed_plan.py",
+      "bytes": 3670,
+      "sha256": "aabfd05d01e234b36f3f9f64efd53c0ecb732b06324072c9c8724f5fc565f61d"
+    },
+    {
+      "path": "tools/d29_mixed_plan_test.py",
+      "bytes": 6357,
+      "sha256": "32f39b7d4d7243e9b72b4e76bced32cd7ba5a680619edf653c5a104b23dbf424"
+    },
+    {
+      "path": "tools/d29_snapshot_hooks.py",
+      "bytes": 4461,
+      "sha256": "1f9dbb2eb0e39c702e948ee1a2e60d324b24b49f9583d6646cec798442cc370e"
     },
     {
       "path": "tools/knowledge_index.py",
