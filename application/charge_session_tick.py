@@ -411,7 +411,7 @@ async def _run_charge_session_tick_body(
                                       host.antisulfate_count, host.stage_start_time),
                 now_monotonic=time.monotonic(),
                 interrupted=main_sample_transition or host.current_stage != stage_before
-                or any(key in actions for key in ("turn_off", "turn_on", "emergency_stop")),
+                or any(key in actions for key in ("turn_off", "turn_on", "emergency_stop", "set_voltage", "set_current")),
             )
         if native_live is not None and stage_before == host.STAGE_MAIN:
             from runtime.charge.evidence.first_stage import qualify_main_native
@@ -587,6 +587,11 @@ async def _run_charge_session_tick_body(
             output_is_on=output_is_on,
         ))
         if recovery_exposure is not None:
+            # The authority can append a transition after capture.
+            if host.current_stage != stage_before or any(
+                key in actions for key in ("turn_off", "turn_on", "emergency_stop", "set_voltage", "set_current")
+            ):
+                recovery_exposure["interrupted"] = True
             trace_point["recovery_exposure"] = recovery_exposure
         if main_native is not None:
             trace_point["main_cv_eligible"] = main_cv_eligible

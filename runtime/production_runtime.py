@@ -961,6 +961,9 @@ async def data_logger() -> None:
                     main_observation_interrupted = not tick_admitted or (
                         prev_stage == charge_controller.STAGE_MAIN
                         and not isinstance(actions.get("recovery_shadow", {}).get("trace_point", {}).get("main_cv_eligible"), bool)
+                    ) or (
+                        prev_stage == charge_controller.STAGE_DESULFATION
+                        and not actions.get("recovery_shadow", {}).get("trace_point", {}).get("recovery_exposure", {}).get("valid", False)
                     )
                     if actions.get("notify"):
                         _charge_notify(str(actions["notify"]))

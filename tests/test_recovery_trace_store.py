@@ -80,6 +80,28 @@ class RecoveryTraceStoreTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(summary["budget_eligible"])
         self.assertTrue(cycle["trace"][-1]["recovery_exposure"]["valid"])
 
+    async def test_exposure_reconstruction_after_store_reopen_and_process_restart(self):
+        from tests.test_d08_exposure_trace import sample
+        for ts in (100.,130.):
+            shadow=self._shadow(ts)
+            shadow["trace_point"]["recovery_exposure"]=sample(ts)
+            await self._record(shadow)
+        await database.close_db()
+        for wall,callback in ((160.,135.),(190.,165.)):
+            shadow=self._shadow(wall)
+            evidence=sample(callback)
+            evidence["process_epoch"]="synthetic-second-process"
+            shadow["trace_point"]["recovery_exposure"]=evidence
+            await self._record(shadow)
+        await database.close_db()
+        document=await export_replay_document("efb-70:100000")
+        summary=document["cycles"][0]["recovery_exposure_summary"]
+        self.assertEqual(summary["observed_on_interval_s"],60.)
+        self.assertAlmostEqual(summary["estimated_ah"],60/3600)
+        self.assertEqual(summary["accepted_intervals"],2)
+        self.assertFalse(summary["budget_eligible"])
+        self.assertEqual(summary["consumed_cadence"]["count"],2)
+
     async def test_duplicate_poll_updates_same_trace_point(self):
         await self._record(self._shadow(100.0, current=0.60))
         await self._record(self._shadow(130.0, current=0.55))
