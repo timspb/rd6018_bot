@@ -168,3 +168,5 @@ D11 (29.11.2026, решение владельца) — прикладное н�
 29.11.2026 — D11: ET-S01/M01 и ET-K02 continuation; месячное хранение EFB, локальная SG и пуск с разбалансом; безопасность корпуса и границы измерений. Отделены прогноз и подтвержденный исход. Соседние страницы недоступны, нет сравнимой Qout. CASE-002 T уточнены локально, никаких физических воздействий, C/H/S и уставки без изменения.
 
 29.11.2026 — D11: short-load diagnostics, new Murari2025 full HTML 7 vehicles/DCCAC and two forum observations ET-X01/K03. Distinguish screening, localization, capacity and failure mechanism; no universal thresholds. Graphs/raw traces unavailable in this pass, no hardware changes, no C/H/S elevation.
+
+29.11.2026 — D11: three new partial-discharge capacity estimation sources; Li same-specimen temporal split and B2 correlation discrepancy, Sadabadi reference extrapolation and two-specimen validation, Nispel actual reference and 25% window. Raw traces absent, PDF visual check redirected; no algorithm or new settings adopted. C/H/S unchanged.
