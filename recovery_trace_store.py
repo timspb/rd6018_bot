@@ -394,9 +394,11 @@ async def export_replay_document(session_id: str) -> Dict[str, Any]:
     trace: List[Dict[str, Any]] = []
     skipped_invalid = 0
     skipped_native_main = False
+    exposure_samples = []
     for row in rows:
         captured = json.loads(row["shadow_json"]).get("trace_point", {})
         native_eligible = captured.get("main_cv_eligible")
+        exposure_samples.append(captured.get("recovery_exposure"))
         required = (row["voltage_v"], row["current_a"], row["temp_c"])
         if any(value is None for value in required):
             skipped_invalid += 1
@@ -419,6 +421,8 @@ async def export_replay_document(session_id: str) -> Dict[str, Any]:
         if type(native_eligible) is bool:
             point["main_cv_eligible"] = native_eligible and not skipped_native_main
             point["main_native"] = captured.get("main_native")
+        if "recovery_exposure" in captured:
+            point["recovery_exposure"] = captured["recovery_exposure"]
         if row["output_on"] is not None:
             point["output_on"] = bool(row["output_on"])
         skipped_native_main = False
@@ -439,6 +443,11 @@ async def export_replay_document(session_id: str) -> Dict[str, Any]:
             f"skipped_invalid={skipped_invalid}"
         ),
     }
+    if any(sample is not None for sample in exposure_samples):
+        from runtime.telemetry.accumulator import summarize_recovery_exposure
+        from signal_analyzer import SignalAnalyzerConfig
+        cycle["recovery_exposure_summary"] = summarize_recovery_exposure(
+            exposure_samples, max_gap_s=SignalAnalyzerConfig().main_imin_max_gap_s)
     return {
         "cycles": [cycle],
         "trace_export": {

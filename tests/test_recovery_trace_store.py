@@ -64,6 +64,22 @@ class RecoveryTraceStoreTests(unittest.IsolatedAsyncioTestCase):
             shadow=shadow,
         )
 
+    async def test_exposure_export_retains_gap_including_skipped_invalid_row(self):
+        from tests.test_d08_exposure_trace import sample
+        for ts in (100.,130.,160.,190.):
+            shadow=self._shadow(ts)
+            shadow["trace_point"]["recovery_exposure"]=sample(ts)
+            if ts==160.:
+                shadow["trace_point"]["temp_c"]=None
+                shadow["trace_point"]["recovery_exposure"]={"valid":False,"interrupted":True}
+            await self._record(shadow)
+        cycle=(await export_replay_document("efb-70:100000"))["cycles"][0]
+        summary=cycle["recovery_exposure_summary"]
+        self.assertEqual(summary["observed_on_interval_s"],30.)
+        self.assertAlmostEqual(summary["estimated_ah"],30/3600)
+        self.assertFalse(summary["budget_eligible"])
+        self.assertTrue(cycle["trace"][-1]["recovery_exposure"]["valid"])
+
     async def test_duplicate_poll_updates_same_trace_point(self):
         await self._record(self._shadow(100.0, current=0.60))
         await self._record(self._shadow(130.0, current=0.55))

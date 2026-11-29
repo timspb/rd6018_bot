@@ -402,7 +402,17 @@ async def _run_charge_session_tick_body(
     first_stage: Optional[FirstStageAssessment] = None
     main_native = None
     main_cv_eligible = None
+    recovery_exposure = None
     try:
+        if native_live is not None and stage_before == host.STAGE_DESULFATION:
+            from runtime.telemetry.accumulator import recovery_exposure_sample
+            recovery_exposure = recovery_exposure_sample(
+                native_live, segment=(host._v2_trace_session_id, host._v2_trace_started_at,
+                                      host.antisulfate_count, host.stage_start_time),
+                now_monotonic=time.monotonic(),
+                interrupted=main_sample_transition or host.current_stage != stage_before
+                or any(key in actions for key in ("turn_off", "turn_on", "emergency_stop")),
+            )
         if native_live is not None and stage_before == host.STAGE_MAIN:
             from runtime.charge.evidence.first_stage import qualify_main_native
             host._main_native_cursor, main_native = qualify_main_native(
@@ -576,6 +586,8 @@ async def _run_charge_session_tick_body(
             ah=ah,
             output_is_on=output_is_on,
         ))
+        if recovery_exposure is not None:
+            trace_point["recovery_exposure"] = recovery_exposure
         if main_native is not None:
             trace_point["main_cv_eligible"] = main_cv_eligible
             trace_point["main_native"] = main_native
@@ -601,6 +613,8 @@ async def _run_charge_session_tick_body(
             ah=ah,
             output_is_on=output_is_on,
         ))
+        if native_live is not None and stage_before == host.STAGE_DESULFATION:
+            trace_point["recovery_exposure"] = {"valid": False, "interrupted": True}
         if native_live is not None and stage_before == host.STAGE_MAIN:
             trace_point["main_cv_eligible"] = False
             trace_point["main_native"] = main_native
