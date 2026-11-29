@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 37886,
-      "sha256": "df6b3e7fb54f0532753a52dace07f4577998b6201f402a46b003bbc8d52b5428"
+      "bytes": 38389,
+      "sha256": "94ee7037864b315d3d5550a1f862ab4f930ddf3133de67c6136fca0e93bf908f"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -329,8 +329,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 2681,
-      "sha256": "44e0281442e11a364a4bf9e58ab073ecdfc98dac6cfef051a0dc337ea3c95ecf"
+      "bytes": 2496,
+      "sha256": "37c3286e757113ada4a44f0b7c1b0f3f0b6b92c8c6f14f93794142b8441f2cfa"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -384,8 +384,8 @@
     },
     {
       "path": "docs/PRACTICAL_CHARGE_OBSERVABILITY.md",
-      "bytes": 32471,
-      "sha256": "aa394d1a148469ade408c6ff3c9eb765078bc13147790102335993d0360b86f1"
+      "bytes": 45392,
+      "sha256": "6edf17efa81b98cb58a1343ffc0824d4b0925ff5fff6ce14fec1e2c500c0f45e"
     },
     {
       "path": "docs/PRACTICAL_DIAGNOSTIC_DECISIONS.md",
@@ -424,8 +424,8 @@
     },
     {
       "path": "docs/PRACTICAL_WORKFLOW.md",
-      "bytes": 18624,
-      "sha256": "a10d1b81de9216db0abcfc3fa2027d7a062af99b5f203e0f1f9a2675ba41ba65"
+      "bytes": 19648,
+      "sha256": "2f5533e785c7fe3dfc1d03fd9ad646a2451dc3cfca8ec7380317b18c8106821e"
     },
     {
       "path": "docs/README.md",

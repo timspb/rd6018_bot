@@ -212,3 +212,5 @@ D11 (29.11.2026, решение владельца) — прикладное н�
 29.11.2026 — D12.1: read-only RD6018 main ab084f54 telemetry source and prior BW600-FX/DK protocol documents audited; independent Kelvin/ETS, load response and C20 admission, timing/quantization and nonidentifiability in PRACTICAL_CHARGE_OBSERVABILITY; D08 candidate updated. No live checks, no actual delivered BW600, no new limits or device changes.
 
 29.11.2026 — D12.2: уточнение владельца, максимум доступной телеметрии и допустимость малых модернизаций; сложная лабораторная аппаратура не требуется. Научные источники лабораторного уровня сохраняются; канон, решения и наблюдаемость обновлены. Без закупок и изменений оборудования.
+
+29.11.2026 — D12.2: практический протокол DESULF v0.1, WORKFLOW v0.4; естественные окна заряда, проверка сопоставимости/неопределенности, критерии решения/остановки, BW600 и приоритеты малых модернизаций, ретроспективная проверка. Без новых уставок, аппаратных работ и расширительного поиска.
