@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 45498,
-      "sha256": "ab48f6116973053c63765e47f10e18b4d20f3ed66a7b924dc18bb1ae8303b47f"
+      "bytes": 45905,
+      "sha256": "fdd13923181d0efcca0740350509b564b7982fac142e4567d7df088d0714817b"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -329,8 +329,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 2252,
-      "sha256": "43dda5628e18536dddf5b88509ba5adf2d5dbc8720c36061fb775a1ce8757ecb"
+      "bytes": 2222,
+      "sha256": "42c50b65cd80b3e7a3f81ec53dc8e3a12b1967c73400a5ec4505681898763649"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -354,8 +354,8 @@
     },
     {
       "path": "docs/INTEGRATION_RD6018.md",
-      "bytes": 27514,
-      "sha256": "8d8f310273daf20071422860e6ea8a1a539cca3d9941414673e2b7bbde99f98c"
+      "bytes": 28393,
+      "sha256": "5a248e8847d869f46f09153cbfc320c1b7a34fcea0c63fe6265aac868d363a8f"
     },
     {
       "path": "docs/KNOWLEDGE_START.md",
@@ -394,8 +394,8 @@
     },
     {
       "path": "docs/PRACTICAL_DISCHARGE_PROGRAMS.md",
-      "bytes": 25214,
-      "sha256": "87ad9fd083052370b639a260fdaa501d5af17e0a8e7f42323e4d8a4a4b9f914d"
+      "bytes": 38050,
+      "sha256": "338b712bd4010c032060944ed43fefffd752e6fd4e72f245183802d517989338"
     },
     {
       "path": "docs/PRACTICAL_ELECTROTRANSPORT.md",
@@ -473,9 +473,19 @@
       "sha256": "65cb60c81355a8672e9101bd023dd2862c0a2d6999d8abe0f127c9dd52cd5c85"
     },
     {
+      "path": "tools/d13_discharge_policy_offline.py",
+      "bytes": 7631,
+      "sha256": "53210d568e6806d8b0edfb81628e1a862d6c0ac623698115816fa362a22cfbc3"
+    },
+    {
       "path": "tools/d13_discharge_replay.py",
       "bytes": 5218,
       "sha256": "c560de0bad05e97b2344e4b3a9484b5ebca322c2d61b6be1233ea114a90605eb"
+    },
+    {
+      "path": "tools/d13_headroom_replay.py",
+      "bytes": 6220,
+      "sha256": "676b510d5a693ce6ba8762e00bfd9784932ca4f7dfdd216dd7003817fdc017f1"
     },
     {
       "path": "tools/knowledge_index.py",
