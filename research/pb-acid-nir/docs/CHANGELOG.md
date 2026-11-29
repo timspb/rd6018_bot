@@ -250,3 +250,5 @@ D13.3–D13.5: archival headroom replay, fast/slow windows and persistence, 417 
 29.11.2026 D19: existing main 7e258db9 owners read-only; upstream protocol.py/tuya.py blobs verified, WiFi synthetic direction and DP cache caveat. Pure USB/WiFi codec (read-only), fake load envelope/interlock, synthetic protocol fixtures and 576 admission combinations PASS; D13/D18 regression PASS. BW600_INTEGRATION_CONTRACT.md. No main/node104/ESP/hardware work; no production or physical acceptance.
 
 29.11.2026 D20: upstream USB transport and Tuya write path audit, direct LAN candidate + USB qualification, pure allowed write codec and independent synthetic wire roundtrip tests. Six mode/transport roundtrips, 128 setup readback combinations PASS, D19 regression PASS. Corrected polling-rate distinction and float32 fixture. Main D08 active WIP untouched; no physical I/O or production integration.
+
+29.11.2026 D21 owner correction: include purchased XH-CDC-MK; prior no-board assumption superseded; independent charge-path control/readback and revision unresolved. Updated target architecture and qualification; no physical actuation.

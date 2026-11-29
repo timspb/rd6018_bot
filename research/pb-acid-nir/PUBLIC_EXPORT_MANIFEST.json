@@ -319,13 +319,13 @@
     },
     {
       "path": "docs/BW600_INTEGRATION_CONTRACT.md",
-      "bytes": 11485,
-      "sha256": "c3a4494e9d05a804c4ce5b13a4cec1b0f7dd50f4b738f1495ca0d472f10b478b"
+      "bytes": 13819,
+      "sha256": "30cb636a485c26ef22b0e5bb98f5e0064c526d9ed18fa377110dee6635729b4d"
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 47561,
-      "sha256": "5299737050824f4f8408aa79944354df776b84fd2ddbb5b25caa057078999277"
+      "bytes": 47798,
+      "sha256": "3c597c022cb04be66b3e99c6a545c11cb1a5bc20a58b63990472dea0ec8c3e5a"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -334,8 +334,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 2250,
-      "sha256": "b88559064d3ee302d4fdef5533ec70c55cd176fce5a238764f0bcfc1b56bdeef"
+      "bytes": 2249,
+      "sha256": "f371adc7fd009f30d6a576322147b0e6afa65fcb014116d32f6168e4b126810a"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -359,8 +359,8 @@
     },
     {
       "path": "docs/INTEGRATION_RD6018.md",
-      "bytes": 30614,
-      "sha256": "6947e47405b333ac3b3c3ecfc7bd99d2d8861264d6454a9fc3b97a03e30ea167"
+      "bytes": 31014,
+      "sha256": "9bac956e7c570cb06bdb2966de83e9f8dded72f3b4a024079c480c58f0301aa9"
     },
     {
       "path": "docs/KNOWLEDGE_START.md",
@@ -399,8 +399,8 @@
     },
     {
       "path": "docs/PRACTICAL_DISCHARGE_PROGRAMS.md",
-      "bytes": 42591,
-      "sha256": "823099b7092052c929e3fa63c55410e510a9d15d68a06e8f3e4d094add4e58d3"
+      "bytes": 42933,
+      "sha256": "4bb573fd6880895822e09cb49d17191fd5aa2bf9591929ba26c6c5cd87e2ca23"
     },
     {
       "path": "docs/PRACTICAL_ELECTROTRANSPORT.md",
