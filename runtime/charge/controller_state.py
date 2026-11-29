@@ -162,6 +162,7 @@ def reset_link_loss_state(host: Any) -> None:
 
 def mark_link_unavailable(host: Any, *, lost_at_s: float) -> None:
     """Record link-loss observation without owning outage policy or timing."""
+    host._analytical_conclusion = None
     host._was_unavailable = True
     host._link_lost_at = float(lost_at_s)
 

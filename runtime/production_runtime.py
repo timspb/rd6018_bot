@@ -715,6 +715,7 @@ async def data_logger() -> None:
     main_observation_interrupted = True
     
     while True:
+        charge_controller._analytical_conclusion = None
         # A dead command path cannot be made safer by sending the same STOP
         # repeatedly. Keep the charge session intact and let the independent
         # edge lease remain the blind-operation backstop until readback returns.
@@ -762,6 +763,7 @@ async def data_logger() -> None:
             # Defer controller decisions without treating partial data as a
             # healthy heartbeat; the existing 300s guard owns the timeout.
             main_observation_interrupted = True
+            charge_controller._analytical_conclusion = None
             logger.info("Native link recovering; charge controller tick deferred")
             await asyncio.sleep(30)
             continue

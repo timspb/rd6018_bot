@@ -104,6 +104,14 @@ async def run_charge_session_tick(
             host.last_update_time = time.time()
             # Retry only containment, never the uncertain recipe command.
             return {"turn_off": True}
+        from application.analytical_observation import publish_recipe_observation, invalidate_recipe_observation
+        observation_live = native_live if native_live is not None else {
+            "battery_voltage": voltage, "current": current, "temp_ext": temp_ext,
+            "is_cv": is_cv, "is_cc": is_cc, "switch": output_is_on, "ah": ah,
+        }
+        publish_recipe_observation(host, recipe_binding, observation_live,
+                                   now_s=time.time(),now_monotonic=time.monotonic(),
+                                   interrupted=main_sample_transition)
         try:
             # OFF/WAIT is a diagnostic observation, not a historical receipt.
             # The production caller already has the Native report; do not poll
@@ -127,12 +135,15 @@ async def run_charge_session_tick(
             )
         except Exception as exc:
             from runtime.charge.programs.recipe_engine import RecipeStepStop
+            invalidate_recipe_observation(host,after_monotonic=time.monotonic())
             host._recipe_tick_fault = f"{type(exc).__name__}: {exc}"
             logger.exception("Recipe tick stopped; no automatic fallback")
             host.last_update_time = time.time()
             reason = exc.reason if isinstance(exc, RecipeStepStop) else "SAFETY_STOP"
             return {"turn_off": True, "log_event": f"RECIPE_STOP | {reason}",
                     "notify": "Рецепт остановлен. Запрошен OFF; подтверждения пока нет. " + host._recipe_tick_fault[:250]}
+        if receipt is not None or updated.state.step != recipe_binding.session.state.step:
+            invalidate_recipe_observation(host,after_monotonic=time.monotonic())
         recipe_binding.session = updated
         if receipt is not None and updated.state.pending is not None:
             host._recipe_tick_fault = "unverified_recipe_receipt"
@@ -586,6 +597,10 @@ async def _run_charge_session_tick_body(
         else:
             host._trace_lifecycle.observe_disagreement(record, stage=stage_before)
 
+        if host._analytical_conclusion is not None:
+            from runtime.charge.evidence.analytical_conclusion import with_diagnostic_report
+            host._analytical_conclusion = with_diagnostic_report(
+                host._analytical_conclusion,getattr(host,"_diagnostic_assessment",None))
         trace_point = build_trace_point_metadata(TracePointInput(
             timestamp_s=timestamp_s,
             stage_before=stage_before,

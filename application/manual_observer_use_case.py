@@ -26,9 +26,12 @@ logger = logging.getLogger("rd6018.manual")
 
 async def observe_manual_session_once(session) -> None:
     self = session
+    self._analytical_conclusion = None
     if not self.is_active or self.request is None:
         return
     live = await self.execution_port.read_live()
+    from application.analytical_observation import publish_manual_observation
+    publish_manual_observation(self, live)
     temp = finite_float(live.get("temp_ext"))
     if temp is None:
         # V2 runtime safety already fails closed on missing critical telemetry.

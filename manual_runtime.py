@@ -414,6 +414,7 @@ class ProductionManualSessionManager(ManualSessionManager):
         return None
 
     async def observe_once(self) -> None:
+        self._analytical_conclusion = None
         if not self.is_active or self.request is None:
             return
 

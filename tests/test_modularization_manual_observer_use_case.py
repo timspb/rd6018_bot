@@ -57,6 +57,12 @@ class ManualObserverUseCaseTests(unittest.TestCase):
         self.assertIsInstance(alias, ast.Assign)
         self.assertEqual(ast.unparse(alias), "self = session")
 
+        self.assertEqual(ast.unparse(new_body.pop(0)), "self._analytical_conclusion = None")
+        index=next(i for i,n in enumerate(new_body) if isinstance(n,ast.ImportFrom)
+                   and n.module=="application.analytical_observation")
+        self.assertEqual(ast.unparse(new_body.pop(index+1)), "publish_manual_observation(self, live)")
+        new_body.pop(index)
+
         # The extracted module cannot import manual_mode's enum without creating
         # a cycle; resolve the same enum member through the session's enum type.
         old_body = ast.fix_missing_locations(ast.Module(body=old_method.body, type_ignores=[]))

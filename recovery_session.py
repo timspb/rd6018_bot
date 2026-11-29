@@ -214,6 +214,10 @@ class RecoverySessionTracker:
         if updates:
             self.evidence = replace(self.evidence, **updates)
 
+    def break_observation_window(self) -> None:
+        """Next observation starts a fresh analyzer segment, not a new cycle."""
+        self._stage_key = None
+
     def observe(self, point: RecoveryTracePoint) -> SignalAnalysis:
         key = self._normalize_stage(point.stage)
         if key != self._stage_key:

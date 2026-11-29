@@ -266,6 +266,17 @@ class ManualSessionManager:
         return self.identity_integration.identity
 
     @property
+    def analytical_conclusion(self):
+        conclusion = getattr(self, "_analytical_conclusion", None)
+        identity = self.session_identity
+        if (self.is_active and identity is not None and conclusion is not None
+                and conclusion.session_id == identity.session_id
+                and self.request is not None
+                and conclusion.observation.stage == "manual:"+self.request.operation_mode):
+            return conclusion
+        return None
+
+    @property
     def canonical_events(self):
         """In-memory canonical events; no writer or transport is invoked."""
         return self.identity_integration.events
