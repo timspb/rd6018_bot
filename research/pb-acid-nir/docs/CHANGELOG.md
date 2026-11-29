@@ -200,3 +200,5 @@ D11 (29.11.2026, решение владельца) — прикладное н�
 29.11.2026 — D12: владелец согласовал переход к конечной прикладной методике; синтез v0.1, 8 этапов, уточнение физической цели заряда vs максимум SG. Научные статусы и оборудование не изменены.
 
 29.11.2026 — D12: адресный вопрос владельца о Бережок V1, два разрешенных Telegram-источника, 279 поисковых записей, выборочная проверка листов и графика; SG растет/выравнивается, уникальная эффективность импульсов не установлена, отрицательные наблюдения сохранены. НОЗ не фактическое U. Никаких изменений оборудования.
+
+29.11.2026 — D12: Pаяка original forum posts and operator strategies 205876/69815/148843/290544 reviewed, stepped amplitude and adaptive duration distinguished from manual end threshold; strategy graphic visually checked. No validated superiority or exact firmware, no new settings. FAQ outside D10 scope not read.
