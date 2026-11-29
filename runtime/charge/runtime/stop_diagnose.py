@@ -69,6 +69,21 @@ def apply_stop_diagnose_effect(
     effect: StopDiagnoseEffect,
     actions: dict[str, Any],
 ) -> None:
+    from runtime.charge.evidence.service_assessment import (
+        ServiceOutcome, TerminationReason, describe_outcome,
+    )
+    termination = {
+        "main_timeout_normal_review": TerminationReason.LIMIT_STOP,
+        "main_timeout_recovery_review": TerminationReason.LIMIT_STOP,
+        "main_timeout_diagnostic_no_hv": TerminationReason.LIMIT_STOP,
+        "recovery_budget_exhausted_review": TerminationReason.TARGET_UNESTABLISHED,
+        "main_telemetry_invalid": TerminationReason.DATA_INVALID,
+        "main_thermally_unstable": TerminationReason.SAFETY_STOP,
+        "main_voltage_unstable": TerminationReason.SAFETY_STOP,
+        "policy_pause_thermal": TerminationReason.SAFETY_STOP,
+    }.get(effect.reason)
+    if termination is not None:
+        actions["log_event_sub"] = describe_outcome(ServiceOutcome(termination))
     host._recovery_safe_wait = None
     host._final_safe_wait = None
     actions["log_event_end"] = dict(effect.log_event_end)

@@ -185,7 +185,7 @@ class ChargeControllerAuthorityTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(actions.get("turn_off"))
         self.assertEqual(actions["recovery_shadow"]["status"], "error")
 
-    async def test_authoritative_main_timeout_bypasses_legacy_done_transition(self):
+    async def test_authoritative_main_timeout_requests_existing_stop(self):
         now = 70000.0
         controller = self._controller(now=now)
         controller.stage_start_time = now - 72 * 3600
@@ -193,16 +193,14 @@ class ChargeControllerAuthorityTests(unittest.IsolatedAsyncioTestCase):
         controller._v2_runtime = FixedRuntime(analysis_at(now, voltage=14.7, current=0.5))
         with patch("charge_controller.time.time", return_value=now), patch("charge_controller.time.time", return_value=now):
             actions = await run_charge_session_tick(controller, 14.7, 0.5, 25.0, True, 50.0, True, is_cc=False)
-        self.assertEqual(controller.current_stage, controller.STAGE_MIX)
-        self.assertFalse(bool(actions.get("turn_off")))
-        # Operator-facing transition replaces the retired internal V2 START.
-        # Preserve the source decision and actual target evidence in its log.
-        event = actions.get("log_event", "")
-        self.assertTrue(event.startswith("MIX_STARTED | reason=main_timeout_ca_efb_v1_compatible_mix"))
-        self.assertIn("target_voltage_v=16.50", event)
-        self.assertIn("target_current_a=", event)
-        self.assertIn("main_hold_required_s=", event)
-        self.assertNotIn("START | V2_MIX", event)
+        self.assertEqual(controller.current_stage, controller.STAGE_DONE)
+        self.assertTrue(actions.get("turn_off"))
+        self.assertEqual(actions.get("log_event"), "V2_STOP_DIAGNOSE")
+        self.assertNotIn("set_voltage", actions)
+        self.assertNotIn("turn_on", actions)
+        self.assertEqual(actions["log_event_end"]["trigger"], "main_timeout_recovery_review")
+        self.assertEqual(actions["log_event_sub"],
+                         "D08_OUTCOME | termination=LIMIT_STOP | function=UNKNOWN | physical_off=not_asserted")
 
 
 if __name__ == "__main__":

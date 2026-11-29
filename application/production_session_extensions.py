@@ -25,6 +25,8 @@ logger = logging.getLogger("rd6018.application.production_session_extensions")
 RUNTIME_SIGNAL_RESTORE_MAX_AGE_S = 120.0
 
 _AUTO_OPERATOR_REASON_ADDITIONS = {
+    "main_timeout_recovery_review": "\u041b\u0438\u043c\u0438\u0442 MAIN. \u041e\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0430, \u043d\u0443\u0436\u043d\u0430 \u043e\u0446\u0435\u043d\u043a\u0430 \u0410\u041a\u0411.",
+    "recovery_budget_exhausted_review": "\u041f\u043e\u043f\u044b\u0442\u043a\u0438 \u0432\u043e\u0441\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u044f \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u044b. \u041d\u0443\u0436\u043d\u0430 \u043e\u0446\u0435\u043d\u043a\u0430 \u0410\u041a\u0411.",
     "main_tail_hold_complete_standard_mix": "Основной заряд завершён по хвосту; начинается штатный Mix.",
     "main_tail_hold_complete_diagnostic_no_hv": "Основной заряд завершён; Diagnostic не разрешает автоматический HV.",
     "persistent_main_plateau_diagnostic_no_hv": "Подтверждена устойчивая полка; Diagnostic остановлен для анализа без HV.",

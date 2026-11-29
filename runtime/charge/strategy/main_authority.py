@@ -15,10 +15,9 @@ from recovery_policy import (
 )
 
 from runtime.charge.decisions import AuthorityAction, AuthorityDecision
-from .main_variables import AGM_TIMEOUT_TAIL_CURRENT_A
 
 
-AUTOMATIC_HV_INTENTS = frozenset({"normal", "recovery", "conditioning"})
+AUTOMATIC_HV_INTENTS = frozenset({"recovery", "conditioning"})
 RECOVERY_INTENTS = AUTOMATIC_HV_INTENTS
 
 
@@ -39,17 +38,16 @@ def decide_main_transition(
     main_limit_s: Optional[float] = None,
     current_a: Optional[float] = None,
     is_cv: bool = False,
-    agm_timeout_tail_current_a: Optional[float] = None,
     adaptive_recovery_plateau: str | None = None,
     adaptive_recovery_enabled: bool = False,
 ) -> AuthorityDecision:
     """Choose the authoritative MAIN transition.
 
-    NORMAL preserves the accepted automatic chain including bounded recovery and
-    final Mix. DIAGNOSTIC never creates a new automatic HV stage. AGM remains
-    conservative when its recovery budget is exhausted.
+    NORMAL completes without automatic recovery. DIAGNOSTIC cannot create HV.
+    D08: exhaustion or timeout requests existing OFF/review, not escalation.
+    Other admitted stage routes retain their current behavior pending D08 migration.
     """
-    _ = high_plateau_c_rate
+    _ = (high_plateau_c_rate, current_a, is_cv)
 
     if _unsafe_policy_decision(policy_decision):
         return AuthorityDecision(
@@ -60,6 +58,16 @@ def decide_main_transition(
     profile_upper = str(profile).strip().upper()
     intent_key = str(getattr(intent, "value", intent)).strip().lower()
     hv_allowed = intent_key in AUTOMATIC_HV_INTENTS
+
+    if first_stage is not None and first_stage.state in {
+        FirstStageState.TELEMETRY_INVALID,
+        FirstStageState.THERMALLY_UNSTABLE,
+        FirstStageState.VOLTAGE_UNSTABLE,
+    }:
+        return AuthorityDecision(
+            AuthorityAction.STOP_AND_DIAGNOSE,
+            f"main_{first_stage.state.value}",
+        )
 
     if (
         main_elapsed_s is not None
@@ -73,43 +81,13 @@ def decide_main_transition(
                 AuthorityAction.STOP_AND_DIAGNOSE,
                 "main_timeout_diagnostic_no_hv",
             )
-        if profile_upper in {"CA/CA", "CA", "EFB", "FLOODED"}:
-            return AuthorityDecision(
-                AuthorityAction.ENTER_MIX,
-                "main_timeout_ca_efb_v1_compatible_mix",
-            )
-        if profile_upper == "AGM":
-            current = float(current_a) if current_a is not None else float("inf")
-            tail_ceiling = float(
-                AGM_TIMEOUT_TAIL_CURRENT_A.default
-                if agm_timeout_tail_current_a is None else agm_timeout_tail_current_a
-            )
-            if bool(is_cv) and current <= tail_ceiling:
-                return AuthorityDecision(
-                    AuthorityAction.ENTER_MIX,
-                    "agm_main_timeout_low_current_cv_mix",
-                )
-            return AuthorityDecision(
-                AuthorityAction.STOP_AND_DIAGNOSE,
-                "agm_main_timeout_without_low_current_tail",
-            )
         return AuthorityDecision(
             AuthorityAction.STOP_AND_DIAGNOSE,
-            "main_timeout_profile_not_hv_authorized",
+            "main_timeout_recovery_review",
         )
 
     if first_stage is None:
         return AuthorityDecision(AuthorityAction.CONTINUE, "main_evidence_not_ready")
-
-    if first_stage.state in {
-        FirstStageState.TELEMETRY_INVALID,
-        FirstStageState.THERMALLY_UNSTABLE,
-        FirstStageState.VOLTAGE_UNSTABLE,
-    }:
-        return AuthorityDecision(
-            AuthorityAction.STOP_AND_DIAGNOSE,
-            f"main_{first_stage.state.value}",
-        )
 
     if (adaptive_recovery_enabled and profile_upper == "EFB"
             and intent_key in {"recovery", "conditioning"}):
@@ -123,8 +101,8 @@ def decide_main_transition(
                     "efb_adaptive_plateau_intermediate_recovery",
                 )
             return AuthorityDecision(
-                AuthorityAction.ENTER_MIX,
-                "efb_adaptive_plateau_budget_exhausted_final_mix",
+                AuthorityAction.STOP_AND_DIAGNOSE,
+                "recovery_budget_exhausted_review",
             )
         # In opt-in EFB Recovery, legacy 40m and 0.004C are not
         # transition gates. No new HV on invalid/inconclusive data.
@@ -143,14 +121,9 @@ def decide_main_transition(
                 AuthorityAction.ENTER_DESULFATION,
                 "moderate_stable_cv_plateau_recovery_evidence",
             )
-        if profile_upper == "AGM":
-            return AuthorityDecision(
-                AuthorityAction.CONTINUE,
-                "agm_recovery_budget_exhausted_wait_for_tail",
-            )
         return AuthorityDecision(
-            AuthorityAction.ENTER_MIX,
-            "moderate_plateau_after_desulfation_budget",
+            AuthorityAction.STOP_AND_DIAGNOSE,
+            "recovery_budget_exhausted_review",
         )
 
     if first_stage.state == FirstStageState.TAIL_READY:

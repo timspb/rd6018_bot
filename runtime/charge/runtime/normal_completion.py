@@ -12,6 +12,9 @@ logger = logging.getLogger("rd6018.charge.normal")
 
 def complete_normal_charge(host, *, actions, now, voltage, current, temp, ah, reason):
     """Record normal completion and request verified OFF through existing executor."""
+    from runtime.charge.evidence.service_assessment import (
+        ServiceOutcome, TerminationReason, describe_outcome,
+    )
     previous_stage = host.current_stage
     elapsed = max(0.0, now - host.stage_start_time)
     stage_ah = max(0.0, ah - host._stage_start_ah)
@@ -27,6 +30,7 @@ def complete_normal_charge(host, *, actions, now, voltage, current, temp, ah, re
         "turn_off": True,
         "notify": "<b>✅ Стандартный заряд завершён.</b> Выход выключается, MIX не запускается.",
         "log_event": "NORMAL_CHARGE_COMPLETE",
+        "log_event_sub": describe_outcome(ServiceOutcome(TerminationReason.PROFILE_COMPLETE)),
         "log_event_end": {
             "stage": previous_stage, "v": voltage, "i": current,
             "t": temp, "ah": ah, "time_sec": elapsed,

@@ -235,7 +235,7 @@ class RD6018P5StagePathParityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(host.current_stage, host.STAGE_MAIN)
         self.assertEqual(hass.calls, [])
 
-    async def test_main_fallback_boundary_dispatches_existing_mix_effect(self):
+    async def test_main_fallback_boundary_dispatches_existing_stop_effect(self):
         from runtime.charge.strategy.main_authority import decide_main_transition
 
         now = 900.0 + main_fallback_seconds()
@@ -259,20 +259,18 @@ class RD6018P5StagePathParityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             actions["recovery_shadow"]["authority_decision"],
             {
-                "action": AuthorityAction.ENTER_MIX.value,
-                "reason": "main_timeout_ca_efb_v1_compatible_mix",
+                "action": AuthorityAction.STOP_AND_DIAGNOSE.value,
+                "reason": "main_timeout_recovery_review",
             },
         )
-        self.assertEqual(host.current_stage, host.STAGE_MIX)
-        self.assertTrue(
-            actions["log_event"].startswith(
-                "MIX_STARTED | reason=main_timeout_ca_efb_v1_compatible_mix"
-            )
-        )
-        self.assertIn("set_voltage", actions)
-        self.assertIn("set_current", actions)
+        self.assertEqual(host.current_stage, host.STAGE_DONE)
+        self.assertEqual(actions["log_event"], "V2_STOP_DIAGNOSE")
+        self.assertTrue(actions.get("turn_off"))
+        self.assertNotIn("set_voltage", actions)
+        self.assertNotIn("set_current", actions)
         self.assertNotIn("turn_on", actions)
         self.assertEqual(hass.calls, [])
+
 
     async def test_prep_route_and_mix_timeout_effect_at_application_boundary(self):
         prep, prep_hass = self._host("EFB", ManagedChargeController.STAGE_PREP)

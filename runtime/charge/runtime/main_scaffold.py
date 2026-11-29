@@ -95,7 +95,6 @@ def apply_main_authority_tick(
         main_limit_s=float(native_main.get("fallback_hours", main_fallback_seconds() / 3600.0)) * 3600.0,
         current_a=float(current),
         is_cv=bool(is_cv),
-        agm_timeout_tail_current_a=native_main.get("agm_timeout_tail_current_a"),
         adaptive_recovery_enabled=native_main.get("adaptive_plateau_enabled", 0) == 1,
         adaptive_recovery_plateau=getattr(
             getattr(host, "_recovery_plateau_latest", None), "verdict", None

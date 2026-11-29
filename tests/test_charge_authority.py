@@ -35,6 +35,13 @@ def main_decision(**overrides):
 
 
 class V2MainAuthorityTests(unittest.TestCase):
+    def test_unsafe_evidence_precedes_timeout(self):
+        for state in (FirstStageState.TELEMETRY_INVALID, FirstStageState.THERMALLY_UNSTABLE, FirstStageState.VOLTAGE_UNSTABLE):
+            with self.subTest(state=state):
+                result = main_decision(first_stage=assessment(state), main_elapsed_s=100, main_limit_s=100)
+                self.assertEqual(result.action, AuthorityAction.STOP_AND_DIAGNOSE)
+                self.assertEqual(result.reason, f"main_{state.value}")
+
     def test_normal_plateau_never_enters_recovery(self):
         result = main_decision(intent=ChargeIntent.NORMAL,
                                first_stage=assessment(FirstStageState.STUCK_PLATEAU))
@@ -55,7 +62,7 @@ class V2MainAuthorityTests(unittest.TestCase):
         )
         self.assertEqual(result.action, AuthorityAction.ENTER_DESULFATION)
 
-    def test_ca_efb_recovery_budget_is_session_wide_then_mix(self):
+    def test_ca_efb_recovery_budget_is_session_wide_then_review(self):
         for attempts in (0, 1, 2):
             result = main_decision(
                 profile="Ca/Ca",
@@ -68,9 +75,9 @@ class V2MainAuthorityTests(unittest.TestCase):
             first_stage=assessment(FirstStageState.STUCK_PLATEAU),
             desulf_attempts=3,
         )
-        self.assertEqual(exhausted.action, AuthorityAction.ENTER_MIX)
+        self.assertEqual(exhausted.action, AuthorityAction.STOP_AND_DIAGNOSE)
 
-    def test_agm_budget_is_four_session_wide_and_exhaustion_waits_for_tail(self):
+    def test_agm_budget_is_four_session_wide_then_review(self):
         for attempts in (0, 1, 2, 3):
             result = main_decision(
                 profile="AGM",
@@ -87,8 +94,8 @@ class V2MainAuthorityTests(unittest.TestCase):
             desulf_attempts=4,
             max_desulf_attempts=4,
         )
-        self.assertEqual(exhausted.action, AuthorityAction.CONTINUE)
-        self.assertIn("wait_for_tail", exhausted.reason)
+        self.assertEqual(exhausted.action, AuthorityAction.STOP_AND_DIAGNOSE)
+        self.assertEqual(exhausted.reason, "recovery_budget_exhausted_review")
 
     def test_efb_recovery_waits_three_hours_since_accepted_minimum_then_mix(self):
         tail = assessment(FirstStageState.TAIL_READY, threshold=0.32)
@@ -154,7 +161,7 @@ class V2MainAuthorityTests(unittest.TestCase):
         )
         self.assertEqual(result.action, AuthorityAction.COMPLETE_TO_SAFE_WAIT)
 
-    def test_ca_efb_72h_fallback_enters_mix_even_without_plateau(self):
+    def test_ca_efb_72h_fallback_requires_review(self):
         result = main_decision(
             first_stage=None,
             main_elapsed_s=72 * 3600,
@@ -162,8 +169,8 @@ class V2MainAuthorityTests(unittest.TestCase):
             current_a=0.8,
             is_cv=True,
         )
-        self.assertEqual(result.action, AuthorityAction.ENTER_MIX)
-        self.assertIn("v1_compatible", result.reason)
+        self.assertEqual(result.action, AuthorityAction.STOP_AND_DIAGNOSE)
+        self.assertEqual(result.reason, "main_timeout_recovery_review")
 
     def test_diagnostic_72h_fallback_never_enters_hv(self):
         result = main_decision(
@@ -176,7 +183,7 @@ class V2MainAuthorityTests(unittest.TestCase):
         )
         self.assertEqual(result.action, AuthorityAction.STOP_AND_DIAGNOSE)
 
-    def test_agm_72h_mix_requires_cv_and_current_not_above_0_2a(self):
+    def test_agm_72h_timeout_requires_review_even_with_low_cv_current(self):
         ok = main_decision(
             profile="AGM",
             first_stage=None,
@@ -187,7 +194,7 @@ class V2MainAuthorityTests(unittest.TestCase):
             current_a=0.2,
             is_cv=True,
         )
-        self.assertEqual(ok.action, AuthorityAction.ENTER_MIX)
+        self.assertEqual(ok.action, AuthorityAction.STOP_AND_DIAGNOSE)
         high = main_decision(
             profile="AGM",
             first_stage=None,

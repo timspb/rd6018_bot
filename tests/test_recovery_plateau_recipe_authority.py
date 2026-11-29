@@ -43,10 +43,11 @@ def test_adaptive_opt_in_plateau_drives_existing_intermediate_owner():
     assert d.reason == "efb_adaptive_plateau_intermediate_recovery"
 
 
-def test_recovery_budget_exhausted_selects_existing_final_mix():
+def test_recovery_budget_exhausted_selects_existing_stop():
     d = choose(adaptive_recovery_enabled=True, adaptive_recovery_plateau="confirmed",
                desulf_attempts=3)
-    assert d.action == AuthorityAction.ENTER_MIX
+    assert d.action == AuthorityAction.STOP_AND_DIAGNOSE
+    assert d.reason == "recovery_budget_exhausted_review"
 
 
 @pytest.mark.parametrize("status", ["observing", "progressing", "invalid", "inconclusive", None])
