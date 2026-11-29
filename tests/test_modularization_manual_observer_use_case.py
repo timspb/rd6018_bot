@@ -58,6 +58,15 @@ class ManualObserverUseCaseTests(unittest.TestCase):
         self.assertEqual(ast.unparse(alias), "self = session")
 
         self.assertEqual(ast.unparse(new_body.pop(0)), "self._analytical_conclusion = None")
+        self.assertEqual(ast.unparse(new_body.pop(0)),
+            "from application.relaxation_observation import invalidate_rest_observation")
+        branch=new_body[0]
+        self.assertEqual(ast.unparse(branch.body.pop(0)),"invalidate_rest_observation(self)")
+        wrapper=new_body[1]
+        self.assertEqual(ast.unparse(wrapper.handlers[0]),
+            "except BaseException:\n    invalidate_rest_observation(self)\n    raise")
+        new_body[1:2]=wrapper.body
+
         index=next(i for i,n in enumerate(new_body) if isinstance(n,ast.ImportFrom)
                    and n.module=="application.analytical_observation")
         self.assertEqual(ast.unparse(new_body.pop(index+1)), "publish_manual_observation(self, live)")

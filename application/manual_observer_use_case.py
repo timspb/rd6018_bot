@@ -27,9 +27,15 @@ logger = logging.getLogger("rd6018.manual")
 async def observe_manual_session_once(session) -> None:
     self = session
     self._analytical_conclusion = None
+    from application.relaxation_observation import invalidate_rest_observation
     if not self.is_active or self.request is None:
+        invalidate_rest_observation(self)
         return
-    live = await self.execution_port.read_live()
+    try:
+        live = await self.execution_port.read_live()
+    except BaseException:
+        invalidate_rest_observation(self)
+        raise
     from application.analytical_observation import publish_manual_observation
     publish_manual_observation(self, live)
     temp = finite_float(live.get("temp_ext"))

@@ -40,6 +40,9 @@ def publish_manual_observation(session, live):
             point,session_id=session_id,output_on=as_bool(live.get("switch")),
             native_fresh=report["native_fresh"],source="manual",
             extra_limitations=("manual_operator_delta_not_canonical_signal_analysis",))
+        from application.relaxation_observation import attach_rest_observation
+        attach_rest_observation(session,live,now_monotonic=time.monotonic(),
+                                eligible=as_bool(live.get("switch")) is False)
     except Exception:
         logger.exception("Manual analytical projection unavailable")
 
@@ -124,6 +127,11 @@ def publish_recipe_observation(host, binding, live, *, now_s, now_monotonic,
             point,signals=signals,session_id=identity,battery_id=getattr(host,"_v2_battery_id",None),
             output_on=output,history=history,native_fresh=report["native_fresh"],
             source="step_recipe",extra_limitations=tuple(reasons))
+        from application.relaxation_observation import attach_rest_observation
+        attach_rest_observation(host,live,now_monotonic=now_monotonic,
+            eligible=(step is not None and session.state.pending is None and not session.state.completed
+                      and index<len(session.recipe.steps) and session.recipe.steps[index]["action"] in {"off","wait"}),
+            interrupted=interrupted,after_monotonic=getattr(host,"_recipe_analysis_after_monotonic",None))
     except Exception:
         logger.exception("Recipe analytical projection unavailable")
         host._analytical_conclusion=None
@@ -132,6 +140,8 @@ def publish_recipe_observation(host, binding, live, *, now_s, now_monotonic,
 def invalidate_recipe_observation(host, *, after_monotonic=None):
     """An execution receipt or skipped tick ends the observed segment."""
     host._analytical_conclusion=None
+    from application.relaxation_observation import invalidate_rest_observation
+    invalidate_rest_observation(host)
     if after_monotonic is not None:
         host._recipe_analysis_after_monotonic=after_monotonic
     tracker=getattr(getattr(host,"_v2_runtime",None),"tracker",None)

@@ -71,43 +71,10 @@ _EXPOSURE_SOURCES = {
 # Evidence projection for recovery exposures, using existing Native callbacks.
 # Unlike the compatibility Ah accumulator, missing data never becomes zero.
 def recovery_exposure_sample(live, *, segment, now_monotonic, interrupted=False):
-    from collections.abc import Mapping
-    from rd6018_telemetry import (
-        finite_float, as_bool, DEFAULT_CRITICAL_MAX_AGE_S, DEFAULT_CRITICAL_MAX_SKEW_S,
-    )
-    fields = _EXPOSURE_SOURCES
-    meta = live.get("_meta")
-    raw = {}
-    stamps, generations, identities = [], set(), set()
-    valid = True
-    for key in fields:
-        item = meta.get(key) if isinstance(meta, Mapping) else None
-        item = item if isinstance(item, Mapping) else {}
-        value = finite_float(live.get(key))
-        stamp = finite_float(item.get("subscription_timestamp_monotonic"))
-        generation = item.get("connection_generation")
-        identity = (item.get("device_id"), item.get("key"))
-        raw[key] = {"value":value, "stamp":stamp, "generation":generation,
-                    "source":item.get("source"), "source_key":item.get("source_key"),
-                    "status":item.get("status"), "native_type":item.get("native_type"),
-                    "device_id":identity[0], "key":identity[1],
-                    "last_reported":item.get("last_reported")}
-        if (item.get("source") != "esp_native_api"
-                or item.get("source_key") != fields[key]
-                or item.get("native_type") != "SensorState"
-                or item.get("status") != "ok"
-                or type(generation) is not int
-                or any(type(x) is not int for x in identity)
-                or identity in identities
-                or value is None or stamp is None
-                or not 0 <= now_monotonic-stamp <= DEFAULT_CRITICAL_MAX_AGE_S):
-            valid = False
-            continue
-        stamps.append(stamp)
-        generations.add(generation)
-        identities.add(identity)
-    native_fresh = (valid and len(stamps)==len(fields) and len(generations)==1
-                    and max(stamps)-min(stamps)<=DEFAULT_CRITICAL_MAX_SKEW_S)
+    from rd6018_telemetry import finite_float, as_bool
+    from runtime.telemetry.native_observation import qualify_native_fields
+    raw, native_fresh = qualify_native_fields(
+        live, fields=_EXPOSURE_SOURCES, now_monotonic=now_monotonic)
     valid = (native_fresh
              and raw["output_state_code_v2"]["value"] in (0.,1.)
              and as_bool(live.get("switch")) is bool(raw["output_state_code_v2"]["value"])

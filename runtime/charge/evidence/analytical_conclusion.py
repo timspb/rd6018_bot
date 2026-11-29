@@ -5,6 +5,7 @@ import math
 from typing import TYPE_CHECKING
 from runtime.charge.evidence.service_assessment import FunctionalResult
 from signal_analyzer import SignalAnalysis, SignalEvent
+from runtime.charge.evidence.relaxation import RelaxationObservation
 from recovery_session import RecoveryTracePoint
 
 if TYPE_CHECKING:
@@ -32,6 +33,7 @@ class AnalyticalConclusion:
     limitations: tuple[str, ...]
     additional_diagnostics_needed: bool | None
     source: str = "automatic"
+    relaxation: RelaxationObservation | None = None
 
 
 def project_analytical_conclusion(record: ShadowRecoveryRecord, *,
@@ -88,7 +90,9 @@ def project_observation(point: RecoveryTracePoint, *, signals=None,
 def conclusion_metadata(conclusion: AnalyticalConclusion) -> dict:
     """Only the evidence-quality and assessment projection; raw signals and
     history already have existing trace fields and are not recorded twice."""
+    from dataclasses import asdict
     return {
+        "relaxation": asdict(conclusion.relaxation) if conclusion.relaxation is not None else None,
         "source": conclusion.source,
         "sample_valid": conclusion.sample_valid,
         "native_fresh": conclusion.native_fresh,

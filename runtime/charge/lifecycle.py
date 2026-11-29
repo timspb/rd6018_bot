@@ -45,6 +45,7 @@ def initialize_session(
     host.reset_session_data()
     host._service_review_binding = None
     host._analytical_conclusion = None
+    host._relaxation_cursor = None
     host._recipe_analysis_cursor = None
     host._recipe_analysis_after_monotonic = None
     host.battery_type = battery_type
@@ -171,6 +172,7 @@ def start_custom_charge(
 
 def stop_charge(host: Any, *, clear_session: bool = True) -> None:
     host._analytical_conclusion = None
+    host._relaxation_cursor = None
     host._recipe_analysis_cursor = None
     host._recipe_analysis_after_monotonic = None
     prev = host.current_stage

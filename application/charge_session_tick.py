@@ -75,6 +75,9 @@ async def run_charge_session_tick(
 ) -> Dict[str, Any]:
     """Run application tick plus production Cooling pause/resume orchestration."""
     host._analytical_conclusion = None
+    from application.relaxation_observation import invalidate_rest_observation
+    if main_sample_transition:
+        invalidate_rest_observation(host)
     if getattr(host, "_recipe_observation_binding", None) is not None:
         observe_recipe_tick(host, timestamp_s=time.time(), voltage=voltage,
                             current=current, temperature=temp_ext)
@@ -82,10 +85,12 @@ async def run_charge_session_tick(
         # An admitted guarded session is software-active only. It cannot enter
         # background decision/setpoint/enable orchestration without a separate
         # physical resume owner; this sprint deliberately provides no clear.
+        invalidate_rest_observation(host)
         host.last_update_time = time.time()
         return {}
     authority_suspended = getattr(host, "_pb_background_suspended", None)
     if callable(authority_suspended) and authority_suspended():
+        invalidate_rest_observation(host)
         host.last_update_time = time.time()
         return {}
     recipe_binding = getattr(host, "_existing_recipe_execution_binding", None)
@@ -601,6 +606,11 @@ async def _run_charge_session_tick_body(
             from runtime.charge.evidence.analytical_conclusion import with_diagnostic_report
             host._analytical_conclusion = with_diagnostic_report(
                 host._analytical_conclusion,getattr(host,"_diagnostic_assessment",None))
+        from application.relaxation_observation import attach_rest_observation
+        attach_rest_observation(host,native_live,now_monotonic=time.monotonic(),
+            eligible=stage_before==host.STAGE_SAFE_WAIT,
+            interrupted=main_sample_transition or host.current_stage!=stage_before
+            or any(key in actions for key in ("turn_on","turn_off","emergency_stop","set_voltage","set_current")))
         trace_point = build_trace_point_metadata(TracePointInput(
             timestamp_s=timestamp_s,
             stage_before=stage_before,
@@ -634,6 +644,8 @@ async def _run_charge_session_tick_body(
         )
     except Exception as exc:
         logger.exception("Recovery observation/authority failed")
+        from application.relaxation_observation import invalidate_rest_observation
+        invalidate_rest_observation(host)
         host._analytical_conclusion = None
         host._v2_session_signal_context = None
         trace_point = build_trace_point_metadata(TracePointInput(
