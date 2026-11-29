@@ -9,8 +9,8 @@
     },
     {
       "path": "docs/00_CANON.md",
-      "bytes": 10089,
-      "sha256": "7979186be3a93e39eec10c24fa31d1fed915aac6c33befef3291533322afbc9c"
+      "bytes": 12181,
+      "sha256": "ef8af36366cfb82414c1ae000ad9cffdf5b9a3dd06b44b06ab20a1e82e6c26c4"
     },
     {
       "path": "docs/01_SOURCES.md",
@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 37371,
-      "sha256": "5ce487caea7d17eddd38526d427bd0e924779cd8c6aa3f0ca874fdbc85ba5c92"
+      "bytes": 37886,
+      "sha256": "df6b3e7fb54f0532753a52dace07f4577998b6201f402a46b003bbc8d52b5428"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -329,13 +329,13 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 2748,
-      "sha256": "7caeffb850444cf586df488b327c3a59028322328b1bc72d14623974722ebbeb"
+      "bytes": 2681,
+      "sha256": "44e0281442e11a364a4bf9e58ab073ecdfc98dac6cfef051a0dc337ea3c95ecf"
     },
     {
       "path": "docs/DECISIONS.md",
-      "bytes": 4917,
-      "sha256": "273c524ffbc31d58798b57f742f7944bb0164be14a82d54935a76daab4e33333"
+      "bytes": 5572,
+      "sha256": "5b64be5464839901c97c1a9759cd8df91f516b6151674bba0dc568b8770eef02"
     },
     {
       "path": "docs/EXPERIMENT_PROTOCOL.md",
@@ -384,8 +384,8 @@
     },
     {
       "path": "docs/PRACTICAL_CHARGE_OBSERVABILITY.md",
-      "bytes": 30995,
-      "sha256": "309f82167982ee64f72df4f985be395b040bcd924b85d74e853fa15645237de1"
+      "bytes": 32471,
+      "sha256": "aa394d1a148469ade408c6ff3c9eb765078bc13147790102335993d0360b86f1"
     },
     {
       "path": "docs/PRACTICAL_DIAGNOSTIC_DECISIONS.md",
