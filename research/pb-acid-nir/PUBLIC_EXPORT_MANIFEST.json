@@ -14,8 +14,8 @@
     },
     {
       "path": "docs/01_SOURCES.md",
-      "bytes": 47011,
-      "sha256": "7a6cb1ab7b9ac4afd98a5850cf0623213b5b5983d26b7f1e49f7f412afad5a9a"
+      "bytes": 47447,
+      "sha256": "dc65ba19fe6a85e646d536b4ebe8a5ab03e8c88f380c75287a07413600a14c56"
     },
     {
       "path": "docs/02_EXPERIMENTS.md",
@@ -319,8 +319,8 @@
     },
     {
       "path": "docs/CHANGELOG.md",
-      "bytes": 29783,
-      "sha256": "26db24015b037462d36dfb1525dcd8d2399799d0d7ab4da26926f54ad70f29be"
+      "bytes": 30201,
+      "sha256": "a68bbf373f24322638f42e46f2d6b3c5642e8cb7aea4a60f71cdf2d7b3c6bc85"
     },
     {
       "path": "docs/CONCLUSIONS.md",
@@ -329,8 +329,8 @@
     },
     {
       "path": "docs/CURRENT_CHECKPOINT.md",
-      "bytes": 4894,
-      "sha256": "d8b3e8a3003d1b1b434d7b374f4eba15a08c2c5712f330fb01d04189036eea31"
+      "bytes": 5108,
+      "sha256": "34463f2830bdfbbef8dc84983e87ce78980f6a3d0b74e3c457fbca8a560ebfb0"
     },
     {
       "path": "docs/DECISIONS.md",
@@ -389,8 +389,8 @@
     },
     {
       "path": "docs/PRACTICAL_DIAGNOSTIC_DECISIONS.md",
-      "bytes": 24808,
-      "sha256": "c76b6242f99d70a2e5764bc4ae7db7a538ea04660132985b189cf9e2bfa6260e"
+      "bytes": 27521,
+      "sha256": "cb4a74d684fd01e27bb906c75d66976306a205cb670de20926e386868cad38d0"
     },
     {
       "path": "docs/PRACTICAL_ELECTROTRANSPORT.md",
@@ -461,6 +461,11 @@
       "path": "tools/d11_mit_kumar_pilot.py",
       "bytes": 4300,
       "sha256": "1825e20c6123d12d39216e13c85d16d19780c23a91d5275cbd4459955fda009f"
+    },
+    {
+      "path": "tools/d11_mit_kumar_timing.py",
+      "bytes": 4338,
+      "sha256": "65cb60c81355a8672e9101bd023dd2862c0a2d6999d8abe0f127c9dd52cd5c85"
     },
     {
       "path": "tools/knowledge_index.py",
