@@ -196,3 +196,5 @@ D11 (29.11.2026, решение владельца) — прикладное н�
 29.11.2026 — D11: electrical accessibility/RIMU audit, Dimitrov/Pavlov structural evidence expanded, Meissner and DC resistance literature abstract-only, Wulfert-Holzmann2021 new full machine text direct NAM measurement vs Q plateau. No verified local PDF or figure digitization, no validated aged EFB treatment, no hardware/settings changes.
 
 29.11.2026 — D11: Perrin2001 AOS review and own structural observations distinguished; Mattera2003 residual sulfate chemical titration and C10 data; Meissner/Rabenstein1992 rest/history abstract, Hullmeine1989 and Meissner1993 abstracts. No numerical rest/charge prescription or new hardware changes. Visual checks unavailable, local archives not verified at this stage.
+
+29.11.2026 — D12: владелец согласовал переход к конечной прикладной методике; синтез v0.1, 8 этапов, уточнение физической цели заряда vs максимум SG. Научные статусы и оборудование не изменены.
