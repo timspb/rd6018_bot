@@ -44,6 +44,7 @@ def initialize_session(
 ) -> None:
     host.reset_session_data()
     host._service_review_binding = None
+    host._step_recipe_session_identity = None
     host._analytical_conclusion = None
     host._relaxation_cursor = None
     host._recipe_analysis_cursor = None

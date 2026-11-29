@@ -108,6 +108,13 @@ def restore_session(
             service_review = read_session_service_review(data)
         except (ValueError, TypeError, OverflowError) as exc:
             return False, f"Service review session binding invalid: {exc}"
+        from runtime.charge.programs.step_session_identity import read_step_session
+        try:
+            step_selection=read_step_session(data)
+        except (ValueError,TypeError,OverflowError) as exc:
+            return False, f"Step recipe session binding invalid: {exc}"
+        if step_selection is not None or (service_review is not None and service_review.scope.startswith("step:")):
+            return False, "Step recipe session requires explicit reconciliation; automatic restore is disabled."
         # Verify optional immutable native recipe selection *before* restoring
         # any controller fields. A corrupted or wrong-profile snapshot cannot
         # silently become a normal AUTO session.

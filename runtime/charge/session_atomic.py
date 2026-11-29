@@ -279,6 +279,8 @@ def complete_session_document(host: Any, data: Mapping[str, Any],
     prior = dict(previous or {})
     from runtime.charge.evidence.service_assessment import project_service_review
     project_service_review(host, result, prior)
+    from runtime.charge.programs.step_session_identity import project_step_session
+    project_step_session(host,result,prior)
     from runtime.charge.strategy.main_guard_session import (
         GUARD_KEY, GuardJournalError, attach_guard
     )

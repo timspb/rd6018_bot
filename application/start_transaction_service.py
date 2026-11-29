@@ -349,6 +349,9 @@ async def start_profile_transactional_result(app: Any, event: Any, pending: Any)
             mode="AUTO_START",
         )
         candidate._native_recipe_session_selection = selected_native
+        if selected_recipe is not None:
+            from runtime.charge.programs.step_session_identity import bind_step_session
+            candidate._step_recipe_session_identity = bind_step_session(candidate,selected_recipe)
         if service_review.review_id is not None:
             from runtime.charge.evidence.service_assessment import bind_service_review
             candidate._service_review_binding = bind_service_review(
@@ -584,6 +587,7 @@ async def start_profile_transactional_result(app: Any, event: Any, pending: Any)
             raise RuntimeError("candidate/live execution identity mismatch")
         live_controller._native_recipe_session_selection = selected_native
         live_controller._service_review_binding = getattr(candidate, "_service_review_binding", None)
+        live_controller._step_recipe_session_identity = getattr(candidate, "_step_recipe_session_identity", None)
         _select_initial_auto_target(
             app, battery_v=battery_v, temp_ext=temp_ext, ah_now=ah_now,
             controller=live_controller, now_s=started_at,

@@ -94,6 +94,18 @@ async def run_charge_session_tick(
         host.last_update_time = time.time()
         return {}
     recipe_binding = getattr(host, "_existing_recipe_execution_binding", None)
+    step_identity = getattr(host,"_step_recipe_session_identity",None)
+    if step_identity is not None and host.is_active:
+        from runtime.charge.programs.step_session_identity import bind_step_session
+        try:
+            valid_step=(recipe_binding is not None and
+                        bind_step_session(host,recipe_binding.session.recipe)==step_identity
+                        and recipe_binding.session.identity.session_id==step_identity.session_id)
+        except (AttributeError,TypeError,ValueError):
+            valid_step=False
+        if not valid_step:
+            host.last_update_time=time.time()
+            return {"turn_off":True,"log_event":"RECIPE_STOP | DATA_INVALID"}
     if recipe_binding is not None:
         # Mutually exclusive with the legacy stage decision loop.
         from application.recipe_existing_session import ExistingRecipeBinding, advance_in_existing_session

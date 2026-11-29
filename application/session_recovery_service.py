@@ -174,6 +174,12 @@ class SessionRecoveryService:
                 "automatic restore and controller tick are suppressed",
                 log_arguments=(str(recovery_guard.state.reason),),
             )
+        elif (route is RecoveryRoute.ACTIVE_LINK
+              and getattr(controller,"_step_recipe_session_identity",None) is not None):
+            # Never reconstruct an arbitrary recipe target via the native
+            # profile's generic MAIN target after connection loss.
+            recovery_guard.quarantine("step_recipe_link_reconciliation_required")
+            effect("warning","Step recipe link recovery blocked; explicit reconciliation required")
         elif route is RecoveryRoute.ACTIVE_LINK and authorize_recovery_action(
             RecoveryAuthorizationInput(
                 route=route,

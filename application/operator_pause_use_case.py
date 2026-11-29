@@ -58,6 +58,9 @@ async def _toggle_operator_pause_locked(host: Any, port: Any) -> str:
             return "Пауза не включена: состояние не сохранено"
         return "Пауза включена · Output OFF подтверждён"
 
+    if getattr(host.charge_controller,"_step_recipe_session_identity",None) is not None:
+        return "Продолжение пошагового рецепта после паузы пока не поддерживается; завершите сессию через STOP."
+
     if not output_off:
         try:
             off = await port.request_verified_off()

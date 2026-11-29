@@ -75,6 +75,13 @@ class FirstSetAtStartTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(binding.session.state.step.step_index, 0)
         self.assertIsNone(binding.session.state.pending)
         self.assertEqual(app.test_initial_runner_state, binding.session.state)
+        import json
+        from runtime.charge.programs.step_session_identity import read_step_session
+        document=json.loads(app.session_bytes)
+        selection=read_step_session(document)
+        self.assertEqual(selection.digest,binding.session.recipe.digest)
+        self.assertEqual(selection.session_id,binding.session.identity.session_id)
+        self.assertEqual(selection,app.charge_controller._step_recipe_session_identity)
         from runtime.charge.programs.recipe_runner import tick
         first_tick = tick(binding.session.recipe, binding.session.state,
                           now_s=binding.session.state.step.entered_at_s + 1,

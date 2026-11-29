@@ -945,10 +945,10 @@ class V2StartupTests(unittest.IsolatedAsyncioTestCase):
         app = FakeApp(EnableResult(enabled=True))
         prior = b'{ "stage": "DONE", "profile": "EFB", "generation": 13 }\n'
         self.session_path.write_bytes(prior)
-        recipe = types.SimpleNamespace(
-            digest="recipe-digest",
-            steps=[{"action": "set", "params": {"voltage_v": 14.4, "current_a": 1.0}}],
-        )
+        from runtime.charge.programs.recipe_schema import parse_recipe
+        recipe = parse_recipe({"id":"recipe-1","version":1,"steps":[
+            {"action":"set","params":{"voltage_v":14.4,"current_a":1.0},
+             "until":{"after_seconds":30}}]},max_voltage_v=16.5,max_current_a=12.)
         app._user_recipe_catalog = types.SimpleNamespace(
             library=types.SimpleNamespace(
                 root=self.session_path.parent,
