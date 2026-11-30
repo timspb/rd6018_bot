@@ -180,6 +180,32 @@ class P11ExistingPhysicalPortTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.esp.commands, ["OFF"])
         self.assertEqual(self.esp.rd.writes, [(18, 0)])
 
+    async def test_native_r18_off_receipt_exposes_measured_latency_only(self):
+        from application import execution_port as boundary
+        from application.operator_recovery_clearance import VerifiedOffEvidence
+        async def late_callback():
+            await asyncio.sleep(.01)
+            self.esp.publish()
+        tick=asyncio.create_task(late_callback())
+        with patch.object(boundary,"NATIVE_OFF_EVIDENCE_TIMEOUT_S",.2):
+            evidence=await self.port.request_verified_off_evidence()
+        await tick
+        self.assertIsInstance(evidence,VerifiedOffEvidence)
+        self.assertTrue(evidence.transaction_id.startswith("execution-port-off:"))
+        self.assertIsNotNone(evidence.off_requested_monotonic)
+        self.assertIsNotNone(evidence.native_r18_observed_monotonic)
+        self.assertIsNotNone(evidence.off_observed_upper_s)
+        self.assertGreaterEqual(evidence.off_observed_upper_s,0.)
+        self.assertLessEqual(evidence.off_requested_monotonic,
+                             evidence.native_r18_observed_monotonic)
+        self.assertLessEqual(evidence.native_r18_observed_monotonic,
+                             evidence.issued_monotonic)
+        self.assertAlmostEqual(evidence.off_observed_upper_s,
+                               evidence.issued_monotonic-evidence.off_requested_monotonic)
+        # Legacy independently sourced receipts still have the original API.
+        previous=VerifiedOffEvidence("old-synthetic",1.)
+        self.assertIsNone(previous.off_observed_upper_s)
+
     async def test_unconfirmed_off_ack_quarantines_even_if_r18_zero(self):
         from application import execution_port as boundary
         # No Native callback newer than physical OFF completion.
@@ -216,6 +242,7 @@ class P11ExistingPhysicalPortTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(events[0][0], "Done")
         self.assertIn("P11_DIAGNOSTIC_OFF_CONFIRMED", events[0][-1])
         self.assertIn("execution-port-off:", events[0][-1])
+        self.assertIn("measured_off_response_upper_s=", events[0][-1])
         self.assertEqual(self.esp.rd.writes, [(18, 0)])
 
     async def test_application_does_not_log_unverified_off(self):

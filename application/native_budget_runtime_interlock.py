@@ -32,9 +32,9 @@ def _bound_native_recovery(controller: Any):
     native=getattr(controller, "_native_recipe_session_selection", None)
     if not isinstance(review,SessionServiceReview):
         return None
-    if (review.intent not in {ChargeIntent.RECOVERY.value,
-                             ChargeIntent.CONDITIONING.value}
-            or not review.scope.startswith("native:")):
+    # Any explicitly bound Native review is checked. An inconsistent intent
+    # must not suppress the check and masquerade as an unbound ordinary run.
+    if not isinstance(review.scope,str) or not review.scope.startswith("native:"):
         return None
     # Missing/malformed native selection must fail closed instead of silently
     # becoming an ordinary unreviewed route for a bound native session.
@@ -47,6 +47,9 @@ async def inspect_native_runtime_disposition(controller: Any
     if bound is None:
         return NativeRuntimeDisposition(False,"not_bound_native_recovery")
     review,native=bound
+    if review.intent not in {ChargeIntent.RECOVERY.value,
+                            ChargeIntent.CONDITIONING.value}:
+        return NativeRuntimeDisposition(True,"native_runtime_intent_invalid")
     if not isinstance(native,NativeRecipeSessionSelection):
         return NativeRuntimeDisposition(True,"native_runtime_selection_invalid")
     actual_intent=getattr(controller,"_v2_intent",None)
@@ -129,8 +132,17 @@ async def enforce_native_runtime_interlock(*, controller: Any, actions: Mapping[
     STOP/physical OFF commands are always allowed through the ordinary port.
     P11 terminal OFF already has its own post-command R18 proof path.
     """
+    # A pure protective OFF is never conditional on registry availability,
+    # output state, or an experimental plan. Do not mask an ON/setpoint action
+    # smuggled into the same batch: only strictly OFF-only batches bypass.
+    could_energize = any(key in actions for key in (
+        "turn_on", "set_voltage", "set_current",
+        "verified_enable_transition", "desulf_verified_current_reduction",
+    ))
     if (not _bound_native_recovery(controller)
             or actions.get("p11_diagnostic_pause") is not None
+            or (actions.get("turn_off") is True and not could_energize)
+            or (actions.get("emergency_stop") is True and not could_energize)
             or not requires_native_runtime_check(actions,live)):
         return
     disposition=await inspect_native_runtime_disposition(controller)

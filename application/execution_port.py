@@ -75,6 +75,8 @@ class ControllerActionExecutionResult:
     desulf_current_off_confirmed: bool = False
     p11_off_confirmed: bool = False
     p11_off_evidence_id: str | None = None
+    # Measured one-transaction response, NOT a proven future OFF deadline.
+    p11_off_observed_upper_s: float | None = None
 
 
 @dataclass(frozen=True)
@@ -503,6 +505,7 @@ class ExecutionPort:
         # retain a bounded diagnostic reason for the operator UI; this is
         # never usable as evidence or authorization to resume charging.
         self.last_off_clearance_failure = None
+        off_requested_monotonic = _time.monotonic()
         manager = getattr(self.app, "rd_control_mode_manager", None) if self.app is not None else None
         autonomous = getattr(manager, "edge_autonomous", None) is True
         if autonomous:
@@ -661,7 +664,22 @@ class ExecutionPort:
                             and meta.get("native_type") == "SensorState"
                             and str(meta.get("status", "")).lower() == "ok"):
                         kind = "observed" if autonomous else "off"
-                        return VerifiedOffEvidence(f"execution-port-{kind}:{_time.time_ns()}", _time.monotonic())
+                        # Empirical upper observation is measured at the
+                        # successful returned proof, including scheduling and
+                        # native poll delay. It is not a certified maximum
+                        # for any future physical containment.
+                        observed_at = _time.monotonic()
+                        return VerifiedOffEvidence(
+                            f"execution-port-{kind}:{_time.time_ns()}",
+                            observed_at,
+                            # Autonomous clearance only observes keypad-led
+                            # OFF: it issued no physical OFF request, and thus
+                            # MUST NOT invent command-to-OFF latency.
+                            off_requested_monotonic=(None if autonomous else off_requested_monotonic),
+                            native_r18_observed_monotonic=timestamp_value,
+                            off_observed_upper_s=(None if autonomous else
+                                max(0.0,observed_at-off_requested_monotonic)),
+                        )
                     if autonomous and not current_proven:
                         last_reason = "autonomous_native_zero_current_unproven"
                         if asyncio.get_running_loop().time() >= deadline:
@@ -771,6 +789,7 @@ class ExecutionPort:
                 final_verification_failed=not confirmed,
                 p11_off_confirmed=confirmed,
                 p11_off_evidence_id=(evidence.transaction_id if confirmed else None),
+                p11_off_observed_upper_s=(evidence.off_observed_upper_s if confirmed else None),
             )
         if actions.get("desulf_verified_current_reduction") is not None:
             from application.desulf_verified_reduction import apply_verified_desulf_reduction

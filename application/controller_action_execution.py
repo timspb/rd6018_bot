@@ -81,8 +81,16 @@ async def execute_controller_action_batch(
         witness = execution.p11_off_evidence_id
         if not isinstance(witness, str) or not witness.startswith("execution-port-off:"):
             raise RuntimeError("DESULF P11 OFF receipt identity unavailable")
+        from math import isfinite
+        observed_s=getattr(execution,"p11_off_observed_upper_s",None)
+        observed_suffix=(
+            f" | measured_off_response_upper_s={observed_s:.3f}"
+            if type(observed_s) in (float,int)
+            and isfinite(observed_s) and observed_s>=0.0 else ""
+        )
         log_event(controller.current_stage, battery_v, current, temp, ah,
-                  f"P11_DIAGNOSTIC_OFF_CONFIRMED | witness={witness}")
+                  f"P11_DIAGNOSTIC_OFF_CONFIRMED | witness={witness}"
+                  + observed_suffix)
         return None
 
     if actions.get("desulf_verified_current_reduction") is not None:

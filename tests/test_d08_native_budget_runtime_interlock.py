@@ -59,6 +59,38 @@ class NativeBudgetRuntimeInterlockTests(unittest.IsolatedAsyncioTestCase):
         await task
         return str(raised.exception)
 
+    async def test_protective_off_never_waits_for_review_or_is_replaced(self):
+        from application import execution_port as port_module
+        async def late_callback():
+            await asyncio.sleep(.01)
+            self.esp.publish()
+        tick=asyncio.create_task(late_callback())
+        # The existing protective OFF path is allowed even if the registry is
+        # unavailable and R18 is currently ON. No redundant OFF/no quarantine.
+        with patch("battery_registry.latest_service_review",new=AsyncMock(
+                side_effect=OSError("registry down"))) as review, patch.object(
+                port_module,"NATIVE_OFF_EVIDENCE_TIMEOUT_S",.12):
+            result=await execute_controller_action_batch(
+                {"turn_off":True},await self.esp.get_all_live(),
+                execution_port=self.port,controller=self.controller,
+                battery_v=14.1,current=.8,temp=25.,ah=3.,
+                max_stage_current_a=5.,recipe_voltage_ceiling_v=17.,
+                notify=lambda *a,**kw: None,log_event=lambda *a: self.logs.append(a),
+                logger=logging.getLogger("synthetic-native-budget"))
+        await tick
+        review.assert_not_awaited()
+        self.assertIsNone(result)
+        self.assertFalse(self.port.session_recovery_guard.quarantined)
+        self.assertEqual(self.esp.rd.writes,[(18,0)])
+        self.assertEqual(self.esp.commands,["OFF"])
+
+    async def test_protective_off_does_not_hide_unreviewed_setpoint(self):
+        reason=await self.dispatch({"turn_off":True,"set_voltage":16.})
+        self.assertIn("physical OFF verified",reason)
+        self.assertTrue(self.port.session_recovery_guard.quarantined)
+        self.assertEqual(self.esp.rd.writes,[(18,0)])
+        self.assertEqual(self.esp.commands,["OFF"])
+
     async def test_unadmitted_numeric_setpoint_contained_no_v_i_or_on(self):
         reason=await self.dispatch({"set_voltage":16.,"set_current":2.,"turn_on":True})
         self.assertIn("physical OFF verified",reason)
@@ -119,6 +151,12 @@ class NativeBudgetRuntimeInterlockTests(unittest.IsolatedAsyncioTestCase):
         decision=await inspect_native_runtime_disposition(self.controller)
         self.assertTrue(decision.block)
         self.assertEqual(decision.reason,"native_runtime_intent_mismatch")
+
+    async def test_native_binding_with_invalid_intent_cannot_bypass(self):
+        self.controller._service_review_binding=replace(self.binding,intent="normal")
+        decision=await inspect_native_runtime_disposition(self.controller)
+        self.assertTrue(decision.block)
+        self.assertEqual(decision.reason,"native_runtime_intent_invalid")
 
     async def test_missing_db_blocks_bound_next_command(self):
         with patch("battery_registry.latest_service_review",new=AsyncMock(

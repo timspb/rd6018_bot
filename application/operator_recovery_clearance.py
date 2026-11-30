@@ -21,6 +21,12 @@ class AuthorizedRecoveryOperator:
 class VerifiedOffEvidence:
     transaction_id: str
     issued_monotonic: float
+    # Optional measured monotonic bounds from the existing physical OFF owner.
+    # These are observed samples, NEVER a guaranteed future time-to-OFF bound.
+    # Historical receipts and operator fixtures retain the original 2 fields.
+    off_requested_monotonic: float | None = None
+    native_r18_observed_monotonic: float | None = None
+    off_observed_upper_s: float | None = None
 
 
 @dataclass(frozen=True)
