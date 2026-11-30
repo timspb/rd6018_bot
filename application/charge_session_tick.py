@@ -702,6 +702,13 @@ async def _run_charge_session_tick_body(
                     host, native=main_native, first_stage=first_stage,
                     decision=authority_decision, is_cv=bool(is_cv), is_cc=resolved_is_cc,
                 )
+                from application.main_manufacturer_finish_source import inspect_main_manufacturer_finish
+                trace_point["main_endpoint"]["model_finish"] = await inspect_main_manufacturer_finish(
+                    host,electrical_profile_complete=(
+                        trace_point["main_endpoint"].get("electrical_profile_complete") is True))
+                # Keep the existing UI support snapshot aligned with the same
+                # endpoint trace; never introduce a second display cache.
+                host._main_endpoint_latest = trace_point["main_endpoint"]
             except Exception:
                 logger.exception("MAIN endpoint display analysis unavailable")
                 host._main_endpoint_latest = None

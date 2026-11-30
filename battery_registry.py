@@ -503,6 +503,12 @@ async def record_service_review(
                 or BatteryChemistry(row["chemistry"]) is not profile_chemistry[
                     evidence.mix_objective.profile]):
             raise ValueError("mix_objective_battery_chemistry_mismatch")
+    if evidence.manufacturer_finish_review is not None:
+        from pb_domain import BatteryChemistry
+        if (evidence.manufacturer_finish_review.manufacturer != row["manufacturer"]
+                or evidence.manufacturer_finish_review.model != row["model"]
+                or evidence.manufacturer_finish_review.chemistry is not BatteryChemistry(row["chemistry"])):
+            raise ValueError("manufacturer_finish_battery_model_mismatch")
     snapshot = _service_review_battery_snapshot(row)
     if expected_battery_snapshot is not None and snapshot != expected_battery_snapshot:
         raise ValueError("service_review_battery_snapshot_changed")
@@ -569,6 +575,10 @@ async def latest_service_review(battery_id: str, *, db=None) -> Optional[StoredS
     if payload.get("reviewed_budget") is not None:
         from runtime.charge.evidence.reviewed_budget_plan import reviewed_budget_from_document
         payload["reviewed_budget"] = reviewed_budget_from_document(payload["reviewed_budget"])
+    if payload.get("manufacturer_finish_review") is not None:
+        from runtime.charge.evidence.manufacturer_finish_review import manufacturer_finish_from_document
+        payload["manufacturer_finish_review"] = manufacturer_finish_from_document(
+            payload["manufacturer_finish_review"])
     if payload.get("mix_objective") is not None:
         from runtime.charge.evidence.service_assessment import MixObjective,MixPurpose
         raw_mix=payload["mix_objective"]

@@ -304,6 +304,8 @@ class ServiceReviewEvidence:
     # Reviewed, ordered P09/P11 research proposals, NOT an execution grant.
     # Empty for historical and ordinary service reviews.
     reviewed_desulf_alternatives: tuple = ()
+    # Exact-model manufacturer FINISH document; not a new output program.
+    manufacturer_finish_review: object | None = None
 
     def __post_init__(self):
         if not isinstance(self.function, FunctionalAssessment):
@@ -352,6 +354,10 @@ class ServiceReviewEvidence:
             domain=self.desulfation_domain,plan=self.reviewed_budget,
             p11_reference=self.p11_diagnostic_off_reference,
         )
+        if self.manufacturer_finish_review is not None:
+            from runtime.charge.evidence.manufacturer_finish_review import ManufacturerFinishReview
+            if not isinstance(self.manufacturer_finish_review,ManufacturerFinishReview):
+                raise ValueError("exact_model_finish_review_typed_required")
         if self.reviewed_budget is not None:
             if not isinstance(self.reviewed_budget,ReviewedBudgetPlan) or self.desulfation_domain is None:
                 raise ValueError("complete budget requires reviewed numeric DESULF domain")
