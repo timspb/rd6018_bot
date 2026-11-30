@@ -664,6 +664,13 @@ async def _run_charge_session_tick_body(
             # The same already-accepted stage decision is visible in the
             # existing trace; this is not an extra journal or observer.
             trace_point["desulf_response"] = actions["desulf_response"]
+        if stage_before == host.STAGE_DESULFATION:
+            # D12.10 scientific next-step advice uses the same accepted
+            # stage action/response and never authorizes or schedules output.
+            from runtime.charge.evidence.desulf_next_action import assess_desulf_next_step
+            trace_point["desulf_next_step"] = assess_desulf_next_step(
+                actions, transitioned_to_safe_wait=(
+                    host.current_stage == host.STAGE_SAFE_WAIT)).metadata()
         if recovery_exposure is not None:
             # The authority can append a transition after capture.
             if host.current_stage != stage_before or any(

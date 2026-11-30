@@ -49,6 +49,32 @@ class DesulfResponsePureTests(unittest.TestCase):
             decision=policy(signal),conclusion=conclusion,
             session_id=session,battery_id=battery,timestamp_s=timestamp)
 
+    def test_scientific_next_step_chooses_existing_actions_not_new_numeric_target(self):
+        from runtime.charge.evidence.desulf_next_action import (
+            assess_desulf_next_step,DesulfNextAction,
+        )
+        cases=(
+            ({"desulf_response":{"status":"phase_signal_only"}},False,
+             DesulfNextAction.COMPARE_RESPONSE),
+            ({"desulf_response":{"status":"observe"}},False,
+             DesulfNextAction.OBSERVE_REVIEWED_PHASE),
+            ({"desulf_workpoint":{"action":"LOWER_CURRENT"}},False,
+             DesulfNextAction.REVIEW_CURRENT_REDUCTION),
+            ({"desulf_response":{"status":"observe"}},True,
+             DesulfNextAction.OBSERVE_RELAXATION),
+            ({"turn_off":True},False,DesulfNextAction.STOP_AND_REVIEW),
+            ({"p11_diagnostic_pause":{"action":"TERMINAL_OFF_REVIEW"}},False,
+             DesulfNextAction.DIAGNOSTIC_OFF),
+        )
+        for actions,transition,expected in cases:
+            with self.subTest(expected=expected):
+                result=assess_desulf_next_step(actions,
+                    transitioned_to_safe_wait=transition)
+                self.assertEqual(result.next_action,expected)
+                self.assertFalse(result.metadata()["actuator_authority"])
+                self.assertNotIn("target_current_a",result.metadata())
+                self.assertNotIn("target_voltage_v",result.metadata())
+
     def test_existing_analyzer_unsafe_states_stop_without_new_stage_owner(self):
         cases=((RecoveryDecision.HOLD_OUTPUT_OFF,DesulfResponseStatus.DATA_INVALID),
                (RecoveryDecision.PAUSE_THERMAL,DesulfResponseStatus.THERMAL_STOP),
@@ -178,6 +204,9 @@ class DesulfResponseOwnerIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(actions["desulf_response"]["reason"],reason)
                 self.assertEqual(actions["recovery_shadow"]["trace_point"]["desulf_response"],
                                  actions["desulf_response"])
+                self.assertEqual(
+                    actions["recovery_shadow"]["trace_point"]["desulf_next_step"]["next_action"],
+                    "STOP_AND_REVIEW")
                 self.assertEqual(actions["recovery_shadow"]["authority_decision"]["action"],
                                  "stop_and_diagnose")
 
