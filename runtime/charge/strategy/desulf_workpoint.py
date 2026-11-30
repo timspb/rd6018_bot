@@ -85,6 +85,14 @@ def decide_lower_current(
             or original-target <= READBACK_TOLERANCE_A
             or abs(target*100-round(target*100)) > 1e-7):
         return WorkpointResult(WorkpointAction.REVIEW, "p09_not_a_reducing_workpoint")
+    # P08: a *known* interrupted/transition window cannot justify a new
+    # workpoint. It is not, by itself, loss of mandatory Native evidence:
+    # keep observing inside the original finite stage and safety envelope.
+    if (isinstance(exposure, Mapping)
+            and exposure.get("valid") is True
+            and exposure.get("native_fresh") is True
+            and exposure.get("interrupted") is True):
+        return hold("p08_transition_observe_no_adaptation")
     if (not isinstance(exposure, Mapping)
             or exposure.get("valid") is not True
             or exposure.get("native_fresh") is not True

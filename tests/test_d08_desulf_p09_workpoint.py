@@ -84,6 +84,19 @@ class P09PinnedPolicyTests(unittest.TestCase):
             with self.subTest(bad=bad):
                 self.assertIsNot(decide(**bad).action, WorkpointAction.LOWER_CURRENT)
 
+    def test_p08_interrupted_but_fresh_window_observes_without_adaptation(self):
+        # A known transition is not evidence for a new current workpoint.
+        # It is distinct from missing/stale mandatory Native evidence.
+        transition = decide(exposure=native_exposure(interrupted=True))
+        self.assertIs(transition.action, WorkpointAction.HOLD)
+        self.assertEqual(transition.reason, "p08_transition_observe_no_adaptation")
+        for bad in (native_exposure(valid=False),
+                    {**native_exposure(interrupted=True), "native_fresh": False},
+                    None):
+            with self.subTest(bad=bad):
+                self.assertEqual(decide(exposure=bad).reason,
+                                 "p09_native_window_unqualified")
+
     def test_pinned_native_recipe_rejects_upward_or_partial_options(self):
         def draft(overrides,recipe_id="native_efb_recovery"):
             return validate_native_draft({
@@ -157,6 +170,47 @@ class P09RestartContainmentTests(unittest.TestCase):
             self.assertIn("Native reconciliation", reason)
             self.assertFalse(hasattr(host, "current_stage"))
             self.assertTrue(path.exists())
+
+
+class P08ActualStageOwnerTests(unittest.TestCase):
+    def test_valid_interruption_observes_but_missing_native_stops(self):
+        from runtime.charge.runtime.recovery_scaffold import apply_desulfation_authority_tick
+        from runtime.charge.evidence.service_assessment import SessionServiceReview
+        from runtime.charge.decisions import AuthorityAction
+        from pb_domain import ChargeIntent
+        host = SimpleNamespace(
+            stage_start_time=1000., battery_type="EFB", ah_capacity=72.,
+            _v2_intent=ChargeIntent.RECOVERY,
+            _v2_trace_session_id="session", _v2_battery_id="battery",
+            _service_review_binding=SessionServiceReview(
+                1, "session", "battery", "recovery", "native:reviewed:1"),
+            _native_recipe_session_selection=SimpleNamespace(name="reviewed", version=1),
+            _desulf_target=lambda temperature:(16.3, 1.44),
+            STAGE_DESULFATION="Desulfation",
+        )
+        with patch("runtime.charge.programs.native_recipe_session.native_target_parameters",
+                   return_value=PARAMS), patch(
+                   "runtime.charge.runtime.stop_diagnose.apply_stop_and_diagnose") as stop:
+            actions = {}
+            verdict = apply_desulfation_authority_tick(
+                host, timestamp_s=1100., voltage=15.1, current=1.44,
+                temp=25., ah=1., actions=actions,
+                exposure=native_exposure(interrupted=True))
+            self.assertIs(verdict.action, AuthorityAction.CONTINUE)
+            self.assertEqual(actions["desulf_workpoint"]["reason"],
+                             "p08_transition_observe_no_adaptation")
+            self.assertNotIn("set_current", actions)
+            self.assertNotIn("set_voltage", actions)
+            self.assertNotIn("turn_off", actions)
+            stop.assert_not_called()
+            actions = {}
+            verdict = apply_desulfation_authority_tick(
+                host, timestamp_s=1100., voltage=15.1, current=1.44,
+                temp=25., ah=1., actions=actions,
+                exposure=native_exposure(valid=False))
+            self.assertIs(verdict.action, AuthorityAction.STOP_AND_DIAGNOSE)
+            self.assertEqual(verdict.reason, "desulfation_adaptive_evidence_invalid")
+            stop.assert_called_once()
 
 
 class P09PhysicalPortIntegration(unittest.IsolatedAsyncioTestCase):
