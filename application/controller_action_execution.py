@@ -31,6 +31,15 @@ async def execute_controller_action_batch(
     now: Callable[[], float] = time.time,
 ) -> Optional[bool]:
     """Run physical action batch, then commit only its verified transition."""
+    # The same immutable Native review must still be admissible at the LAST
+    # application boundary before dispatch. A numeric experimental plan cannot
+    # exploit an already-restored session or a bypassed START review to energize.
+    # Physical containment remains exclusively under the existing port.
+    from application.native_budget_runtime_interlock import enforce_native_runtime_interlock
+    await enforce_native_runtime_interlock(
+        controller=controller, actions=actions, live=live,
+        execution_port=execution_port,
+    )
     transition = actions.get("verified_enable_transition")
     guard = getattr(controller, "_main_current_guard", None)
     guarded_desulfation_return = False

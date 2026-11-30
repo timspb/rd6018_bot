@@ -479,8 +479,21 @@ class P09ExistingDesulfStageIntegration(unittest.IsolatedAsyncioTestCase):
         owner.set_current=new_native_callback
         port=ExecutionPort(owner,app=SimpleNamespace(charge_controller=host))
         port.bind_guard_owner_lock(GuardExecutionOwnerLock())
+        # The physical boundary now reads the actual immutable review.
+        # Provide a normal reviewed P09 fixture, not a bypassed registry.
+        from dataclasses import replace
+        from tests.test_d08_p11_review_source import P11ReviewedSourceTests
+        review_fixture=P11ReviewedSourceTests()
+        review_fixture.setUp()
+        ordinary=review_fixture.record
+        ordinary.evidence=replace(ordinary.evidence,
+            desulfation_domain=None,reviewed_budget=None,
+            p11_diagnostic_off_reference="")
+        ordinary.review_id=1
         with patch("application.start_service_review.revalidate_bound_service_review",
-                   new=AsyncMock(return_value=None)):
+                   new=AsyncMock(return_value=None)), patch(
+                   "battery_registry.latest_service_review",
+                   new=AsyncMock(return_value=ordinary)):
             result=await execute_controller_action_batch(
                 actions, owner.live, execution_port=port, controller=host,
                 battery_v=15.1,current=1.44,temp=25.,ah=12.,
