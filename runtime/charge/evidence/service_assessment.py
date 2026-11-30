@@ -301,6 +301,9 @@ class ServiceReviewEvidence:
     # Model-specific flooded MIX purpose, independent from numeric voltage/
     # current recipe. Persisted in the existing append-only battery review.
     mix_objective: MixObjective | None = None
+    # Reviewed, ordered P09/P11 research proposals, NOT an execution grant.
+    # Empty for historical and ordinary service reviews.
+    reviewed_desulf_alternatives: tuple = ()
 
     def __post_init__(self):
         if not isinstance(self.function, FunctionalAssessment):
@@ -340,6 +343,15 @@ class ServiceReviewEvidence:
                          or self.desulfation_domain is None
                          or not self.method_reference.strip()))):
             raise ValueError("P11 diagnostic OFF requires reviewed method, domain and budget")
+        from runtime.charge.evidence.reviewed_desulf_alternatives import (
+            validate_reviewed_desulf_alternatives,
+        )
+        validate_reviewed_desulf_alternatives(
+            self.reviewed_desulf_alternatives,
+            method_reference=self.method_reference,
+            domain=self.desulfation_domain,plan=self.reviewed_budget,
+            p11_reference=self.p11_diagnostic_off_reference,
+        )
         if self.reviewed_budget is not None:
             if not isinstance(self.reviewed_budget,ReviewedBudgetPlan) or self.desulfation_domain is None:
                 raise ValueError("complete budget requires reviewed numeric DESULF domain")

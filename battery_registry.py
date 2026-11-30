@@ -575,6 +575,12 @@ async def latest_service_review(battery_id: str, *, db=None) -> Optional[StoredS
         if "purpose" in raw_mix:
             raw_mix={**raw_mix,"purpose":MixPurpose(raw_mix["purpose"])}
         payload["mix_objective"] = MixObjective(**raw_mix)
+    if "reviewed_desulf_alternatives" in payload:
+        from runtime.charge.evidence.reviewed_desulf_alternatives import (
+            alternatives_from_document,
+        )
+        payload["reviewed_desulf_alternatives"] = alternatives_from_document(
+            payload["reviewed_desulf_alternatives"])
     if payload.get("functional_comparison") is not None:
         from runtime.charge.evidence.functional_comparison import functional_comparison_from_document
         payload["functional_comparison"] = functional_comparison_from_document(payload["functional_comparison"])

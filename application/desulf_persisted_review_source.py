@@ -15,7 +15,9 @@ from runtime.charge.strategy.recovery_budget_ledger import BudgetIdentity
 
 def _result(reason: str, *, review_id: int | None = None,
             revision: int | None = None, pending: bool = False,
-            p11_reference: str = "", assessed: bool = False) -> dict:
+            p11_reference: str = "", assessed: bool = False,
+            reviewed_ids: tuple[str, ...] = (),
+            spent_ids: tuple[str, ...] = ()) -> dict:
     return {
         "source": "CURRENT_REVIEW_AND_BUDGET_SQLITE",
         "status": "REVIEWED_ONLY" if assessed else "HOLD",
@@ -24,6 +26,10 @@ def _result(reason: str, *, review_id: int | None = None,
         "budget_revision": revision,
         "pending_exposure": pending,
         "p11_diagnostic_reviewed": bool(p11_reference),
+        "reviewed_alternative_ids": list(reviewed_ids),
+        "spent_alternative_ids": list(spent_ids),
+        "unspent_alternative_ids": [x for x in reviewed_ids if x not in spent_ids],
+        "independent_rest_comparable": False,
         "disposition": "REASSESS_OFF" if pending else "OBSERVE",
         "may_actuate": False,
         "live_input_qualified": False,
@@ -81,6 +87,10 @@ async def inspect_current_desulf_review(host: Any) -> dict | None:
                 or coverage.incorrect_desulf_ids):
             return _result("reviewed_native_phase_inventory_mismatch",
                            review_id=binding.review_id, revision=revision)
+        reviewed_ids=tuple(a.alternative_id for a in
+                           evidence.reviewed_desulf_alternatives)
+        spent_ids=tuple(a.reservation.operation_id for a in ledger.entries
+                        if a.reservation.operation_id in reviewed_ids)
         return _result(
             "native_budget_exposure_pending_no_new_reservation"
             if ledger.pending is not None else
@@ -88,7 +98,7 @@ async def inspect_current_desulf_review(host: Any) -> dict | None:
             review_id=binding.review_id,
             revision=revision, pending=ledger.pending is not None,
             p11_reference=evidence.p11_diagnostic_off_reference,
-            assessed=True)
+            assessed=True, reviewed_ids=reviewed_ids, spent_ids=spent_ids)
     except Exception:
         # A missing SQLite table/registry or changed native recipe cannot
         # elevate review evidence into a positive execution proposal.
