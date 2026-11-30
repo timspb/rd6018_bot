@@ -44,6 +44,7 @@ def apply_authoritative_stage_tick(
     output_is_on: Optional[Any] = None,
     recovery_exposure: Optional[dict] = None,
     decision_veto: Optional[Callable[[AuthorityDecision], Optional[AuthorityDecision]]] = None,
+    mix_objective: Any = None,
 ) -> Optional[AuthorityDecision]:
     """Dispatch an admitted stage tick without owning stage policy or hardware."""
     if not is_authoritative_charge_stage(host, stage_before) or host.current_stage != stage_before:
@@ -93,7 +94,7 @@ def apply_authoritative_stage_tick(
             host, record=record, first_stage=first_stage,
             timestamp_s=timestamp_s, voltage=voltage, current=current,
             temp=temp, ah=ah, is_cv=is_cv, actions=actions,
-            decision_veto=decision_veto,
+            decision_veto=decision_veto, mix_objective=mix_objective,
         )
 
     if stage_before == host.STAGE_MIX:

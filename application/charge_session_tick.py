@@ -605,6 +605,13 @@ async def _run_charge_session_tick_body(
             target_before=target_before, is_cv=is_cv and main_cv_eligible is not False,
             output_is_on=output_is_on, actions=actions,
         )
+        mix_objective=None
+        if (stage_before == host.STAGE_MAIN
+                and getattr(host,"battery_type",None) in {"Ca/Ca","EFB"}):
+            # The existing current service review is the only MIX purpose
+            # producer; an invalid/obsolete review supplies no objective.
+            from application.mix_objective_binding import read_bound_mix_objective
+            mix_objective=await read_bound_mix_objective(host)
         if is_authoritative_charge_stage(host, stage_before):
             temp_value = math.nan if temp_ext is None else finite_or_nan(temp_ext)
             if math.isfinite(temp_value):
@@ -622,6 +629,7 @@ async def _run_charge_session_tick_body(
                     is_cc=resolved_is_cc,
                     actions=actions,
                     output_is_on=output_is_on, recovery_exposure=recovery_exposure,
+                    mix_objective=mix_objective,
                 )
         else:
             host._trace_lifecycle.observe_disagreement(record, stage=stage_before)

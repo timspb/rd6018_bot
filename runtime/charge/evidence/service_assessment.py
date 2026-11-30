@@ -228,25 +228,48 @@ def review_recovery(
     return RecoveryReview.CANDIDATE_REVIEWED
 
 
+class MixPurpose(str, Enum):
+    MIXING = "MIXING"
+    EQUALIZATION = "EQUALIZATION"
+    FINISH = "FINISH"
+
+
 @dataclass(frozen=True)
 class MixObjective:
-    """Reviewed, independent free-electrolyte objective; no new setpoints."""
+    """Reviewed purpose, not a generic license for all HV/MIX stages.
+
+    Historical objective defaults to MIXING only; EQUALIZATION/FINISH can be
+    stored as separately reviewed scientific purposes but require their own
+    model-specific strategy and are NOT admitted by the MIXING owner.
+    """
     profile: str
     evidence_reference: str
     free_electrolyte_confirmed: bool
     applicability_confirmed: bool
     safe_domain_established: bool
+    purpose: MixPurpose = MixPurpose.MIXING
+
+    def __post_init__(self):
+        if not isinstance(self.purpose, MixPurpose):
+            raise ValueError("explicit known MIX/FINISH purpose required")
+        if (self.profile not in {"Ca/Ca", "EFB"}
+                or not isinstance(self.evidence_reference, str)
+                or not self.evidence_reference.strip()
+                or any(type(value) is not bool for value in (
+                    self.free_electrolyte_confirmed,
+                    self.applicability_confirmed,
+                    self.safe_domain_established))):
+            raise ValueError("independent flooded MIX purpose invalid")
+
+    def reviewed_for(self, profile: str) -> bool:
+        return (self.profile == profile
+                and self.free_electrolyte_confirmed is True
+                and self.applicability_confirmed is True
+                and self.safe_domain_established is True)
 
     def established_for(self, profile: str) -> bool:
-        return (
-            profile in {"Ca/Ca", "EFB"}
-            and self.profile == profile
-            and isinstance(self.evidence_reference, str)
-            and bool(self.evidence_reference.strip())
-            and self.free_electrolyte_confirmed is True
-            and self.applicability_confirmed is True
-            and self.safe_domain_established is True
-        )
+        return (self.reviewed_for(profile)
+                and self.purpose is MixPurpose.MIXING)
 
 
 @dataclass(frozen=True)
@@ -273,6 +296,9 @@ class ServiceReviewEvidence:
     # Absence means no P11 operation. Stored with the existing append-only
     # service review; not a current/voltage setting or an execution grant.
     p11_diagnostic_off_reference: str = ""
+    # Model-specific flooded MIX purpose, independent from numeric voltage/
+    # current recipe. Persisted in the existing append-only battery review.
+    mix_objective: MixObjective | None = None
 
     def __post_init__(self):
         if not isinstance(self.function, FunctionalAssessment):
@@ -301,6 +327,11 @@ class ServiceReviewEvidence:
             from runtime.charge.evidence.functional_comparison import ReviewedFunctionalComparison
             if not isinstance(self.functional_comparison, ReviewedFunctionalComparison):
                 raise ValueError("typed independent functional comparison required")
+        if self.mix_objective is not None:
+            if not isinstance(self.mix_objective, MixObjective):
+                raise ValueError("MIX objective must be typed independent evidence")
+            if not self.mix_objective.reviewed_for(self.mix_objective.profile):
+                raise ValueError("MIX objective incomplete or not flooded")
         if (not isinstance(self.p11_diagnostic_off_reference, str)
                 or (self.p11_diagnostic_off_reference.strip()
                     and (self.reviewed_budget is None

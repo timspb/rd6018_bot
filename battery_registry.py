@@ -480,6 +480,9 @@ async def record_service_review(
                 or not parts[1] or not parts[2].isascii() or not parts[2].isdigit()
                 or int(parts[2]) <= 0 or str(int(parts[2])) != parts[2]):
             raise ValueError("numeric DESULF domain requires an explicit recipe version")
+    if evidence.mix_objective is not None and intent not in {
+            ChargeIntent.RECOVERY, ChargeIntent.CONDITIONING}:
+        raise ValueError("mix_objective_requires_recovery_or_conditioning")
     if evidence.functional_comparison is not None:
         pair = evidence.functional_comparison
         if pair.before.battery_id != battery_id or pair.after.battery_id != battery_id:
@@ -493,6 +496,13 @@ async def record_service_review(
         row = await cursor.fetchone()
     if row is None:
         raise KeyError("unknown battery")
+    if evidence.mix_objective is not None:
+        from pb_domain import BatteryChemistry
+        profile_chemistry={"Ca/Ca": BatteryChemistry.CA_CA, "EFB": BatteryChemistry.EFB}
+        if (evidence.mix_objective.profile not in profile_chemistry
+                or BatteryChemistry(row["chemistry"]) is not profile_chemistry[
+                    evidence.mix_objective.profile]):
+            raise ValueError("mix_objective_battery_chemistry_mismatch")
     snapshot = _service_review_battery_snapshot(row)
     if expected_battery_snapshot is not None and snapshot != expected_battery_snapshot:
         raise ValueError("service_review_battery_snapshot_changed")
@@ -559,6 +569,12 @@ async def latest_service_review(battery_id: str, *, db=None) -> Optional[StoredS
     if payload.get("reviewed_budget") is not None:
         from runtime.charge.evidence.reviewed_budget_plan import reviewed_budget_from_document
         payload["reviewed_budget"] = reviewed_budget_from_document(payload["reviewed_budget"])
+    if payload.get("mix_objective") is not None:
+        from runtime.charge.evidence.service_assessment import MixObjective,MixPurpose
+        raw_mix=payload["mix_objective"]
+        if "purpose" in raw_mix:
+            raw_mix={**raw_mix,"purpose":MixPurpose(raw_mix["purpose"])}
+        payload["mix_objective"] = MixObjective(**raw_mix)
     if payload.get("functional_comparison") is not None:
         from runtime.charge.evidence.functional_comparison import functional_comparison_from_document
         payload["functional_comparison"] = functional_comparison_from_document(payload["functional_comparison"])
