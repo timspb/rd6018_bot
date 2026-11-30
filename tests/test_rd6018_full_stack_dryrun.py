@@ -234,7 +234,9 @@ class FullStackVirtualTests(unittest.IsolatedAsyncioTestCase):
         await esp.turn_on()
         esp.tick(901)
         self.assertEqual(esp.rd.fc03(18), (0,))
-        self.assertFalse(esp.managed)
+        self.assertTrue(esp.managed, "managed bit persists until OFF-only disarm")
+        self.assertTrue(esp.lease_tripped)
+        self.assertFalse(esp.renew_managed(), "fresh heartbeat never clears trip")
         other = VirtualESP()
         self.assertTrue(other.enter_autonomous())
         other.keypad_output(True)
@@ -246,8 +248,14 @@ class FullStackVirtualTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(esp.arm_managed())
         await esp.turn_on()
         esp.reboot()
+        self.assertEqual(esp.rd.fc03(18), (1,),
+            "soft ESP reboot does not physically disconnect RD before interval")
+        self.assertTrue(esp.managed)
+        self.assertTrue(esp.lease_tripped)
+        self.assertTrue(esp.boot_quarantine)
+        esp.tick(5)  # first modeled local OFF interval, not instantaneous
         self.assertEqual(esp.rd.fc03(18), (0,))
-        self.assertFalse(esp.managed)
+        self.assertFalse(esp.renew_managed())
         auto = VirtualESP()
         self.assertTrue(auto.enter_autonomous())
         auto.keypad_output(True)
@@ -261,7 +269,7 @@ class FullStackVirtualTests(unittest.IsolatedAsyncioTestCase):
             auto.tick(1)
             self.assertEqual(auto.rd.fc03(18), (1,))
         auto.rd.registers[16] = 3
-        auto.tick(1)
+        auto.tick(3)  # first 5s local intrinsic-safety interval
         self.assertEqual(auto.rd.fc03(18), (0,))
 
     async def test_virtual_r16_intrinsic_policy_matches_current_firmware_source(self):
@@ -282,7 +290,7 @@ class FullStackVirtualTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(esp.arm_managed())
                 await esp.turn_on()
                 esp.rd.registers[16] = code
-                esp.tick(1)
+                esp.tick(5)  # intrinsic-safety interval from canonical YAML
                 self.assertEqual(esp.rd.fc03(18), (0,))
 
     async def test_joint_power_cycle_uses_psu_boot_power_not_autonomous_permission(self):
@@ -304,7 +312,9 @@ class FullStackVirtualTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(esp.generation,before_generation+1)
                     self.assertTrue(esp.connected)
                     self.assertIsNone(esp.lease_deadline)
-                    self.assertFalse(esp.managed)
+                    self.assertIs(esp.managed, not autonomous)
+                    self.assertIs(esp.boot_quarantine, not autonomous)
+                    self.assertIs(esp.lease_tripped, not autonomous)
                     self.assertEqual(esp.autonomous,autonomous)
                     self.assertEqual(esp.rd.fc03(18),(boot_power,))
                     self.assertEqual(esp.rd.writes,[],

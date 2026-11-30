@@ -99,7 +99,9 @@ class D32PairedFailureMatrix(unittest.IsolatedAsyncioTestCase):
         b.esp.tick(899.0)
         self.assertTrue((await b.facts()).fresh)
         b.esp.tick(1.0)
-        self.assertFalse(b.esp.managed)
+        self.assertTrue(b.esp.managed)
+        self.assertTrue(b.esp.lease_tripped)
+        self.assertFalse(b.esp.renew_managed())
         self.assertEqual(b.esp.rd.fc03(18)[0], 0)
         f = await b.facts()
         self.assertFalse(f.fresh)
@@ -123,7 +125,9 @@ class D32PairedFailureMatrix(unittest.IsolatedAsyncioTestCase):
         b.esp.rd.registers[68] = 1  # Synthetic RD Boot Power ON
         b.esp.power_cycle()
         self.assertEqual(b.esp.rd.fc03(18)[0], 1)
-        self.assertFalse(b.esp.managed)
+        self.assertTrue(b.esp.managed)
+        self.assertTrue(b.esp.lease_tripped)
+        self.assertTrue(b.esp.boot_quarantine)
         f = await b.facts()
         self.assertFalse(f.fresh)
         self.assertIs(f.rd, OutputState.ON)
@@ -152,3 +156,33 @@ class D32PairedFailureMatrix(unittest.IsolatedAsyncioTestCase):
         self.assertIs(f.path, ChargePath.UNKNOWN)
         self.assertIs(propose_next("CHARGE", f), Request.STOP_ALL)
         self.assertEqual(b.esp.rd.fc03(18)[0], 0)
+
+
+    async def test_esp_native_generation_requires_fresh_callback_and_xh_requalification(self):
+        b=FakePairedRig(CandidateTransport.USB)
+        initial=await b.facts()
+        self.assertTrue(initial.fresh)
+        self.assertIs(initial.path,ChargePath.OPEN)
+        old_epoch=b.esp.generation
+        b.esp.connect()
+        self.assertEqual(b.esp.generation,old_epoch+1)
+        stale=await b.facts()
+        self.assertFalse(stale.fresh)
+        self.assertIs(stale.path,ChargePath.UNKNOWN)
+        self.assertIs(propose_next("DISCHARGE",stale),Request.STOP_ALL)
+
+        # One fresh Native source is NOT a new XH electrical witness.
+        b.esp.publish_control_readback()
+        refreshed=await b.facts()
+        self.assertTrue(refreshed.fresh)
+        self.assertIs(refreshed.path,ChargePath.UNKNOWN)
+        self.assertNotIn(propose_next("DISCHARGE",refreshed),
+                         (Request.RD_ON,Request.BW_ON))
+
+        b.observe_path()  # Explicitly injected synthetic independent XH proof.
+        qualified=await b.facts()
+        self.assertIs(qualified.path,ChargePath.OPEN)
+        self.assertTrue(qualified.fresh)
+        self.assertFalse(b.mode_readback_proven)
+        self.assertIs(await b.step("DISCHARGE"),Request.HOLD)
+        self.assertEqual(b.esp.rd.writes,[])

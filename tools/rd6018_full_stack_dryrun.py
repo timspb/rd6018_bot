@@ -7,6 +7,7 @@ No network, real device, or production control transport is imported.
 from __future__ import annotations
 
 import asyncio
+import math
 from dataclasses import dataclass, field
 from time import monotonic
 from types import SimpleNamespace
@@ -14,6 +15,9 @@ from types import SimpleNamespace
 from application.execution_port import ExecutionPort
 from application.guard_execution_owner_lock import GuardExecutionOwnerLock
 from application.session_recovery_guard import SessionRecoveryGuard, RecoveryGuardState
+from tools.rd6018_edge_lease_reference import (
+    EdgeLeaseEvidence, canonical_edge_limits, on_firmware_boot, lease_interval,
+)
 
 
 @dataclass
@@ -55,6 +59,15 @@ class VirtualESP:
     lease_deadline: float | None = None
     logical_clock: float = 0.0
     modbus_age_s: float = 0.5
+    output_age_s: float = 0.5
+    # The new test fixture starts after an accepted virtual OFF/readback.
+    # A real/default firmware boot starts quarantined; reboot/power_cycle
+    # model that source-boot state explicitly below.
+    lease_tripped: bool = False
+    boot_quarantine: bool = False
+    # Test-only local Modbus R18 proof is independent from Native callbacks.
+    local_output_readback_on: bool = False
+    last_edge_interval_s: float = 0.0
     callback_delay_s: float = 0.0
     current_a: float = 0.0
     commands: list[str] = field(default_factory=list)
@@ -67,22 +80,40 @@ class VirtualESP:
         self.current_callback = self.last_callback
         self.callback_generation = self.generation
 
+    def publish_control_readback(self) -> None:
+        """Inject fresh synthetic Modbus + R18 proof, never a command ACK."""
+        self.modbus_age_s = 0.0
+        self.output_age_s = 0.0
+        self.local_output_readback_on = self.rd.fc03(18)[0] != 0
+        self.publish()
+
     def connect(self) -> None:
         self.connected = True
         self.generation += 1
-        self.publish()
+        # TCP reconnect is not a fresh Native subscription sample.
+        # callback_generation remains old until explicit publish/readback.
 
     def disconnect(self) -> None:
         self.connected = False
 
     def reboot(self) -> None:
+        """ESP-only reboot: persisted managed/auto bits survive, no instant OFF.
+
+        YAML on_boot latches quarantine; the first periodic source interval
+        requests local OFF later. R18 may remain ON in this synthetic gap.
+        """
         self.generation += 1
         self.connected = True
-        if not self.autonomous:
-            self.managed = False
-            self.rd.fc06(18, 0)
-            self.current_a = 0.0
-        self.publish()
+        self.boot_quarantine, self.lease_tripped = on_firmware_boot(
+            managed_persisted=self.managed,
+            autonomous_persisted=self.autonomous,
+        )
+        self.lease_deadline = None  # Heartbeat timestamp is RAM-only.
+        self.modbus_age_s = float("inf")
+        self.output_age_s = float("inf")
+        self.local_output_readback_on = True  # No fresh OFF proof after boot.
+        self.last_edge_interval_s = self.logical_clock
+        # Boot alone does not provide an ESP Native sensor callback.
 
     def power_cycle(self) -> None:
         """RD6018 + integrated ESP shared-supply restart, not ESP soft reboot.
@@ -96,47 +127,107 @@ class VirtualESP:
         self.current_a = 0.0
         self.rd.registers[18] = int(bool(self.rd.fc03(68)[0] & 1))
         self.lease_deadline = None
-        self.managed = False
+        # The physical managed/autonomous owner bits are persisted; no
+        # automatic release of management or evidence after power restore.
+        self.boot_quarantine, self.lease_tripped = on_firmware_boot(
+            managed_persisted=self.managed,
+            autonomous_persisted=self.autonomous,
+        )
+        self.modbus_age_s = float("inf")
+        self.output_age_s = float("inf")
+        self.local_output_readback_on = True  # Unknown after shared restart.
+        self.last_edge_interval_s = self.logical_clock
         self.generation += 1
         self.connected = True
-        self.publish()
+        # Power restored != fresh Modbus/Native callback.
 
     def tick(self, delta_s: float) -> None:
-        self.logical_clock += delta_s
-        # Mirror current canonical ESPHome intrinsic-safety policy: R16=1
-        # (OVP) and R16=2 (OCP) are observable status, NOT extra software
-        # OFF causes. R16=3 OPP and unknown nonzero remain intrinsic OFF.
-        if self.rd.fc03(16)[0] not in (0, 1, 2):
-            self.rd.fc06(18, 0)
-            self.current_a = 0.0
-        if self.managed and (self.lease_deadline is None or self.logical_clock >= self.lease_deadline):
-            self.managed = False
-            self.rd.fc06(18, 0)
-            self.current_a = 0.0
-        self.publish()
+        """Advance one logical clock through complete 5s source intervals.
+
+        No physical latency guarantees: simulated local OFF can fail.
+        Fresh direct R18 proof is injected ONLY via publish_control_readback,
+        never from the modeled OFF command or a Native callback.
+        """
+        if type(delta_s) not in (int, float) or not math.isfinite(delta_s) or delta_s < 0:
+            raise ValueError("valid simulated time increment required")
+        until_s = self.logical_clock + delta_s
+        # Time must continue advancing even if an OFF Modbus write fails:
+        # the next interval retries; an exception cannot rewind the clock.
+        self.logical_clock = until_s
+        cadence = canonical_edge_limits().retry_s
+        while self.last_edge_interval_s + cadence <= until_s:
+            self.last_edge_interval_s += cadence
+            # The independently scheduled intrinsic-safety interval is also
+            # 5s in the current ESPHome source.
+            if self.rd.fc03(16)[0] not in (0, 1, 2):
+                self.rd.fc06(18, 0)
+                self.current_a = 0.0
+            outcome = lease_interval(EdgeLeaseEvidence(
+                now_s=self.last_edge_interval_s,
+                managed_persisted=self.managed,
+                autonomous_persisted=self.autonomous,
+                tripped_latch=self.lease_tripped,
+                boot_quarantine=self.boot_quarantine,
+                renewed_until_s=self.lease_deadline,
+                modbus_age_s=self.modbus_age_s,
+                output_readback_age_s=self.output_age_s,
+                output_off_readback=not self.local_output_readback_on,
+            ))
+            self.lease_tripped = outcome.tripped
+            self.boot_quarantine = outcome.quarantine
+            if outcome.request_off:
+                self.rd.fc06(18, 0)
+                self.current_a = 0.0
+        # Periodic safety scheduling is not a Modbus or Native ADC read.
+        # Do not manufacture fresh callback evidence by ticking a timer.
 
     def arm_managed(self) -> bool:
-        if self.autonomous or self.rd.fc03(18)[0] != 0:
+        policy = canonical_edge_limits()
+        if (self.autonomous or self.boot_quarantine or self.lease_tripped
+                or not self.connected or self.rd.fc03(18)[0] != 0
+                or self.modbus_age_s > policy.control_stale_s
+                or self.output_age_s > policy.control_stale_s):
             return False
         self.managed = True
-        self.lease_deadline = self.logical_clock + 900.0
+        self.lease_deadline = self.logical_clock + policy.ttl_s
         self.publish()
         return True
 
     def renew_managed(self) -> bool:
-        """Model explicit validated edge lease renewal; TTL remains 900s."""
-        # Current ESP lease renew checks managed ownership and actual
-        # control freshness, not a software OVP/OCP veto. Intrinsic fault
-        # shutdown has its own independent edge owner.
-        if (not self.managed or self.autonomous or not self.connected
-                or self.modbus_age_s > 20.0):
+        """Edge button renewal: never silently clears a latched trip."""
+        policy = canonical_edge_limits()
+        if (self.autonomous or self.boot_quarantine or self.lease_tripped
+                or not self.connected):
             return False
-        self.lease_deadline = self.logical_clock + 900.0
+        if (self.modbus_age_s > policy.control_stale_s
+                or self.output_age_s > policy.control_stale_s):
+            self.lease_tripped = True
+            return False
+        if not self.managed and self.rd.fc03(18)[0] != 0:
+            return False
+        self.managed = True
+        self.lease_deadline = self.logical_clock + policy.ttl_s
+        self.publish()
+        return True
+
+    def disarm_managed(self) -> bool:
+        """OFF-only explicit disarm: the only way to clear managed trip."""
+        policy = canonical_edge_limits()
+        if (self.autonomous or not self.connected
+                or self.modbus_age_s > policy.control_stale_s
+                or self.output_age_s > policy.control_stale_s
+                or self.rd.fc03(18)[0] != 0):
+            return False
+        self.managed = False
+        self.lease_tripped = False
+        self.boot_quarantine = False
+        self.lease_deadline = None
         self.publish()
         return True
 
     def enter_autonomous(self) -> bool:
-        if self.managed or self.rd.fc03(18)[0] != 0:
+        if (self.managed or self.boot_quarantine or self.lease_tripped
+                or self.rd.fc03(18)[0] != 0):
             return False
         self.autonomous = True
         self.publish()
@@ -167,7 +258,10 @@ class VirtualESP:
 
     async def turn_on(self) -> bool:
         self.commands.append("ON")
-        if self.autonomous or not self.managed:
+        if (self.autonomous or not self.managed
+                or self.boot_quarantine or self.lease_tripped
+                or self.lease_deadline is None
+                or self.logical_clock >= self.lease_deadline):
             raise RuntimeError("bot Output ON forbidden")
         self.rd.fc06(18, 1)
         self.current_a = 1.0

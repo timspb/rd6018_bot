@@ -272,7 +272,8 @@ class ComposedMixedA6PartialTests(unittest.IsolatedAsyncioTestCase):
     async def test_unknown_esp_lease_never_allows_even_fake_mode_write(self):
         rig = FakePairedRig(CandidateTransport.USB)
         rig.esp.tick(900)
-        self.assertFalse(rig.esp.managed)
+        self.assertTrue(rig.esp.managed)
+        self.assertTrue(rig.esp.lease_tripped)
         self.assertFalse((await rig.facts()).fresh)
         self.assertFalse(await rig.fake_mode_change())
         self.assertEqual(rig.events, [])
@@ -320,7 +321,8 @@ class ComposedMixedA6PartialTests(unittest.IsolatedAsyncioTestCase):
         # Simulate bot outage: no further step() after the ESP deadline.
         rig.esp.tick(900)
         self.assertEqual(rig.esp.rd.fc03(18)[0], 0)
-        self.assertFalse(rig.esp.managed)
+        self.assertTrue(rig.esp.managed)
+        self.assertTrue(rig.esp.lease_tripped)
         self.assertIs(rig.bw, OutputState.ON,
             "RD's physical OFF by ESP is NOT a BW600 local OFF mechanism")
         # If BOT is alive, it can request independent STOP paths, but this

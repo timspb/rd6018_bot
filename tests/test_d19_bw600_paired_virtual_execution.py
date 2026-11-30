@@ -16,6 +16,7 @@ from runtime.discharge.bw600_candidate_reader import (
     BW600CandidateReader, CandidateTransport,
 )
 from tools.rd6018_full_stack_dryrun import VirtualESP, build_port
+from tools.rd6018_edge_lease_reference import canonical_edge_limits
 
 
 class FakePairedRig:
@@ -32,6 +33,7 @@ class FakePairedRig:
         self.epoch = 1
         self.revision = 0
         self.physical_witness = None
+        self.witness_rd_generation = self.esp.generation
         self.pending_switch = None
         self.mode_readback_proven = False
         self.connected = True
@@ -50,6 +52,7 @@ class FakePairedRig:
                 physically_qualified and self.path is ChargePath.CLOSED),
             reference="fake:independent:physical",
         )
+        self.witness_rd_generation = self.esp.generation
         if physically_qualified and self.pending_switch is self.path:
             self.pending_switch = None
 
@@ -63,16 +66,37 @@ class FakePairedRig:
             self.physical_witness,
             epoch=self.epoch, revision=self.revision,
         )
+        if self.witness_rd_generation != self.esp.generation:
+            # An ESP reconnect/reboot changes the source producer epoch.
+            # Physical XH proof acquired before it cannot authorize a new ON.
+            p, noncond, charge_ready = ChargePath.UNKNOWN, False, False
+        native = live.get("_meta", {})
+        output_meta = native.get("output_state_code_v2", {})
+        current_meta = native.get("current", {})
+        native_fresh = all(
+            isinstance(meta, dict)
+            and meta.get("source") == "esp_native_api"
+            and meta.get("status") == "ok"
+            and meta.get("native_type") == "SensorState"
+            and meta.get("connection_generation") == self.esp.generation
+            and isinstance(meta.get("age_s"), (int, float))
+            and 0 <= meta["age_s"] <= canonical_edge_limits().control_stale_s
+            for meta in (output_meta, current_meta)
+        )
         # The synthetic RD state must also respect the existing edge
         # ownership/lease boundary. A reboot, stale Modbus evidence or an
         # expired managed lease cannot be treated as a fresh RD-off grant
         # to the BW/XH branch, even if R18 happens to read zero.
         owner_ready = (
-            self.esp.managed is True
+            native_fresh
+            and self.esp.managed is True
             and self.esp.autonomous is False
             and self.esp.lease_deadline is not None
+            and self.esp.lease_tripped is False
+            and self.esp.boot_quarantine is False
             and self.esp.logical_clock < self.esp.lease_deadline
-            and self.esp.modbus_age_s <= 20.0
+            and self.esp.modbus_age_s <= canonical_edge_limits().control_stale_s
+            and self.esp.output_age_s <= canonical_edge_limits().control_stale_s
         )
         return InterlockFacts(
             rd=rd, bw=self.bw, path=p,
