@@ -207,6 +207,51 @@ class ManufacturerFinishTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("turn_on",actions)
         self.assertNotIn("set_voltage",actions)
 
+    async def test_model_main_only_changes_receipt_label_only_after_reviewed_completion(self):
+        from runtime.charge.evidence.main_endpoint_assessment import MainEndpointStatus
+        from application.charge_session_tick import run_charge_session_tick
+        # Dedicated runtime path exercised in test_main_completion_receipt;
+        # a fully approved MAIN-only result never becomes an actuator grant.
+        from charge_controller import ManagedChargeController
+        from tests.test_charge_controller_authority import FixedRuntime,analysis_at
+        from tests.test_d08_main_native_evidence import live
+        from runtime.charge.decisions import AuthorityAction,AuthorityDecision
+        host=ManagedChargeController(object())
+        host.current_stage=host.STAGE_MAIN
+        host.battery_type="Ca/Ca"
+        host.ah_capacity=72
+        host._v2_intent=ChargeIntent.NORMAL
+        host._v2_target_voltage_v=14.7
+        host.stage_start_time=1000
+        host.total_start_time=1000
+        host._last_known_output_on=True
+        host._v2_runtime=FixedRuntime(analysis_at(14000,voltage=14.7,
+                                    current=.2,current_min=.2,
+                                    seconds_since_min=4*3600))
+        def stage_complete(host,**kwargs):
+            kwargs["actions"]["service_followup"]={
+                "manufacturer_finish":"MODEL_PROFILE_REQUIRED"}
+            kwargs["actions"]["turn_off"]=True
+            return AuthorityDecision(AuthorityAction.COMPLETE_NORMAL,"test")
+        method={"status":"REVIEWED_MAIN_ONLY_COMPLETE",
+                "manufacturer_finish_complete":True,"may_actuate":False}
+        with patch("application.charge_session_tick.time.time",return_value=14000),patch(
+             "application.charge_session_tick.time.monotonic",return_value=131),patch(
+             "application.charge_session_tick.apply_charge_stage_authority",
+             side_effect=stage_complete),patch(
+             "application.main_endpoint_projection.project_main_endpoint",
+             return_value={"status":"profile_complete",
+                           "electrical_profile_complete":True}),patch(
+             "application.main_manufacturer_finish_source.inspect_main_manufacturer_finish",
+             new=AsyncMock(return_value=method)):
+            actions=await run_charge_session_tick(host,14.7,.2,25.,True,1.,True,
+                is_cc=False,native_live=live(130,iset=.2))
+        self.assertEqual(actions["service_followup"]["manufacturer_finish"],
+                         "REVIEWED_MAIN_ONLY_COMPLETE")
+        self.assertTrue(actions["turn_off"])
+        self.assertNotIn("turn_on",actions)
+        self.assertNotIn("set_voltage",actions)
+
     async def test_native_selection_mismatch_does_not_impersonate_default_review(self):
         await self.record()
         from tests.test_d08_p11_review_source import P11ReviewedSourceTests

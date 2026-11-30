@@ -22,3 +22,6 @@
 
 
 2026-12-01 follow-up: The same exact-model FINISH source is also attached to the existing NORMAL terminal service_followup completion receipt on an independently accepted MAIN electrical endpoint. The original turn_off/persistence are preserved. A real charge tick with a synthetic completion owner validates trace + receipt identity and no new turn_on/set_voltage. Focused 8 PASS/6 subtests; not a new FINISH executor.
+
+
+2026-12-01 live receipt correction: an exact current manufacturer MAIN_ONLY review, combined with an independently accepted MAIN electrical endpoint, now replaces generic MODEL_PROFILE_REQUIRED in original NORMAL completion service_followup with REVIEWED_MAIN_ONLY_COMPLETE. Separate manufacturer FINISH still remains required/not executed, missing/stale evidence stays unknown, and original OFF/persistence is unchanged. Actual Python charge_session_tick tests validate both alternatives and no new ON/U setpoint. Combined D08/D18/START/Native/VirtualESP regression 226 passed/178 subtests passed.

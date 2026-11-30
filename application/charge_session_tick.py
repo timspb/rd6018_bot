@@ -715,6 +715,12 @@ async def _run_charge_session_tick_body(
                     # the original terminal OFF or its persisted reason.
                     actions["service_followup"]["model_finish_review"] = (
                         trace_point["main_endpoint"]["model_finish"])
+                    if trace_point["main_endpoint"]["model_finish"].get(
+                            "status") == "REVIEWED_MAIN_ONLY_COMPLETE":
+                        # Only an exact current manufacturer review may
+                        # replace the generic unknown-method HMI label.
+                        actions["service_followup"]["manufacturer_finish"] = (
+                            "REVIEWED_MAIN_ONLY_COMPLETE")
             except Exception:
                 logger.exception("MAIN endpoint display analysis unavailable")
                 host._main_endpoint_latest = None
