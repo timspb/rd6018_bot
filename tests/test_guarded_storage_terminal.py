@@ -49,7 +49,7 @@ class GuardedStorageTerminalTests(unittest.TestCase):
                     reason="confirmed_delta_finish_hold_complete",
                 )
                 host._save_session(16.2, 0.0, 2.0)
-                before = json.loads(Path(session_file).read_text())
+                before = json.loads(Path(session_file).read_text(encoding="utf-8"))
                 self.assertEqual(before["stage"], host.STAGE_SAFE_WAIT)
                 self.assertIn(GUARD_KEY, before)
                 continuation = host._final_safe_wait
@@ -63,7 +63,7 @@ class GuardedStorageTerminalTests(unittest.TestCase):
                 committed = host.commit_verified_enable_transition(
                     token, now=1010.0, voltage=13.3, current=0.0, ah=2.0,
                 )
-                after = json.loads(Path(session_file).read_text())
+                after = json.loads(Path(session_file).read_text(encoding="utf-8"))
                 self.assertEqual(host.current_stage, host.STAGE_DONE)
                 self.assertIsNotNone(committed)
                 self.assertEqual(after["stage"], host.STAGE_DONE)

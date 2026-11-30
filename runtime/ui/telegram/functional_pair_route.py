@@ -12,7 +12,7 @@ import time
 from aiogram.filters import Command
 
 from application.functional_pair_input import parse_functional_pair_input
-from application.operator_functional_pair import append_operator_functional_pair
+from application.service_functional_pair_record import append_operator_functional_pair
 
 _PAIR_HELP = (
     "Парное испытание после ЗАВЕРШЁННОГО воздействия (не команда заряда):\n"

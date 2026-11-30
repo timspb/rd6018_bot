@@ -29,7 +29,11 @@ def javascript_bridge(operation: str, data: dict, *, max_v=15.5, max_i=7.2):
         + "} catch(error) {process.stdout.write(JSON.stringify({ok:false,error:error.message}));}\n"
     )
     value = json.dumps({"operation": operation, "data": data, "maxV": max_v, "maxI": max_i})
-    p = subprocess.run(["node", "-e", source, value], capture_output=True, text=True, timeout=10, check=True)
+    p = subprocess.run(
+        ["node", "-e", source, value], capture_output=True,
+        text=True, encoding="utf-8", errors="strict",
+        stdin=subprocess.DEVNULL, timeout=10, check=True,
+    )
     return json.loads(p.stdout)
 
 

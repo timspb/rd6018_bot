@@ -121,7 +121,12 @@ class D109RuntimeBridgeTests(D109CanonicalGuardIntegration):
     async def test_hardware_ack_uncertain_quarantines_existing_port(self):
         self.setup_app()
         self.owner.mirror=False
-        result=await self.run_runtime()
+        # The real Native convergence window is 120 seconds. This synthetic
+        # permanently-mismatched readback cannot converge; exercise the exact
+        # deadline/error/physical-OFF path without sleeping through the full
+        # production window. Never alter the real convergence policy.
+        with patch("application.main_guard_transaction.POSTWRITE_CONVERGENCE_S", 0.0):
+            result=await self.run_runtime()
         self.assertFalse(result.verified)
         self.assertTrue(result.hardware_write_invoked)
         self.assertTrue(self.port.session_recovery_guard.quarantined)

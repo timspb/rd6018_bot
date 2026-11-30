@@ -46,7 +46,9 @@ result.status=objects.nativeStatus.textContent;
 process.stdout.write(JSON.stringify(result));
 '''
     p = subprocess.run(["node", "-e", script, str(CATALOG_JS), str(EDITOR_JS),
-                        json.dumps(payload)], capture_output=True, text=True, check=True, timeout=12)
+                        json.dumps(payload)], capture_output=True, text=True,
+                       encoding="utf-8", errors="strict", stdin=subprocess.DEVNULL,
+                       check=True, timeout=12)
     return json.loads(p.stdout)
 
 
@@ -100,7 +102,8 @@ class NativeStudioUITests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)/"studio.js"
             p = subprocess.run([sys.executable,str(CLI),"catalog-native","--output",str(path)],
-                               cwd=ROOT,capture_output=True,text=True)
+                               cwd=ROOT,capture_output=True,text=True,
+                               encoding="utf-8", errors="strict", stdin=subprocess.DEVNULL)
             self.assertEqual(p.returncode,0,p.stderr)
             # Text snapshots are identical; newline translation differs by host OS.
             self.assertEqual(path.read_text(encoding="utf-8"),
@@ -111,7 +114,8 @@ class NativeStudioUITests(unittest.TestCase):
                 "schema":1,"base_recipe_id":"native_efb_normal",
                 "execution_kind":"native_authority","overrides":{}}}),encoding="utf-8")
             check=subprocess.run([sys.executable,str(CLI),"check-native","--file",str(draft)],
-                                 cwd=ROOT,capture_output=True,text=True)
+                                 cwd=ROOT,capture_output=True,text=True,
+                                 encoding="utf-8", errors="strict", stdin=subprocess.DEVNULL)
             self.assertEqual(check.returncode,0,check.stderr)
 
 

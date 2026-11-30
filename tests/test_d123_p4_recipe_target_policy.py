@@ -19,12 +19,12 @@ class ProductionRecipeTargetPolicyTests(unittest.TestCase):
             "_session_document_extensions",
         }
         self.assertTrue(moved.intersection(ManagedChargeController.__dict__))
-        self.assertNotIn("class ProductionChargeController", (ROOT / "production_controller.py").read_text())
-        production = ast.parse((ROOT / "production_controller.py").read_text())
+        self.assertNotIn("class ProductionChargeController", (ROOT / "production_controller.py").read_text(encoding='utf-8'))
+        production = ast.parse((ROOT / "production_controller.py").read_text(encoding='utf-8'))
         self.assertFalse(any(isinstance(node, ast.ClassDef) for node in production.body))
-        extensions = ast.parse((ROOT / "application/production_session_extensions.py").read_text())
+        extensions = ast.parse((ROOT / "application/production_session_extensions.py").read_text(encoding='utf-8'))
         self.assertFalse(any(isinstance(node, ast.ClassDef) for node in extensions.body))
-        atomic = (ROOT / "runtime/charge/session_atomic.py").read_text()
+        atomic = (ROOT / "runtime/charge/session_atomic.py").read_text(encoding='utf-8')
         self.assertIn("session_document_extensions(host", atomic)
         self.assertNotIn("_session_document_extensions", atomic)
 
@@ -32,11 +32,11 @@ class ProductionRecipeTargetPolicyTests(unittest.TestCase):
         self.assertNotIn("_recipe_envelope", ManagedChargeController.__dict__)
         self.assertNotIn("_bound_target", ManagedChargeController.__dict__)
         self.assertNotIn("_current_stage_is_hv", ManagedChargeController.__dict__)
-        source = (ROOT / "production_controller.py").read_text()
-        base = (ROOT / "charge_controller.py").read_text()
+        source = (ROOT / "production_controller.py").read_text(encoding='utf-8')
+        base = (ROOT / "charge_controller.py").read_text(encoding='utf-8')
         self.assertNotIn("from application.production_target_policy import", source)
         self.assertIn("from application.production_target_policy import", base)
-        policy = ast.parse((ROOT / "application/production_target_policy.py").read_text())
+        policy = ast.parse((ROOT / "application/production_target_policy.py").read_text(encoding='utf-8'))
         names = {node.name for node in policy.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
         self.assertEqual(
             names,
@@ -60,7 +60,7 @@ class ProductionRecipeTargetPolicyTests(unittest.TestCase):
         self.assertEqual(bound_target(target, envelope, hv=True), target)
 
     def test_runtime_still_constructs_one_production_host_and_no_second_state_owner(self):
-        source = (ROOT / "runtime/production_runtime.py").read_text()
+        source = (ROOT / "runtime/production_runtime.py").read_text(encoding='utf-8')
         tree = ast.parse(source)
         constructors = [
             node for node in ast.walk(tree)
@@ -72,27 +72,27 @@ class ProductionRecipeTargetPolicyTests(unittest.TestCase):
         self.assertEqual(constructors[0].func.id, "create_production_charge_host")
 
     def test_canonical_restore_owner_has_one_ordered_restore_path(self):
-        base = ast.parse((ROOT / "charge_controller.py").read_text())
-        production = ast.parse((ROOT / "production_controller.py").read_text())
+        base = ast.parse((ROOT / "charge_controller.py").read_text(encoding='utf-8'))
+        production = ast.parse((ROOT / "production_controller.py").read_text(encoding='utf-8'))
         methods = [
             node for node in ast.walk(base)
             if isinstance(node, ast.FunctionDef) and node.name == "try_restore_session"
         ]
         self.assertEqual(len(methods), 1)
         self.assertFalse(any(isinstance(node, ast.ClassDef) for node in production.body))
-        owner_source = (ROOT / "charge_controller.py").read_text()
-        persistence = (ROOT / "runtime/charge/persistence.py").read_text()
-        restore_owner = (ROOT / "runtime/charge/session_restore.py").read_text()
+        owner_source = (ROOT / "charge_controller.py").read_text(encoding='utf-8')
+        persistence = (ROOT / "runtime/charge/persistence.py").read_text(encoding='utf-8')
+        restore_owner = (ROOT / "runtime/charge/session_restore.py").read_text(encoding='utf-8')
         from runtime.charge import persistence as persistence_api, session_restore
         self.assertIn("from runtime.charge.session_restore import (", persistence)
         self.assertIs(persistence_api.restore_session, session_restore.restore_session)
-        continuation = (ROOT / "runtime/charge/session_continuation_restore.py").read_text()
+        continuation = (ROOT / "runtime/charge/session_continuation_restore.py").read_text(encoding='utf-8')
         self.assertIn("restore_controller_session(\n            self,", owner_source)
         self.assertIn("persist_restore=restore_session", owner_source)
         self.assertIn("if GUARD_KEY in data:", restore_owner)
         self.assertIn("restore_production_session_state(", continuation)
         self.assertNotIn("runtime.charge.persistence", continuation)
-        atomic = ast.parse((ROOT / "runtime/charge/session_atomic.py").read_text())
+        atomic = ast.parse((ROOT / "runtime/charge/session_atomic.py").read_text(encoding='utf-8'))
         writers = [
             node for node in ast.walk(atomic)
             if isinstance(node, ast.FunctionDef) and node.name == "atomic_session_write"

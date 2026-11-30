@@ -41,6 +41,11 @@ SKIP_DIRS = {
 APP_ATTRS_WRITTEN = frozenset(
     {
         "_battery_add_route_installed",
+        # Optional modules are read-only UI/device adapters; each has exactly
+        # one named installer and never owns charge/physical execution.
+        "_functional_pair_route_installed",
+        "_initial_service_assessment_route_installed",
+        "bw600_candidate_reader",
         "handle_battery_add_input",
         "_build_and_send_dashboard",
         "_build_charge_modes_keyboard",
@@ -162,6 +167,11 @@ APP_ATTRS_WRITTEN = frozenset(
 INSTALL_ATTRS_WRITTEN = frozenset(
     {
         "_battery_add_route_installed",
+        # Optional modules are read-only UI/device adapters; each has exactly
+        # one named installer and never owns charge/physical execution.
+        "_functional_pair_route_installed",
+        "_initial_service_assessment_route_installed",
+        "bw600_candidate_reader",
         "handle_battery_add_input",
         "_build_and_send_dashboard",
         "_restore_dashboard_to_bottom",
@@ -269,6 +279,11 @@ INSTALL_ATTRS_WRITTEN = frozenset(
 
 # Frozen ownership of critical runtime components: attribute -> writing modules.
 CRITICAL_OWNERSHIP = {
+    # D08/BW optional integration markers are single-writer composition
+    # surfaces; this characterization forbids accidental second ownership.
+    "_functional_pair_route_installed": {"runtime/ui/telegram/functional_pair_route.py"},
+    "_initial_service_assessment_route_installed": {"runtime/ui/telegram/initial_service_assessment_route.py"},
+    "bw600_candidate_reader": {"integrations/bw600/module.py"},
     "charge_controller": {"production_bootstrap.py"},
     "manual_session_manager": {"production_bootstrap.py"},
     "charge_monitor": {"production_bootstrap.py"},

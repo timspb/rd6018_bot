@@ -33,6 +33,10 @@ class AutonomousResourceLifetimeTests(unittest.TestCase):
              "-p", "test_autonomous_runtime_composition.py", "-v"],
             cwd=root,
             env=env,
+            # A detached CI/supervisor runner may have no valid inherited
+            # Windows stdin handle. The child never reads input; provide a
+            # deterministic closed stdin rather than relying on its parent.
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,

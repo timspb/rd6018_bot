@@ -20,7 +20,7 @@ from pb_domain import (
     BatteryChemistry, BatteryIdentity, BatteryLifecycle, ChargeIntent,
 )
 from application.functional_pair_input import parse_functional_pair_input
-from application.operator_functional_pair import append_operator_functional_pair
+from application.service_functional_pair_record import append_operator_functional_pair
 from runtime.charge.evidence.service_assessment import (
     FunctionalAssessment, ServiceReviewEvidence, ServiceStrategy,
 )
