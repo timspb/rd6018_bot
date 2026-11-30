@@ -44,6 +44,36 @@ class PersistedDesulfReviewTests(unittest.IsolatedAsyncioTestCase):
                 return_value=(0,self.ledger if ledger is None else ledger))):
             return await inspect_current_desulf_review(host or self.host)
 
+    async def test_independent_comparison_is_reported_as_prior_treatment_only(self):
+        from tests.test_d08_functional_comparison import evidence
+        pair=evidence()
+        pair=replace(pair,before=replace(pair.before,battery_id="battery"),
+                     after=replace(pair.after,battery_id="battery"))
+        reviewed=replace(self.record.evidence,functional_comparison=pair)
+        current=SimpleNamespace(**{**vars(self.record),"evidence":reviewed})
+        result=await self.read(record=current)
+        outcome=result["completed_treatment_functional_outcome"]
+        self.assertEqual(outcome["status"],"COMPARABLE")
+        self.assertEqual(outcome["function"],"ADEQUATE")
+        self.assertEqual(outcome["effect"],"SUPPORTED")
+        self.assertEqual(outcome["gain_lower"],8.)
+        self.assertTrue(outcome["historical_treatment_only"])
+        self.assertFalse(outcome["usable_for_current_active_exposure"])
+        self.assertFalse(outcome["independent_rest_comparable"])
+        self.assertFalse(result["next_numeric_exposure_authorized"])
+        # An independently measured prior treatment must not become a fresh
+        # causal success claim for the currently active recovery attempt.
+        self.assertEqual(result["disposition"],"OBSERVE")
+        unrelated=replace(pair,after=replace(pair.after,
+                                              method_reference="different"))
+        mismatched=SimpleNamespace(**{**vars(self.record),"evidence":
+            replace(self.record.evidence,functional_comparison=unrelated)})
+        unqualified=await self.read(record=mismatched)
+        self.assertEqual(unqualified["completed_treatment_functional_outcome"]["status"],
+                         "INCOMPARABLE")
+        self.assertEqual(unqualified["completed_treatment_functional_outcome"]["effect"],
+                         "UNKNOWN")
+
     async def test_real_review_and_full_begin_ledger_are_review_only(self):
         result=await self.read()
         self.assertEqual(result["status"],"REVIEWED_ONLY")

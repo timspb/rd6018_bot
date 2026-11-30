@@ -17,7 +17,8 @@ def _result(reason: str, *, review_id: int | None = None,
             revision: int | None = None, pending: bool = False,
             p11_reference: str = "", assessed: bool = False,
             reviewed_ids: tuple[str, ...] = (),
-            spent_ids: tuple[str, ...] = ()) -> dict:
+            spent_ids: tuple[str, ...] = (),
+            functional_outcome: dict | None = None) -> dict:
     return {
         "source": "CURRENT_REVIEW_AND_BUDGET_SQLITE",
         "status": "REVIEWED_ONLY" if assessed else "HOLD",
@@ -30,6 +31,7 @@ def _result(reason: str, *, review_id: int | None = None,
         "spent_alternative_ids": list(spent_ids),
         "unspent_alternative_ids": [x for x in reviewed_ids if x not in spent_ids],
         "independent_rest_comparable": False,
+        "completed_treatment_functional_outcome": functional_outcome,
         "disposition": "REASSESS_OFF" if pending else "OBSERVE",
         "may_actuate": False,
         "live_input_qualified": False,
@@ -91,6 +93,11 @@ async def inspect_current_desulf_review(host: Any) -> dict | None:
                            evidence.reviewed_desulf_alternatives)
         spent_ids=tuple(a.reservation.operation_id for a in ledger.entries
                         if a.reservation.operation_id in reviewed_ids)
+        from runtime.charge.evidence.desulf_persisted_functional_outcome import (
+            project_reviewed_desulf_outcome,
+        )
+        outcome=project_reviewed_desulf_outcome(
+            evidence,battery_id=binding.battery_id)
         return _result(
             "native_budget_exposure_pending_no_new_reservation"
             if ledger.pending is not None else
@@ -98,7 +105,8 @@ async def inspect_current_desulf_review(host: Any) -> dict | None:
             review_id=binding.review_id,
             revision=revision, pending=ledger.pending is not None,
             p11_reference=evidence.p11_diagnostic_off_reference,
-            assessed=True, reviewed_ids=reviewed_ids, spent_ids=spent_ids)
+            assessed=True, reviewed_ids=reviewed_ids, spent_ids=spent_ids,
+            functional_outcome=outcome)
     except Exception:
         # A missing SQLite table/registry or changed native recipe cannot
         # elevate review evidence into a positive execution proposal.
