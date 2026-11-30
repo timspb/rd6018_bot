@@ -44,6 +44,7 @@ class NamedPairTests(unittest.TestCase):
 
     def test_duplicate_missing_and_unknown_fields_refused(self):
         for changed in (
+            FORM.replace("method:C20-complete", "..."),
             FORM + "\nАКБ: other",
             FORM.replace("Метод: method:C20-complete\n", ""),
             FORM.replace("Показатель: ёмкость", "Показатель: unknown"),
@@ -80,6 +81,43 @@ class NamedPairTelegramTests(unittest.IsolatedAsyncioTestCase):
         await database.close_db()
         database.DB_PATH = self.old
         self.folder.cleanup()
+
+    async def test_known_battery_id_returns_prefilled_blank_copyable_worksheet(self):
+        from runtime.ui.telegram.functional_pair_worksheet import render_registered_pair_worksheet
+        template=render_registered_pair_worksheet("functional-72")
+        self.assertIn("/battery_pair\n",template)
+        self.assertIn("\u0410\u041a\u0411: functional-72",template)
+        self.assertIn("\u0417\u043d\u0430\u0447\u0435\u043d\u0438\u0435 \u0434\u043e: ...",template)
+        self.assertNotIn("2026-11-20T12:00:00Z",template)
+        answer=AsyncMock()
+        await self.handler(SimpleNamespace(text="/battery_pair functional-72",
+                                           answer=answer))
+        self.assertEqual(answer.await_args.args[0],template)
+        self.assertIsNone(await latest_service_review("functional-72"))
+        self.assertEqual(self.app.hass.writes,[])
+        self.app.charge_controller.is_active=True
+        another=AsyncMock()
+        await self.handler(SimpleNamespace(text="/battery_pair functional-72",
+                                           answer=another))
+        self.assertEqual(another.await_args.args[0],template)
+
+    async def test_unknown_battery_never_exposes_unverified_template(self):
+        answer=AsyncMock()
+        await self.handler(SimpleNamespace(text="/battery_pair not-registered",
+                                           answer=answer))
+        self.assertIn("\u0410\u041a\u0411",answer.await_args.args[0])
+        self.assertNotIn("/battery_pair\n",answer.await_args.args[0])
+        self.assertIsNone(await latest_service_review("functional-72"))
+
+    async def test_existing_battery_selection_can_supply_id_without_persistence(self):
+        fake=SimpleNamespace(identity=self.battery)
+        answer=AsyncMock()
+        with patch("runtime.ui.telegram.battery_selection.selected_battery_for_user",
+                   return_value=fake):
+            await self.handler(SimpleNamespace(text="/battery_pair",
+                from_user=SimpleNamespace(id=20),answer=answer))
+        self.assertIn("\u0410\u041a\u0411: functional-72",answer.await_args.args[0])
+        self.assertIsNone(await latest_service_review("functional-72"))
 
     async def test_real_route_accepts_multiline_form_without_json(self):
         help_answer = AsyncMock()

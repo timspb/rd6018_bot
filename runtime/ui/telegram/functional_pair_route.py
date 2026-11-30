@@ -16,6 +16,7 @@ from application.functional_pair_named_input import (
     WORKSHEET_HELP, parse_named_functional_pair,
 )
 from application.service_functional_pair_record import append_operator_functional_pair
+from runtime.ui.telegram.functional_pair_worksheet import render_registered_pair_worksheet
 
 def install_functional_pair_route(app: Any) -> None:
     if getattr(app, "_functional_pair_route_installed", False):
@@ -28,7 +29,30 @@ def install_functional_pair_route(app: Any) -> None:
         fragments=(message.text or "").split(maxsplit=1)
         payload=fragments[1].strip() if len(fragments)>1 else ""
         if not payload:
-            await message.answer(WORKSHEET_HELP, parse_mode=None)
+            from runtime.ui.telegram.battery_selection import selected_battery_for_user
+            user = getattr(message, "from_user", None)
+            selected = selected_battery_for_user(getattr(user, "id", 0) or 0)
+            payload = selected.identity.battery_id if selected is not None else ""
+            if not payload:
+                await message.answer(WORKSHEET_HELP, parse_mode=None)
+                return
+        if ("\n" not in payload and "|" not in payload
+                and not payload.startswith("\u0410\u041a\u0411:")):
+            # ID-only is a read-only template request, NOT a new review.
+            # Use the existing registry; never infer protocol thresholds.
+            try:
+                worksheet = render_registered_pair_worksheet(payload)
+                from battery_registry import get_battery
+                registered = await get_battery(payload.strip())
+                if registered is None:
+                    raise KeyError("functional_pair_registered_battery_required")
+            except (ValueError, KeyError):
+                await message.answer('АКБ не найдена в реестре. Выберите зарегистрированную АКБ или укажите её точный ID.', parse_mode=None)
+                return
+            except Exception:
+                await message.answer('Реестр АКБ временно недоступен. Запись не выполнялась.', parse_mode=None)
+                return
+            await message.answer(worksheet, parse_mode=None)
             return
         controller = getattr(app, "charge_controller", None)
         if controller is None or bool(getattr(controller, "is_active", True)):

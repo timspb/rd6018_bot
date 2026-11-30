@@ -65,7 +65,9 @@ def parse_named_functional_pair(text: str, *, now_s: float):
         if key in pairs:
             raise ValueError("functional_pair_duplicate_field:" + key)
         value = value.strip()
-        if not value or any(char in value for char in ("|", "\r", "\n", ",")):
+        # A copyable blank worksheet is NOT an operator measurement.
+        if (not value or value in {"...", "\u2026"}
+                or any(char in value for char in ("|", "\r", "\n", ","))):
             raise ValueError("functional_pair_field_invalid:" + key)
         pairs[key] = value
     missing = set(_FIELDS) - set(pairs)
