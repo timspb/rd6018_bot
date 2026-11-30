@@ -498,6 +498,47 @@ class V2StartupTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(app.execution_port.session_recovery_guard.quarantined)
         self.assertIn("Native Output API", msg.answers[-1][0])
 
+    async def test_review_superseded_after_start_pending_rolls_back_without_output_on(self):
+        app=FakeApp(EnableResult(enabled=True))
+        app.session_path=self.session_path
+        message=FakeMessage()
+        original=b'{ "stage": "Done", "start_transaction_generation": 7 }\n'
+        self.session_path.write_bytes(original)
+        with patch("application.start_service_review.revalidate_bound_service_review",
+                   new=AsyncMock(return_value=(
+                       "service_review:REVIEW_REQUIRED:session_review_superseded"))) as review:
+            outcome=await start_profile_transactional_result(app,message,PENDING)
+        review.assert_awaited_once_with(app.charge_controller)
+        self.assertFalse(outcome.started)
+        self.assertEqual(outcome.persistence_status.value,"ROLLED_BACK")
+        self.assertEqual(self.session_path.read_bytes(),original)
+        self.assertIsNone(app.hass.enable_kwargs)
+        self.assertEqual(app.execution_port.off_calls,0)
+        self.assertEqual(app.execution_port.trace,[])
+        self.assertFalse(app.execution_port.session_recovery_guard.quarantined)
+        self.assertFalse(app.charge_controller.is_active)
+        self.assertTrue(any(event[0]=="controller_start" for event in app.events))
+
+    async def test_final_review_revalidation_precedes_first_output_enable(self):
+        app=FakeApp(EnableResult(enabled=True))
+        calls=[]
+        async def revalidate(controller):
+            calls.append(("review",self.session_path.read_bytes(),controller))
+            return None
+        original_enable=app.execution_port.enable
+        async def observed_enable(*args,**kwargs):
+            calls.append(("enable",self.session_path.read_bytes(),app.charge_controller))
+            return await original_enable(*args,**kwargs)
+        app.execution_port.enable=observed_enable
+        with patch("application.start_service_review.revalidate_bound_service_review",
+                   side_effect=revalidate):
+            outcome=await start_profile_transactional_result(app,FakeMessage(),PENDING)
+        self.assertTrue(outcome.started)
+        self.assertEqual([x[0] for x in calls],["review","enable"])
+        self.assertIn(b"start_transaction_pending_v1",calls[0][1])
+        self.assertEqual(calls[0][1],calls[1][1])
+        self.assertIs(calls[0][2],app.charge_controller)
+
     async def test_initial_voltage_at_or_above_12_starts_main_atomically(self):
         app = FakeApp(EnableResult(enabled=True))
         message = FakeMessage()

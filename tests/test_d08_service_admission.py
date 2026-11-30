@@ -149,6 +149,40 @@ class AdmissionTests(unittest.IsolatedAsyncioTestCase):
             complete_session_document(app.charge_controller,document,previous=document,now_s=1001.)
 
 
+    async def test_real_review_superseded_after_start_pending_denies_first_on(self):
+        from application.start_service_review import revalidate_bound_service_review
+        original_review=await self.save()
+        app=FakeApp(EnableResult(enabled=True))
+        app.session_path=self.session_path
+        pending=SimpleNamespace(profile="EFB",capacity_ah=70.,
+            intent=ChargeIntent.RECOVERY,battery_id="efb-70",
+            condition=BatteryCondition.UNKNOWN)
+        seen=[]
+        async def change_review_at_last_boundary(host):
+            seen.append((host._service_review_binding.review_id,
+                         self.session_path.exists()))
+            # Current review changes AFTER the first START check and after
+            # START_PENDING is saved, but BEFORE the physical Output ON.
+            newer=await self.save(evidence=self.evidence(
+                function=FunctionalAssessment.UNKNOWN))
+            self.assertGreater(newer,original_review)
+            return await revalidate_bound_service_review(host)
+        with patch("application.start_transaction_service.get_or_create_execution_port",
+                   side_effect=lambda a:a.execution_port),patch(
+                   "runtime.charge.persistence.SESSION_FILE",str(self.session_path)),patch(
+                   "application.start_service_review.revalidate_bound_service_review",
+                   side_effect=change_review_at_last_boundary):
+            outcome=await start_profile_transactional_result(app,FakeMessage(),pending)
+        self.assertFalse(outcome.started)
+        self.assertEqual(outcome.persistence_status.value,"ROLLED_BACK")
+        self.assertEqual(seen,[(original_review,True)])
+        self.assertIsNone(app.hass.enable_kwargs)
+        self.assertEqual(app.execution_port.off_calls,0)
+        self.assertFalse(app.execution_port.session_recovery_guard.quarantined)
+        self.assertFalse(self.session_path.exists())
+        self.assertEqual((await latest_service_review("efb-70")).review_id,
+                         original_review+1)
+
     async def test_numeric_domain_is_versioned_and_never_silently_ignored(self):
         from runtime.charge.strategy.desulfation import DesulfationResearchDomain
         from dataclasses import replace

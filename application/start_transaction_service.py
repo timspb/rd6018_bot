@@ -627,6 +627,16 @@ async def start_profile_transactional_result(app: Any, event: Any, pending: Any)
     enable_submitted = False
     settlement_task: asyncio.Task | None = None
     try:
+        # The reviewed assessment may be superseded after the first START
+        # check, while the detached candidate and START_PENDING are prepared.
+        # Revalidate the exact bound review at the final pre-Output-ON point
+        # under the same canonical START owner lock. A refusal enters the
+        # existing pre-enable rollback: no physical ON and no new manager.
+        from application.start_service_review import revalidate_bound_service_review
+        review_blocker = await revalidate_bound_service_review(live_controller)
+        if review_blocker is not None:
+            raise ValueError("START review superseded before Output ON: "
+                             + review_blocker)
         execution_intent = build_start_execution_intent(
             voltage_v=float(target_v), current_a=requested_i,
             mode="AUTO_START", identity=execution_identity,
