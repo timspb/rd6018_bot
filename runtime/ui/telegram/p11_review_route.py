@@ -78,10 +78,14 @@ def install_p11_review_route(app: Any) -> None:
         except Exception:
             await message.answer("P11 plan denied: review service unavailable")
             return
+        blockers = getattr(result, "admission_blockers", ())
+        details = ("\nAdmission HOLD: " + ", ".join(blockers)) if blockers else (
+            "\nAdmission HOLD: no production Native bound producer")
         await message.answer(
             f"Native plan reviewed: {result.battery_id} / review #{result.review_id}. "
             "No START/ON/OFF performed. Native execution-phase coverage and "
-            "physical exposure bounds are not yet established.")
+            "physical exposure bounds are not yet established."
+            + details)
 
     app._p11_review_route_installed=True
 

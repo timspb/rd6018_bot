@@ -25,6 +25,7 @@ class NativeBudgetReviewResult:
     battery_id: str
     review_id: int
     recipe_digest: str
+    admission_blockers: tuple[str, ...] = ()
 
 
 async def record_native_budget_review(*, battery_id: str,
@@ -94,7 +95,10 @@ async def record_native_budget_review(*, battery_id: str,
         battery_id,intent=record.intent,recipe_scope=record.recipe_scope,
         evidence=candidate,reviewed_at=reviewed_at,
         expected_latest_review_id=record.review_id)
-    return NativeBudgetReviewResult(battery_id,new_id,pinned.content_sha256)
+    from runtime.charge.strategy.native_budget_coverage import assess_native_budget_coverage
+    coverage = assess_native_budget_coverage(plan)
+    return NativeBudgetReviewResult(
+        battery_id,new_id,pinned.content_sha256,coverage.blockers)
 
 
 __all__=["NativeBudgetReviewResult","record_native_budget_review"]

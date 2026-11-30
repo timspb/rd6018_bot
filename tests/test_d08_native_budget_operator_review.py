@@ -54,6 +54,8 @@ class NativePlanReviewTests(unittest.IsolatedAsyncioTestCase):
         result=await self.record()
         self.assertGreater(result.review_id,self.original)
         self.assertEqual(result.recipe_digest,self.selection.content_sha256)
+        self.assertIn("native_budget_storage_on_unbounded",result.admission_blockers)
+        self.assertIn("native_budget_missing_possible_phases",result.admission_blockers)
         reread=await latest_service_review("battery")
         self.assertEqual(reread.evidence.reviewed_budget,self.reviewed)
         self.assertEqual(reread.evidence.p11_diagnostic_off_reference,"")
@@ -89,6 +91,27 @@ class NativePlanReviewTests(unittest.IsolatedAsyncioTestCase):
         # The in-flight recipe/digest is not changed by either review writer.
         self.assertEqual(current.evidence.reviewed_budget.recipe_digest,
                          self.selection.content_sha256)
+
+    async def test_complete_labelled_plan_still_cannot_start_without_physical_owner(self):
+        from runtime.charge.strategy.native_budget_coverage import ALL_PHASES
+        from runtime.charge.strategy.recovery_budget_ledger import PhaseLimits
+        from application.start_service_review import review_automatic_start
+        from runtime.charge.evidence.service_assessment import RecoveryReview
+        one=self.reviewed.phases[0]
+        plan=replace(self.reviewed,
+            phases=tuple(PhaseLimits(name,one.limits) for name in ALL_PHASES),
+            desulfation_phase_ids=("native:DESULFATION",))
+        result=await self.record(budget_document=json.loads(json.dumps(asdict(plan))))
+        self.assertIn("native_budget_storage_on_unbounded",result.admission_blockers)
+        self.assertIn("native_budget_production_execution_binding_missing",
+                      result.admission_blockers)
+        review=await review_automatic_start(
+            profile="EFB",capacity_ah=72.,battery_id="battery",
+            intent=ChargeIntent.RECOVERY,condition=self.stored_record.condition,
+            scope="native:reviewed:1")
+        self.assertEqual(review.status,RecoveryReview.REVIEW_REQUIRED)
+        self.assertEqual(review.detail,"numeric_domain_budget_not_executable")
+        self.assertFalse(review.allowed)
 
     async def test_old_session_review_is_superseded_without_START(self):
         first=await self.record()
