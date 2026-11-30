@@ -176,8 +176,16 @@ class VirtualESP:
             self.lease_tripped = outcome.tripped
             self.boot_quarantine = outcome.quarantine
             if outcome.request_off:
-                self.rd.fc06(18, 0)
-                self.current_a = 0.0
+                try:
+                    self.rd.fc06(18, 0)
+                except OSError:
+                    # Physical communication/write failure: ESP's periodic
+                    # lease safety cannot magically force R18 OFF. Continue
+                    # retrying on later 5 s intervals without clearing the
+                    # tripped latch or fabricating a lower output current.
+                    pass
+                else:
+                    self.current_a = 0.0
         # Periodic safety scheduling is not a Modbus or Native ADC read.
         # Do not manufacture fresh callback evidence by ticking a timer.
 

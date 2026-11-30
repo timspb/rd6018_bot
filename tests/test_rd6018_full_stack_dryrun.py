@@ -59,6 +59,47 @@ class FullStackVirtualTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(data["mix_safe_sink_accepted"])
                 self.assertGreater(data["mix_policy_voltage_v"], 15.5)
 
+    async def test_edge_lease_trip_cannot_force_physical_off_if_modbus_write_fails(self):
+        """Existing ESP watchdog is not independent hardware time-to-OFF."""
+        from tools.rd6018_edge_lease_reference import canonical_edge_limits
+        esp=VirtualESP()
+        self.assertTrue(esp.arm_managed())
+        self.assertTrue(await esp.turn_on())
+        self.assertEqual(esp.rd.fc03(18),(1,))
+        esp.rd.writes.clear()
+        esp.rd.fail_writes=True
+        # The source safety interval runs after expiry, but no successful
+        # FC06 R18 write occurs. An ACK or simulated deadline is not OFF.
+        esp.tick(canonical_edge_limits().ttl_s + 20.)
+        self.assertTrue(esp.lease_tripped)
+        self.assertEqual(esp.rd.fc03(18),(1,))
+        self.assertEqual(esp.current_a,1.)
+        self.assertEqual(esp.rd.writes,[])
+        esp.tick(30.)
+        self.assertEqual(esp.rd.fc03(18),(1,))
+        self.assertFalse(esp.renew_managed())
+        # A later recovered Modbus path can actually deliver OFF, but its
+        # success must not retroactively grant a worst-case time limit.
+        esp.rd.fail_writes=False
+        esp.tick(canonical_edge_limits().retry_s)
+        self.assertEqual(esp.rd.fc03(18),(0,))
+        self.assertEqual(esp.rd.writes,[(18,0)])
+        self.assertTrue(esp.lease_tripped)
+
+    async def test_regular_renewals_do_not_form_a_finite_experiment_deadline(self):
+        from tools.rd6018_edge_lease_reference import canonical_edge_limits
+        esp=VirtualESP()
+        self.assertTrue(esp.arm_managed())
+        self.assertTrue(await esp.turn_on())
+        limits=canonical_edge_limits()
+        for _ in range(5):
+            esp.tick(limits.ttl_s / 3.)
+            self.assertTrue(esp.renew_managed())
+            self.assertFalse(esp.lease_tripped)
+            self.assertEqual(esp.rd.fc03(18),(1,))
+        self.assertGreater(esp.logical_clock,limits.ttl_s)
+        self.assertEqual(esp.current_a,1.)
+
     async def test_managed_off_has_exact_register_write_and_evidence(self):
         esp = VirtualESP()
         self.assertTrue(esp.arm_managed())
