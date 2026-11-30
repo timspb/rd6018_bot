@@ -101,12 +101,18 @@ async def load_initial_service_assessment(*, battery: BatteryIdentity,
     comparison_effect = "UNKNOWN"
     comparison_reason = ""
     comparison_interval = None
+    post_service_action = ""
+    post_service_reason = ""
     if latest_ref:
         try:
             from application.service_functional_review import project_review_functional_comparison
             matched = project_review_functional_comparison(review=review, battery=battery)
             if matched is not None:
                 evaluated = matched.assessment
+                from runtime.charge.evidence.post_service_recommendation import recommend_after_service
+                recommendation = recommend_after_service(evaluated)
+                post_service_action = recommendation.next_action.value
+                post_service_reason = recommendation.reason
                 comparison_effect = evaluated.functional.effect.value
                 comparison_reason = evaluated.reason
                 if evaluated.comparable:
@@ -130,4 +136,6 @@ async def load_initial_service_assessment(*, battery: BatteryIdentity,
                    charge_need_reference=charge_need_reference,
                    comparison_effect=comparison_effect,
                    comparison_reason=comparison_reason,
-                   comparison_gain_interval=comparison_interval)
+                   comparison_gain_interval=comparison_interval,
+                   post_service_next_action=post_service_action,
+                   post_service_reason=post_service_reason)

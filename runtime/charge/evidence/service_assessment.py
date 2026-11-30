@@ -87,6 +87,8 @@ class ServiceAssessment:
     comparison_effect: str = "UNKNOWN"
     comparison_reason: str = ""
     comparison_gain_interval: tuple[float, float] | None = None
+    post_service_next_action: str = ""
+    post_service_reason: str = ""
 
 
 def assess_initial_service(*, battery: BatteryIdentity, observation: ServiceObservation,

@@ -45,6 +45,12 @@ def render_initial_service_assessment(battery_id: str, result: ServiceAssessment
             lo, hi = result.comparison_gain_interval
             lines.append(f"Интервал изменения: [{lo:.3f}; {hi:.3f}] (единицы протокола)")
         lines.append("Изменение функции не доказывает удаление PbSO4 и не разрешает START.")
+    if result.post_service_next_action:
+        # Human-readable service recommendation derived only from a reviewed
+        # matched functional pair; it never becomes a START/HV permission.
+        from runtime.ui.telegram.post_service_guidance import format_post_service_guidance
+        lines.append("<b>????? ????????????:</b> "
+                     + format_post_service_guidance(result.post_service_next_action))
     if result.charge_need_reference:
         lines.append("Основание потребности в заряде: " + escape(result.charge_need_reference))
     if result.history_reference:
