@@ -95,7 +95,8 @@ def assess_desulf_response(*, decision: RecoveryDecisionResult,
         # not an electrical-profile completion or a capacity/SOH claim.
         function = conclusion.functional.function
         function_ref = conclusion.functional.function_reference
-        if function is FunctionalAssessment.ADEQUATE and function_ref.strip():
+        if (function is FunctionalAssessment.ADEQUATE and function_ref.strip()
+                and conclusion.functional.effect is not UsefulEffect.WORSENED):
             return make(DesulfResponseStatus.FUNCTION_SUFFICIENT,
                         "desulfation_function_sufficient", True,
                         conclusion.functional.effect.value, function_ref)

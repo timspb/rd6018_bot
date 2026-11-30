@@ -94,6 +94,13 @@ class DesulfResponsePureTests(unittest.TestCase):
         self.assertEqual(result.reason, "desulfation_function_sufficient")
         self.assertEqual(result.useful_effect, "UNKNOWN")
         self.assertEqual(result.independent_reference, "field:verified-start:123")
+        conflict = replace(adequate, functional=FunctionalResult(
+            function=FunctionalAssessment.ADEQUATE,
+            function_reference="field:verified-start:123",
+            effect=UsefulEffect.WORSENED,
+            effect_reference="field:independent-worsening"))
+        self.assertEqual(self.assess(conclusion=conflict).status,
+                         DesulfResponseStatus.INSUFFICIENT_EFFECT)
         for altered in (replace(adequate, comparable_window=False),
                         replace(adequate, native_fresh=False),
                         replace(adequate, session_id="previous-session")):
