@@ -269,6 +269,10 @@ class ServiceReviewEvidence:
     ordinary_charge_needed: bool | None = None
     charge_need_reference: str = ""
     functional_comparison: ReviewedFunctionalComparison | None = None
+    # Independently documented, explicitly reviewed P11 OFF diagnostic reason.
+    # Absence means no P11 operation. Stored with the existing append-only
+    # service review; not a current/voltage setting or an execution grant.
+    p11_diagnostic_off_reference: str = ""
 
     def __post_init__(self):
         if not isinstance(self.function, FunctionalAssessment):
@@ -297,6 +301,12 @@ class ServiceReviewEvidence:
             from runtime.charge.evidence.functional_comparison import ReviewedFunctionalComparison
             if not isinstance(self.functional_comparison, ReviewedFunctionalComparison):
                 raise ValueError("typed independent functional comparison required")
+        if (not isinstance(self.p11_diagnostic_off_reference, str)
+                or (self.p11_diagnostic_off_reference.strip()
+                    and (self.reviewed_budget is None
+                         or self.desulfation_domain is None
+                         or not self.method_reference.strip()))):
+            raise ValueError("P11 diagnostic OFF requires reviewed method, domain and budget")
         if self.reviewed_budget is not None:
             if not isinstance(self.reviewed_budget,ReviewedBudgetPlan) or self.desulfation_domain is None:
                 raise ValueError("complete budget requires reviewed numeric DESULF domain")

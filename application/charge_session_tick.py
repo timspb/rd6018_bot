@@ -378,6 +378,9 @@ async def _run_charge_session_tick_body(
     main_sample_transition: bool = False,
 ) -> Dict[str, Any]:
     """Execute the shared non-Cooling automatic session orchestration."""
+    # A P11 permit is strictly tick-local. An old review read or an earlier
+    # matching Native sample must never authorize a later diagnostic action.
+    host._p11_reviewed_source_permit = None
     stage_before = host.current_stage
     mix_authority = getattr(host, "_mix_active_authority", None)
     mix_session_id: Optional[str] = None
@@ -443,6 +446,14 @@ async def _run_charge_session_tick_body(
                 interrupted=main_sample_transition or host.current_stage != stage_before
                 or any(key in actions for key in ("turn_off", "turn_on", "emergency_stop", "set_voltage", "set_current")),
             )
+            pending_p11 = getattr(host, "_p11_diagnostic_pause_request", None)
+            if pending_p11 is not None and recovery_exposure.get("valid") is True:
+                from application.p11_review_source import bind_p11_current_review
+                host._p11_reviewed_source_permit = await bind_p11_current_review(
+                    pending_p11,
+                    binding=getattr(host, "_service_review_binding", None),
+                    selected_native=getattr(host, "_native_recipe_session_selection", None),
+                )
         if native_live is not None and stage_before == host.STAGE_MAIN:
             from runtime.charge.evidence.first_stage import qualify_main_native
             host._main_native_cursor, main_native = qualify_main_native(

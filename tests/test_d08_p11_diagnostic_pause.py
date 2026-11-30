@@ -92,6 +92,8 @@ class P11DiagnosticPauseTests(unittest.TestCase):
         host._service_review_binding = SessionServiceReview(
             7, "session-a", "battery", "recovery", "native:reviewed:1")
         host._p11_diagnostic_pause_request = self.request
+        from application.p11_review_source import P11ReviewPermit
+        host._p11_reviewed_source_permit = P11ReviewPermit(self.request, 7, 1)
         with patch.object(host, "_save_session"), patch(
             "runtime.charge.programs.native_recipe_session.native_target_parameters",
             return_value={"duration_hours":2.}):
@@ -110,6 +112,29 @@ class P11DiagnosticPauseTests(unittest.TestCase):
         self.assertEqual(actions["p11_diagnostic_pause"]["physical_off_proven"], False)
         self.assertIn("TARGET_UNESTABLISHED", actions["log_event_sub"])
         self.assertIsNone(host._recovery_safe_wait)
+
+    def test_raw_unreviewed_host_request_does_not_trigger_terminal_off(self):
+        host = DesulfationCompletionEffectTests()._host("EFB")
+        host._v2_battery_id = "battery"
+        host._native_recipe_session_selection = SimpleNamespace(
+            name="reviewed", version=1)
+        host._service_review_binding = SessionServiceReview(
+            7, "session-a", "battery", "recovery", "native:reviewed:1")
+        host._p11_diagnostic_pause_request = self.request
+        with patch.object(host, "_save_session"), patch(
+            "runtime.charge.programs.native_recipe_session.native_target_parameters",
+            return_value={"duration_hours":2.}):
+            actions = {}
+            decision = apply_desulfation_authority_tick(
+                host, timestamp_s=2000., voltage=14.1,
+                current=.8, temp=25., ah=3., actions=actions,
+                exposure=self.native)
+        self.assertIs(decision.action, AuthorityAction.CONTINUE)
+        self.assertEqual(host.current_stage, host.STAGE_DESULFATION)
+        self.assertNotIn("p11_diagnostic_pause", actions)
+        self.assertNotIn("turn_off", actions)
+        self.assertNotIn("set_voltage", actions)
+        self.assertNotIn("set_current", actions)
 
 
 class P11ExistingPhysicalPortTests(unittest.IsolatedAsyncioTestCase):

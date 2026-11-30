@@ -102,16 +102,22 @@ def apply_desulfation_authority_tick(
         # No pause timer, automatic restart or target U/I is authorized here.
         from runtime.charge.evidence.service_assessment import SessionServiceReview
         from runtime.charge.strategy.p11_diagnostic_pause import evaluate_p11_diagnostic_pause
+        from application.p11_review_source import P11ReviewPermit
+        permit = getattr(host, "_p11_reviewed_source_permit", None)
         active_review = getattr(host, "_service_review_binding", None)
         selection = getattr(host, "_native_recipe_session_selection", None)
         scope = (f"native:{selection.name}:{selection.version}"
                  if selection is not None else None)
-        if (isinstance(active_review, SessionServiceReview)
+        if (isinstance(permit, P11ReviewPermit)
+                and permit.request is getattr(host, "_p11_diagnostic_pause_request", None)
+                and isinstance(active_review, SessionServiceReview)
+                and permit.review_id == active_review.review_id
+                and permit.budget_revision >= 1
                 and active_review.scope == scope
                 and active_review.session_id == getattr(host, "_v2_trace_session_id", None)
                 and active_review.battery_id == getattr(host, "_v2_battery_id", None)):
             p11_reason = evaluate_p11_diagnostic_pause(
-                getattr(host, "_p11_diagnostic_pause_request", None),
+                permit.request,
                 session_id=active_review.session_id,
                 battery_id=active_review.battery_id,
                 review_id=active_review.review_id,
