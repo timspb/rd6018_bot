@@ -87,14 +87,6 @@ def choose_adaptive_desulf_operation(
             or ledger.halt is not None or ledger.invalid_reason is not None
             or ledger.pending is not None):
         return make(AdaptiveDisposition.STOP,"P03","budget_not_available_for_next_operation")
-    if (not context.alternatives or any(
-            not isinstance(a,ReviewedAlternative)
-            or not isinstance(a.alternative_id,str)
-            or not a.alternative_id.strip()
-            or not isinstance(a.evidence_reference,str)
-            or not a.evidence_reference.strip() for a in context.alternatives)
-            or len({a.alternative_id for a in context.alternatives})!=len(context.alternatives)):
-        return make(AdaptiveDisposition.STOP,"P05","reviewed_alternatives_missing_or_duplicated")
     if (ledger.plan.identity.recipe_scope.startswith("native:")
             and not ledger.reviewed):
         # An unreviewed ledger must never impersonate a reviewed Native
@@ -113,6 +105,17 @@ def choose_adaptive_desulf_operation(
         return make(AdaptiveDisposition.FINISHED,governing.rule,governing.decision.reason)
     if action is DesulfationAction.REASSESS_OFF:
         return make(AdaptiveDisposition.REASSESS_OFF,governing.rule,governing.decision.reason)
+    # P04 and P06 precede candidate availability: a sufficient function or
+    # completed phase must never be treated as a reason to require another
+    # optional intervention just because its reviewed list is empty.
+    if (not context.alternatives or any(
+            not isinstance(a,ReviewedAlternative)
+            or not isinstance(a.alternative_id,str)
+            or not a.alternative_id.strip()
+            or not isinstance(a.evidence_reference,str)
+            or not a.evidence_reference.strip() for a in context.alternatives)
+            or len({a.alternative_id for a in context.alternatives})!=len(context.alternatives)):
+        return make(AdaptiveDisposition.STOP,"P05","reviewed_alternatives_missing_or_duplicated")
     if context.transition_active or context.comparable_window is not True:
         return make(AdaptiveDisposition.OBSERVE,governing.rule,governing.decision.reason)
     # The first exposure can be selected by a qualified research window.

@@ -51,6 +51,13 @@ def apply_desulfation_authority_tick(
         DesulfationAction, decide_desulfation,
     )
 
+    # Optional scientific research decision is displayed from the SAME
+    # DESULF stage owner. It NEVER changes numeric actions or physical budget.
+    from runtime.charge.evidence.desulf_adaptive_projection import project_current_desulf_science
+    science=project_current_desulf_science(host)
+    if science is not None:
+        actions["desulf_scientific_candidate"] = science
+
     # The existing signal/diagnostic owner has already evaluated this tick.
     # Consume it before the ordinary finite-duration phase policy. Never
     # infer benefit from current taper, Imin, voltage or time alone.

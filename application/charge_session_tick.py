@@ -656,6 +656,8 @@ async def _run_charge_session_tick_body(
             ah=ah,
             output_is_on=output_is_on,
         ))
+        if stage_before == host.STAGE_DESULFATION and isinstance(actions.get("desulf_scientific_candidate"), dict):
+            trace_point["desulf_scientific_candidate"] = actions["desulf_scientific_candidate"]
         if stage_before == host.STAGE_DESULFATION and isinstance(actions.get("desulf_workpoint"), dict):
             # This is a *proposal* at observation time, never proof that a
             # physical setter completed. The ExecutionPort owns its ACK.

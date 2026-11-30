@@ -115,6 +115,17 @@ class AdaptiveDesulfSequenceTests(unittest.TestCase):
             self.domain,replace(self.exposure,safe=False),context=ctx,
             ledger=self.ledger).rule,"P01")
 
+    def test_function_adequate_or_phase_complete_without_further_alternatives(self):
+        adequate=replace(self.context,alternatives=(),result=FunctionalResult(
+            FunctionalAssessment.ADEQUATE,function_reference="SYNTHETIC matched load"))
+        finished=self.choose(context=adequate)
+        self.assertEqual((finished.disposition,finished.rule),
+                         (AdaptiveDisposition.FINISHED,"P04"))
+        completed=self.choose(context=replace(self.context,alternatives=(),
+                                              phase_complete=True))
+        self.assertEqual((completed.disposition,completed.rule),
+                         (AdaptiveDisposition.REASSESS_OFF,"P06"))
+
     def test_reviewed_alternative_missing_or_doubled_does_not_select(self):
         for alternatives in ((),(self.lower,self.lower)):
             with self.subTest(alternatives=alternatives):
