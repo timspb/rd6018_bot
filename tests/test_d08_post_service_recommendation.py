@@ -78,8 +78,8 @@ class PostServiceRealRegistryUiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.post_service_next_action,"REVIEW_OTHER_METHOD")
         self.assertEqual(result.comparison_effect,"SUPPORTED")
         view=render_initial_service_assessment(self.battery.battery_id,result)
-        self.assertIn("????? ????????????",view)
-        self.assertIn("??????? ??????? ???? ????????????",view)
+        self.assertIn("После обслуживания",view)
+        self.assertIn("Функция батареи пока недостаточна",view)
         self.assertNotIn("REVIEW_OTHER_METHOD",view)
         self.assertNotIn("functional_target_not_reached",view)
         # A stale review cannot supply a post-treatment recommendation.

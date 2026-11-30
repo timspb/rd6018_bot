@@ -49,7 +49,7 @@ def render_initial_service_assessment(battery_id: str, result: ServiceAssessment
         # Human-readable service recommendation derived only from a reviewed
         # matched functional pair; it never becomes a START/HV permission.
         from runtime.ui.telegram.post_service_guidance import format_post_service_guidance
-        lines.append("<b>????? ????????????:</b> "
+        lines.append("<b>После обслуживания:</b> "
                      + format_post_service_guidance(result.post_service_next_action))
     if result.charge_need_reference:
         lines.append("Основание потребности в заряде: " + escape(result.charge_need_reference))
