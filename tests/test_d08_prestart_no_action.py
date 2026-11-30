@@ -179,9 +179,9 @@ class TelegramInitialReviewTests(RealInitialServiceTests):
         self.app.router = _Router()
         self.app._check_chat_and_respond = AsyncMock(return_value=True)
         install_initial_service_assessment_route(self.app)
-        self.assertEqual(len(self.app.router.handlers), 2)
+        self.assertEqual(len(self.app.router.handlers), 3)
         install_initial_service_assessment_route(self.app)
-        self.assertEqual(len(self.app.router.handlers), 2)
+        self.assertEqual(len(self.app.router.handlers), 3)
         record_msg = SimpleNamespace(
             text="/service_assess b1 | adequate | no | unknown | function-ref | charge-ref | -",
             from_user=SimpleNamespace(id=123), answer=AsyncMock())
@@ -220,7 +220,7 @@ class OptionalServiceAssessmentModuleTests(unittest.TestCase):
             app = SimpleNamespace(router=_Router())
             self.assertTrue(manager.install("service_assessment", app))
             self.assertTrue(manager.installed("service_assessment"))
-            self.assertEqual(len(app.router.handlers), 3)
+            self.assertEqual(len(app.router.handlers), 4)
             self.assertIn("_record_functional_pair", app.router.handlers)
             self.assertTrue(manager.install("service_assessment", app))
-            self.assertEqual(len(app.router.handlers), 3)
+            self.assertEqual(len(app.router.handlers), 4)

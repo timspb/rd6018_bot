@@ -342,6 +342,14 @@ class V2StartupTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self._port_patch.stop)
         self.addCleanup(self._session_patch.stop)
         self.addCleanup(self._temporary.cleanup)
+    async def asyncTearDown(self):
+        # Current D18 service review is now re-read under the serialized
+        # START owner, so these formerly registry-free synthetic transactions
+        # can open the existing shared aiosqlite DB. Release only the test
+        # connection; never introduce a production DB lifecycle owner.
+        import database
+        await database.close_db()
+
     async def test_guarded_restore_candidate_blocks_fresh_start_before_live_read(self):
         app = FakeApp(EnableResult(enabled=True))
         app.charge_controller._guarded_restore_candidate = object()

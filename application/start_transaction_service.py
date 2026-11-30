@@ -298,6 +298,22 @@ async def start_profile_transactional_result(app: Any, event: Any, pending: Any)
         await message.answer("START: " + service_review.reason)
         return outcome(False, service_review.reason)
 
+    # D18: recheck the current registry disposition under the ONE serialized
+    # START owner. An operator preview can be superseded before Output ON.
+    # Preserve independent STOP/USE and leave UNKNOWN ordinary-charge path.
+    from application.start_service_disposition import recheck_current_service_before_start
+    try:
+        disposition = await recheck_current_service_before_start(
+            profile=pending.profile, battery_id=pending.battery_id,
+            capacity_ah=pending.capacity_ah, snapshot=snapshot,
+        )
+    except (KeyError, ValueError, TypeError) as exc:
+        await message.answer("START: сведения АКБ изменились; " + str(exc))
+        return outcome(False, "service_registry_identity_changed")
+    if disposition is not None:
+        await message.answer("START: " + disposition)
+        return outcome(False, disposition)
+
     battery_v = snapshot.battery_voltage_v
     current = snapshot.current_a
     temp_ext = snapshot.temp_ext_c

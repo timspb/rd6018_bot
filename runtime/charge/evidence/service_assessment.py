@@ -143,6 +143,12 @@ def assess_initial_service(*, battery: BatteryIdentity, observation: ServiceObse
     elif function is FunctionalAssessment.ADEQUATE and ordinary_charge_needed is False:
         strategy, confidence = ServiceStrategy.USE, AssessmentConfidence.MEDIUM
         reasons.append("function_adequate_no_charge_need")
+    elif ordinary_charge_needed is True:
+        # D18/S04: a separately evidenced normal-charge need can precede
+        # functional qualification. A C20 test is NOT a prerequisite for
+        # ordinary charging; existing profile and physical Safety still admit.
+        strategy, confidence = ServiceStrategy.ORDINARY_CHARGE, AssessmentConfidence.MEDIUM
+        reasons.append("independent_charge_need")
     elif function is FunctionalAssessment.UNKNOWN:
         if diagnostic_question.strip() and diagnostic_admitted:
             strategy, confidence = ServiceStrategy.DIAGNOSTIC, AssessmentConfidence.MEDIUM
@@ -153,9 +159,6 @@ def assess_initial_service(*, battery: BatteryIdentity, observation: ServiceObse
     elif ordinary_charge_needed is None:
         strategy, confidence = ServiceStrategy.OBSERVE, AssessmentConfidence.LOW
         reasons.append("charge_need_unknown")
-    elif ordinary_charge_needed is True:
-        strategy, confidence = ServiceStrategy.ORDINARY_CHARGE, AssessmentConfidence.MEDIUM
-        reasons.append("independent_charge_need")
     elif diagnostic_question.strip() and diagnostic_admitted is True:
         strategy, confidence = ServiceStrategy.DIAGNOSTIC, AssessmentConfidence.MEDIUM
         reasons.append("specific_question_and_existing_admission")

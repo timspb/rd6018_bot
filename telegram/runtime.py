@@ -137,6 +137,11 @@ async def configure_commands(runtime: TelegramRuntime) -> None:
     ]
     if optional_ui_enabled("ai"):
         commands.insert(6, BotCommand(command="ai", description="AI анализ телеметрии"))
+    if optional_ui_enabled("service_assessment"):
+        commands.extend((
+            BotCommand(command="battery_assess", description="Оценка выбранной АКБ"),
+            BotCommand(command="battery_need", description="Нужен заряд: да/нет/неизвестно"),
+        ))
     await runtime.bot.set_my_commands(commands)
 
 
