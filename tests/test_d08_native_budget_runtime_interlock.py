@@ -59,6 +59,62 @@ class NativeBudgetRuntimeInterlockTests(unittest.IsolatedAsyncioTestCase):
         await task
         return str(raised.exception)
 
+    async def test_direct_first_start_enable_never_bypasses_numeric_budget(self):
+        from application.execution_intent.models import ExecutionIntent,SafetyContext
+        intent=ExecutionIntent(14.8,1.0,"AUTO_START","synthetic:native",
+                               SafetyContext(limits_reference="research"))
+        self.port.app.charge_controller=self.controller
+        identity=SimpleNamespace(session_id="session-a",trace_id="trace-a")
+        from application import execution_port as port_module
+        async def late_callback():
+            await asyncio.sleep(.01)
+            self.esp.publish()
+        tick=asyncio.create_task(late_callback())
+        with patch("battery_registry.latest_service_review",new=AsyncMock(
+                return_value=self.record)),patch.object(
+                port_module,"NATIVE_OFF_EVIDENCE_TIMEOUT_S",.12):
+            result=await self.port.enable(intent,identity=identity,
+                                          recipe_voltage_ceiling_v=17.)
+        await tick
+        self.assertFalse(result.accepted)
+        self.assertFalse(result.verified)
+        self.assertIn("native_budget_owner_hold:",result.reason)
+        self.assertIn(":off_verified",result.reason)
+        self.assertEqual(self.esp.rd.writes,[(18,0)])
+        self.assertEqual(self.esp.commands,["OFF"])
+        self.assertTrue(self.port.session_recovery_guard.quarantined)
+
+    async def test_direct_reenable_and_programming_never_bypass_numeric_budget(self):
+        self.port.app.charge_controller=self.controller
+        from application import execution_port as port_module
+        with patch("battery_registry.latest_service_review",new=AsyncMock(
+                return_value=self.record)),patch.object(
+                port_module,"NATIVE_OFF_EVIDENCE_TIMEOUT_S",.005):
+            self.assertFalse(await self.port.request_verified_on())
+            self.assertFalse(await self.port.program_voltage(16.0))
+            self.assertFalse(await self.port.program_current(2.0))
+        self.assertEqual(self.esp.rd.writes,[(18,0)])
+        self.assertEqual(self.esp.commands,["OFF"])
+        self.assertTrue(self.port.session_recovery_guard.quarantined)
+
+    async def test_unavailable_registry_denies_direct_output_enable(self):
+        from application.execution_intent.models import ExecutionIntent,SafetyContext
+        self.port.app.charge_controller=self.controller
+        intent=ExecutionIntent(14.8,1.,"AUTO_START","synthetic:native",
+                               SafetyContext())
+        from application import execution_port as port_module
+        with patch("battery_registry.latest_service_review",new=AsyncMock(
+                side_effect=OSError("synthetic SQLite outage"))),patch.object(
+                port_module,"NATIVE_OFF_EVIDENCE_TIMEOUT_S",.005):
+            result=await self.port.enable(intent,
+                identity=SimpleNamespace(session_id="session-a",trace_id="t"),
+                recipe_voltage_ceiling_v=17.)
+        self.assertFalse(result.verified)
+        self.assertIn("native_runtime_review_unavailable",result.reason)
+        self.assertIn(":off_unconfirmed",result.reason)
+        self.assertEqual(self.esp.commands,["OFF"])
+        self.assertTrue(self.port.session_recovery_guard.quarantined)
+
     async def test_protective_off_never_waits_for_review_or_is_replaced(self):
         from application import execution_port as port_module
         async def late_callback():
@@ -191,6 +247,46 @@ class NativeBudgetRuntimeInterlockTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(result.numeric_domain)
             self.assertEqual(result.reason,
                              "native_numeric_domain_budget_not_executable")
+        finally:
+            await database.close_db()
+            database.DB_PATH=original
+            root.cleanup()
+
+    async def test_real_sqlite_direct_physical_enable_denied_after_review(self):
+        import tempfile
+        from pathlib import Path
+        import database
+        from battery_registry import (
+            init_battery_registry,upsert_battery,record_service_review,
+        )
+        from pb_domain import ChargeIntent
+        from application.execution_intent.models import ExecutionIntent,SafetyContext
+        await database.close_db()
+        original=database.DB_PATH
+        root=tempfile.TemporaryDirectory()
+        try:
+            database.DB_PATH=str(Path(root.name)/"battery.db")
+            await init_battery_registry()
+            await upsert_battery(self.record.identity,updated_at=100.)
+            revision=await record_service_review(
+                "battery",intent=ChargeIntent.RECOVERY,
+                recipe_scope="native:reviewed:1",
+                evidence=self.record.evidence,reviewed_at=101.)
+            self.controller._service_review_binding=replace(self.binding,
+                review_id=revision)
+            self.port.app.charge_controller=self.controller
+            from application import execution_port as port_module
+            with patch.object(port_module,"NATIVE_OFF_EVIDENCE_TIMEOUT_S",.005):
+                result=await self.port.enable(
+                    ExecutionIntent(14.8,1.0,"AUTO_START","numeric:reviewed",
+                                    SafetyContext()),
+                    identity=SimpleNamespace(session_id="session-a",trace_id="trace-a"),
+                    recipe_voltage_ceiling_v=17.)
+            self.assertFalse(result.verified)
+            self.assertIn("native_numeric_domain_budget_not_executable",result.reason)
+            self.assertEqual(self.esp.rd.writes,[(18,0)])
+            self.assertEqual(self.esp.commands,["OFF"])
+            self.assertTrue(self.port.session_recovery_guard.quarantined)
         finally:
             await database.close_db()
             database.DB_PATH=original

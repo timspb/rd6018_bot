@@ -280,6 +280,41 @@ class ExecutionPort:
                 "MIX_ADOPTED cannot re-energize Output; a fresh managed program is required"
             )
 
+    async def _reject_unbudgeted_native_actuation(self) -> str | None:
+        """Last shared physical owner boundary for an already-bound Native run.
+
+        Unlike controller-action dispatch, first START invokes enable()
+        directly. Never let a restored/bypassed numerical RECOVERY session
+        convert a source-only reviewed plan into an actual Output command.
+        An unbound/normal session keeps the existing behavior unchanged.
+        This does not produce or pretend to reserve any physical budget.
+        """
+        controller = getattr(self.app, "charge_controller", None) if self.app is not None else None
+        if controller is None:
+            return None
+        from application.native_budget_runtime_interlock import (
+            inspect_native_runtime_disposition,
+        )
+        disposition = await inspect_native_runtime_disposition(controller)
+        if disposition.block:
+            # This route can be entered directly, without the application
+            # controller-action dispatcher. A false result alone could leave
+            # an already-energized unbudgeted session running. Use the SAME
+            # physical owner for containment, then latch the existing guard.
+            # An OFF ACK or failed observation never counts as a verified OFF.
+            reason = "native_budget_owner_hold:" + disposition.reason
+            evidence = None
+            try:
+                evidence = await self.request_verified_off_evidence()
+            finally:
+                # An exception/cancellation is never an OFF receipt. The
+                # recovery guard must remain latched even if the caller exits.
+                self.session_recovery_guard.quarantine(reason)
+            if isinstance(evidence, VerifiedOffEvidence):
+                return reason + ":off_verified"
+            return reason + ":off_unconfirmed"
+        return None
+
     def bind_guard_owner_lock(self, lock: GuardExecutionOwnerLock) -> None:
         """Bind the proven app-wide lifecycle lock before Guard activation.
 
@@ -312,6 +347,9 @@ class ExecutionPort:
         )
         observation, token = begin_observation()
         try:
+            reason = await self._reject_unbudgeted_native_actuation()
+            if reason is not None:
+                return self._result(intent, identity, "enable", False, False, reason)
             self._assert_output_on_authority()
             if callable(getattr(self._execution_owner, "safe_enable_output", None)):
                 result = await self._execution_owner.safe_enable_output(
@@ -707,12 +745,18 @@ class ExecutionPort:
         """Delegate one guarded/verified Output-ON transaction to the V2 owner."""
         if self._recovery_quarantined() or self.guarded_restore_activated_off:
             return False
+        reason = await self._reject_unbudgeted_native_actuation()
+        if reason is not None:
+            return False
         self._assert_output_on_authority()
         return bool(await self._execution_owner.turn_on())
 
     @_serialized_normal_execution
     async def program_voltage(self, value_v: float) -> bool:
         if self._recovery_quarantined():
+            return False
+        reason = await self._reject_unbudgeted_native_actuation()
+        if reason is not None:
             return False
         value = float(value_v)
         self._normal_actuation_gate("voltage write")
@@ -725,6 +769,9 @@ class ExecutionPort:
     @_serialized_normal_execution
     async def program_current(self, value_a: float) -> bool:
         if self._recovery_quarantined():
+            return False
+        reason = await self._reject_unbudgeted_native_actuation()
+        if reason is not None:
             return False
         value = float(value_a)
         self._normal_actuation_gate("current write")

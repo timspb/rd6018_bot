@@ -249,6 +249,22 @@ class P09PhysicalPortIntegration(unittest.IsolatedAsyncioTestCase):
             new=AsyncMock(return_value=None))
         validator.start()
         self.addCleanup(validator.stop)
+        # The physical owner also reads the CURRENT immutable registry row.
+        # P09's original lower-current test supplies a reviewed *ordinary*
+        # domain; no experiment is granted and no new DB is touched.
+        from dataclasses import replace
+        from tests.test_d08_p11_review_source import P11ReviewedSourceTests
+        review_fixture=P11ReviewedSourceTests()
+        review_fixture.setUp()
+        ordinary=review_fixture.record
+        ordinary.evidence=replace(ordinary.evidence,
+            desulfation_domain=None,reviewed_budget=None,
+            p11_diagnostic_off_reference="")
+        ordinary.review_id=1
+        current_review=patch("battery_registry.latest_service_review",
+                             new=AsyncMock(return_value=ordinary))
+        current_review.start()
+        self.addCleanup(current_review.stop)
         self.app=SimpleNamespace(charge_controller=self.controller)
         self.port=ExecutionPort(self.owner,app=self.app)
         self.port.bind_guard_owner_lock(GuardExecutionOwnerLock())
