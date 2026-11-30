@@ -15,6 +15,9 @@ def complete_normal_charge(host, *, actions, now, voltage, current, temp, ah, re
     from runtime.charge.evidence.service_assessment import (
         ServiceOutcome, TerminationReason, describe_outcome,
     )
+    from runtime.charge.evidence.main_endpoint_assessment import MainEndpointStatus
+    from runtime.charge.evidence.main_finish_followup import assess_main_finish_followup
+    followup = assess_main_finish_followup(MainEndpointStatus.PROFILE_COMPLETE)
     previous_stage = host.current_stage
     elapsed = max(0.0, now - host.stage_start_time)
     stage_ah = max(0.0, ah - host._stage_start_ah)
@@ -30,7 +33,12 @@ def complete_normal_charge(host, *, actions, now, voltage, current, temp, ah, re
         "turn_off": True,
         "notify": "<b>✅ Стандартный заряд завершён.</b> Выход выключается, MIX не запускается.",
         "log_event": "NORMAL_CHARGE_COMPLETE",
-        "log_event_sub": describe_outcome(ServiceOutcome(TerminationReason.PROFILE_COMPLETE)),
+        "log_event_sub": (
+            describe_outcome(ServiceOutcome(TerminationReason.PROFILE_COMPLETE))
+            + " | service_next=" + followup.next_step.value
+            + " | manufacturer_finish=" + followup.manufacturer_finish
+        ),
+        "service_followup": followup.metadata(),
         "log_event_end": {
             "stage": previous_stage, "v": voltage, "i": current,
             "t": temp, "ah": ah, "time_sec": elapsed,

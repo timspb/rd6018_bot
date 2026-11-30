@@ -21,6 +21,8 @@ def project_main_endpoint(host: Any, *, native: Mapping[str, Any] | None,
             native=native, first_stage=first_stage, decision=decision,
             is_cv=bool(is_cv), is_cc=bool(is_cc))
         summary = result.metadata()
+        from runtime.charge.evidence.main_finish_followup import assess_main_finish_followup
+        summary["service_followup"] = assess_main_finish_followup(result.status).metadata()
         host._main_endpoint_latest = summary
         return summary
     except Exception:
@@ -34,4 +36,11 @@ def project_main_endpoint(host: Any, *, native: Mapping[str, Any] | None,
             "electrical_profile_complete": False,
             "functional_status": "UNKNOWN",
             "soc": "UNKNOWN",
+            "service_followup": {
+                "next_step": "RECHECK_TELEMETRY",
+                "electrical_profile_complete": False,
+                "functional_assessment": "UNKNOWN",
+                "manufacturer_finish": "NOT_EVALUATED",
+                "reason": "endpoint_analysis_unavailable",
+            },
         }

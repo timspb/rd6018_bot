@@ -40,6 +40,29 @@ class MainEndpointPureTests(unittest.TestCase):
                            first=self.tail, decision=decision).electrical_profile_complete)
         self.assertFalse(self.observed(verified, decision=decision).electrical_profile_complete)
 
+    def test_followup_reports_real_next_service_action_not_synthetic_soh(self):
+        from runtime.charge.evidence.main_finish_followup import (
+            MainFollowUp,assess_main_finish_followup,
+        )
+        for status,action in (
+            (MainEndpointStatus.PROFILE_COMPLETE,MainFollowUp.VERIFY_FUNCTION),
+            (MainEndpointStatus.CURRENT_LIMITED,MainFollowUp.REVIEW_CURRENT_LIMIT),
+            (MainEndpointStatus.LIMIT_STOP,MainFollowUp.REVIEW_LIMIT_STOP),
+            (MainEndpointStatus.DATA_INVALID,MainFollowUp.RECHECK_TELEMETRY),
+            (MainEndpointStatus.SAFETY_STOP,MainFollowUp.REVIEW_SAFETY),
+            (MainEndpointStatus.TRANSITION_REVIEW,MainFollowUp.REVIEW_STAGE_TRANSITION),
+        ):
+            with self.subTest(status=status):
+                result=assess_main_finish_followup(status)
+                self.assertEqual(result.next_step,action)
+                self.assertEqual(result.functional_assessment,"UNKNOWN")
+                self.assertEqual(result.electrical_profile_complete,
+                                 status is MainEndpointStatus.PROFILE_COMPLETE)
+                if status is MainEndpointStatus.PROFILE_COMPLETE:
+                    self.assertEqual(result.manufacturer_finish,"MODEL_PROFILE_REQUIRED")
+        with self.assertRaises(ValueError):
+            assess_main_finish_followup("profile_complete")
+
     def test_false_tail_and_unproven_cv_never_finish_profile(self):
         statuses = (
             ("current_at_limit_or_unknown", MainEndpointStatus.CURRENT_LIMITED),
@@ -113,6 +136,46 @@ class MainEndpointPureTests(unittest.TestCase):
             data, stage="Main Charge", regulator="CV", telemetry_stale=True))
 
 
+class NormalFinishPracticalIntegrationTests(unittest.TestCase):
+    def test_existing_terminal_off_records_next_service_and_model_finish_gap(self):
+        from types import SimpleNamespace
+        from runtime.charge.runtime.normal_completion import complete_normal_charge
+        from runtime.charge.terminal_intent import DONE_OUTPUT_OFF
+
+        class Host:
+            current_stage="Main Charge"
+            STAGE_DONE="Done"
+            stage_start_time=100.
+            _stage_start_ah=0.
+            _recovery_safe_wait=None
+            _final_safe_wait=None
+            finish_timer_start=200.
+            _main_sample_evidence=SimpleNamespace(reset=lambda:None)
+            saved=None
+
+            def _clear_restored_targets(self):
+                pass
+
+            def _save_session(self,*args,**kwargs):
+                self.saved=(args,kwargs)
+
+        host=Host()
+        actions={}
+        complete_normal_charge(host,actions=actions,now=200.,
+            voltage=14.6,current=.25,temp=25.,ah=2.,
+            reason="synthetic qualified free CV tail")
+        self.assertEqual(host.current_stage,"Done")
+        self.assertTrue(actions["turn_off"])
+        self.assertEqual(actions["service_followup"]["next_step"],"VERIFY_FUNCTION")
+        self.assertEqual(actions["service_followup"]["manufacturer_finish"],
+                         "MODEL_PROFILE_REQUIRED")
+        self.assertIn("service_next=VERIFY_FUNCTION",actions["log_event_sub"])
+        self.assertIn("manufacturer_finish=MODEL_PROFILE_REQUIRED",actions["log_event_sub"])
+        self.assertEqual(host.saved[1]["terminal_request"].output_intent,DONE_OUTPUT_OFF)
+        self.assertNotIn("turn_on",actions)
+        self.assertNotIn("set_voltage",actions)
+
+
 class MainEndpointLiveTickTests(unittest.IsolatedAsyncioTestCase):
     async def test_real_tick_clipped_cv_is_reported_without_actuator_change(self):
         from charge_controller import ManagedChargeController
@@ -142,6 +205,10 @@ class MainEndpointLiveTickTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(endpoint["status"], MainEndpointStatus.CURRENT_LIMITED.value)
         self.assertFalse(endpoint["electrical_profile_complete"])
         self.assertEqual(endpoint["functional_status"], "UNKNOWN")
+        self.assertEqual(endpoint["service_followup"]["next_step"],
+                         "REVIEW_CURRENT_LIMIT")
+        self.assertEqual(endpoint["service_followup"]["manufacturer_finish"],
+                         "NOT_EVALUATED")
         self.assertNotIn("turn_off", actions)
         self.assertEqual(host.ui_support_snapshot()["main_endpoint"]["status"],
                          MainEndpointStatus.CURRENT_LIMITED.value)
