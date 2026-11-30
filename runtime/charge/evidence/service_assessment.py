@@ -12,6 +12,7 @@ from runtime.charge.evidence.functional_comparison import ReviewedFunctionalComp
 
 class TerminationReason(str, Enum):
     PROFILE_COMPLETE = "PROFILE_COMPLETE"
+    FUNCTION_SUFFICIENT = "FUNCTION_SUFFICIENT"
     LIMIT_STOP = "LIMIT_STOP"
     DATA_INVALID = "DATA_INVALID"
     SAFETY_STOP = "SAFETY_STOP"

@@ -17,7 +17,9 @@ from typing import Any
 
 from recovery_policy import RecoveryDecision, RecoveryDecisionResult
 from runtime.charge.evidence.analytical_conclusion import AnalyticalConclusion
-from runtime.charge.evidence.service_assessment import FunctionalResult, UsefulEffect
+from runtime.charge.evidence.service_assessment import (
+    FunctionalAssessment, FunctionalResult, UsefulEffect,
+)
 
 
 class DesulfResponseStatus(str, Enum):
@@ -26,6 +28,7 @@ class DesulfResponseStatus(str, Enum):
     THERMAL_STOP = "thermal_stop"
     CONTRADICTION_STOP = "contradiction_stop"
     INSUFFICIENT_EFFECT = "insufficient_effect"
+    FUNCTION_SUFFICIENT = "function_sufficient"
     PHASE_SIGNAL_ONLY = "phase_signal_only"
 
 
@@ -87,6 +90,15 @@ def assess_desulf_response(*, decision: RecoveryDecisionResult,
             and conclusion.output_on is True
             and conclusion.observation.timestamp_s == timestamp_s
             and isinstance(conclusion.functional, FunctionalResult)):
+        # A separately established adequate *function* ends restoration
+        # even when the causal treatment effect is still UNKNOWN. This is
+        # not an electrical-profile completion or a capacity/SOH claim.
+        function = conclusion.functional.function
+        function_ref = conclusion.functional.function_reference
+        if function is FunctionalAssessment.ADEQUATE and function_ref.strip():
+            return make(DesulfResponseStatus.FUNCTION_SUFFICIENT,
+                        "desulfation_function_sufficient", True,
+                        conclusion.functional.effect.value, function_ref)
         effect = conclusion.functional.effect
         ref = conclusion.functional.effect_reference
         if effect in {UsefulEffect.INSUFFICIENT, UsefulEffect.WORSENED} and ref.strip():

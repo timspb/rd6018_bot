@@ -85,6 +85,7 @@ def apply_stop_diagnose_effect(
         "desulfation_safety_stop": TerminationReason.SAFETY_STOP,
         "desulfation_budget_exhausted": TerminationReason.LIMIT_STOP,
         "desulfation_response_unestablished": TerminationReason.TARGET_UNESTABLISHED,
+        "desulfation_function_sufficient": TerminationReason.FUNCTION_SUFFICIENT,
         "desulfation_signal_data_invalid": TerminationReason.DATA_INVALID,
         "desulfation_signal_thermal_stop": TerminationReason.SAFETY_STOP,
         "desulfation_signal_voltage_sag_review": TerminationReason.TARGET_UNESTABLISHED,

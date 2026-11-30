@@ -15,7 +15,9 @@ from runtime.charge.evidence.analytical_conclusion import project_observation
 from runtime.charge.evidence.desulf_response_assessment import (
     DesulfResponseStatus, assess_desulf_response,
 )
-from runtime.charge.evidence.service_assessment import FunctionalResult, UsefulEffect
+from runtime.charge.evidence.service_assessment import (
+    FunctionalAssessment, FunctionalResult, UsefulEffect,
+)
 from recovery_session import RecoveryTracePoint
 from signal_analyzer import SignalEvent
 from tests.test_desulfation_ownership_cutover import (
@@ -80,6 +82,23 @@ class DesulfResponsePureTests(unittest.TestCase):
                 self.assertEqual(result.reason,"desulfation_response_unestablished")
                 self.assertEqual(result.independent_reference,"reference:comparable:test")
                 self.assertEqual(result.useful_effect,effect.value)
+
+    def test_independently_adequate_function_ends_recovery_without_soh_claim(self):
+        baseline = comparable(effect=UsefulEffect.UNKNOWN)
+        adequate = replace(baseline, functional=FunctionalResult(
+            function=FunctionalAssessment.ADEQUATE,
+            function_reference="field:verified-start:123"))
+        result = self.assess(conclusion=adequate)
+        self.assertTrue(result.stop_requested)
+        self.assertEqual(result.status, DesulfResponseStatus.FUNCTION_SUFFICIENT)
+        self.assertEqual(result.reason, "desulfation_function_sufficient")
+        self.assertEqual(result.useful_effect, "UNKNOWN")
+        self.assertEqual(result.independent_reference, "field:verified-start:123")
+        for altered in (replace(adequate, comparable_window=False),
+                        replace(adequate, native_fresh=False),
+                        replace(adequate, session_id="previous-session")):
+            with self.subTest(altered=altered):
+                self.assertFalse(self.assess(conclusion=altered).stop_requested)
 
     def test_unmatched_or_unqualified_review_cannot_halt_stage(self):
         baseline=comparable()
@@ -196,6 +215,28 @@ class DesulfResponseOwnerIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(actions["desulf_response"]["independent_reference"],
                                  "reference:comparable:test")
                 self.assertIsNone(host._recovery_safe_wait)
+
+    async def test_sufficient_function_requests_off_without_claiming_profile_complete(self):
+        host = self.host(signal=RecoveryDecision.CONTINUE)
+        host._v2_battery_id = "battery"
+        proven = comparable(timestamp=10100., effect=UsefulEffect.UNKNOWN)
+        proven = replace(proven, functional=FunctionalResult(
+            function=FunctionalAssessment.ADEQUATE,
+            function_reference="field:verified-function"))
+        with patch(
+            "runtime.charge.evidence.analytical_conclusion.project_analytical_conclusion",
+            return_value=proven,
+        ):
+            actions = await self.tick(host)
+        self.assertEqual(host.current_stage, host.STAGE_DONE)
+        self.assertTrue(actions.get("turn_off"))
+        self.assertNotIn("turn_on", actions)
+        self.assertNotIn("set_voltage", actions)
+        self.assertNotIn("set_current", actions)
+        self.assertIn("FUNCTION_SUFFICIENT", actions["log_event_sub"])
+        self.assertNotIn("PROFILE_COMPLETE", actions["log_event_sub"])
+        self.assertEqual(actions["desulf_response"]["useful_effect"], "UNKNOWN")
+        self.assertIsNone(host._recovery_safe_wait)
 
     async def test_broken_optional_effect_classifier_never_changes_owner_output(self):
         host=self.host(signal=RecoveryDecision.CONTINUE)
