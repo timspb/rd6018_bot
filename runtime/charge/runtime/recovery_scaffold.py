@@ -98,6 +98,37 @@ def apply_desulfation_authority_tick(
         key in actions for key in ("set_voltage", "set_current", "turn_on",
                                    "turn_off", "emergency_stop")
     ):
+        # P11 has one safe executable alternative: terminal diagnostic OFF.
+        # No pause timer, automatic restart or target U/I is authorized here.
+        from runtime.charge.evidence.service_assessment import SessionServiceReview
+        from runtime.charge.strategy.p11_diagnostic_pause import evaluate_p11_diagnostic_pause
+        active_review = getattr(host, "_service_review_binding", None)
+        selection = getattr(host, "_native_recipe_session_selection", None)
+        scope = (f"native:{selection.name}:{selection.version}"
+                 if selection is not None else None)
+        if (isinstance(active_review, SessionServiceReview)
+                and active_review.scope == scope
+                and active_review.session_id == getattr(host, "_v2_trace_session_id", None)
+                and active_review.battery_id == getattr(host, "_v2_battery_id", None)):
+            p11_reason = evaluate_p11_diagnostic_pause(
+                getattr(host, "_p11_diagnostic_pause_request", None),
+                session_id=active_review.session_id,
+                battery_id=active_review.battery_id,
+                review_id=active_review.review_id,
+                recipe_scope=active_review.scope,
+                timestamp_s=timestamp_s, native_exposure=exposure)
+            if p11_reason is not None:
+                from runtime.charge.runtime.stop_diagnose import apply_stop_and_diagnose
+                actions["p11_diagnostic_pause"] = {
+                    "action": "TERMINAL_OFF_REVIEW",
+                    "reason": p11_reason,
+                    "automatic_resume": False,
+                    "physical_off_proven": False,
+                }
+                apply_stop_and_diagnose(
+                    host, actions=actions, now=timestamp_s, voltage=voltage,
+                    current=current, temp=temp, ah=ah, reason=p11_reason)
+                return AuthorityDecision(AuthorityAction.STOP_AND_DIAGNOSE, p11_reason)
         # Optional P09 reduction only. The immutable pinned native recipe is
         # checked every time; no other controller can invent an alternative.
         from runtime.charge.evidence.service_assessment import SessionServiceReview
