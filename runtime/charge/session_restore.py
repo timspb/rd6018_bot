@@ -127,6 +127,20 @@ def restore_session(
             )
         except (ValueError, TypeError, KeyError) as exc:
             return False, f"Native recipe session selection invalid: {exc}"
+        # P09 can change Iset during an active DESULF stage. Its committed
+        # postwrite Native workpoint is not yet part of the durable session
+        # checkpoint. Never resume that stage using an unproven old Iset;
+        # the existing startup/physical owner must reconcile it first.
+        if (data.get("stage") == host.STAGE_DESULFATION
+                and selected_native is not None
+                and any(dict(selected_native.overrides).get(key, 0.0) > 0.0 for key in (
+                    "charge.desulfation.cc_boundary_v",
+                    "charge.desulfation.lower_current_c_rate",
+                ))):
+            return False, (
+                "P09 DESULF workpoint requires Native reconciliation after "
+                "restart; automatic restore is disabled."
+            )
         # A recovery-retired record is terminal evidence, never an old session.
         # Reject before mutating any controller fields.
         if data.get("owner") == "runtime.charge.persistence" and data.get("state") == "retired":

@@ -135,6 +135,30 @@ class P09PinnedPolicyTests(unittest.TestCase):
             })
             require_supported_native_execution(item)
 
+class P09RestartContainmentTests(unittest.TestCase):
+    def test_pinned_active_desulf_cannot_auto_restore_unpersisted_workpoint(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from runtime.charge.session_restore import restore_session
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "session.json"
+            path.write_text(json.dumps({
+                "stage": "DESULFATION", "profile": "EFB",
+                "v2_intent": "recovery", "saved_at": 1,
+            }), encoding="utf-8")
+            host = SimpleNamespace(STAGE_DESULFATION="DESULFATION")
+            selection = SimpleNamespace(overrides=tuple(PIN.items()))
+            with patch("runtime.charge.programs.native_recipe_session.restore_native_selection",
+                       return_value=selection):
+                restored, reason = restore_session(
+                    host, 15.0, 1.0, 0.0, session_file=str(path))
+            self.assertFalse(restored)
+            self.assertIn("Native reconciliation", reason)
+            self.assertFalse(hasattr(host, "current_stage"))
+            self.assertTrue(path.exists())
+
+
 class P09PhysicalPortIntegration(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.owner=FakeOwner()
