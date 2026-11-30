@@ -9175,3 +9175,10 @@ Work remains source-only; no second execution owner, database, timer, bypass, or
 An additional Git-index isolated build was created from `git archive HEAD=e711b569` and **exactly 18 staged paths**, including the tracked rename `application/operator_functional_pair.py` → `application/service_functional_pair_record.py`. The retired path was explicitly absent in the clean archive, preventing the P5/P6 import boundary from being accidentally bypassed by stale source. The clean temporary tree did not contain HOME-PC dirty files or a linked `Pb-Research` directory. Windows project Python, 16 chosen owner-boundary/D08/Recipe Studio/D109/CLI/optional module test files: **140 passed, 39 subtests passed, exit 0 (133.04 s)**; temporary archive was removed.
 
 This confirms the source's testability outside the original dirty worktree; the full 4,584-test source CI and physical release gates remain as stated above.
+
+
+### 2026-11-30 — итоговая фиксация полной CI-приёмки
+
+Исправления модульной границы D08 и переносимости тестов приняты исходным кодом и опубликованы в `main` коммитом **`1e94f35e`** (`fix(d08): restore modular service owner and full CI portability`). Проверена синхронизация `HEAD=origin/main=1e94f35e`, отслеживаемое рабочее дерево чистое, индекс без незакоммиченных изменений. Подтверждения: полный 4 584-тестовый CI exit0 и независимое Git-index испытание 140 tests/39 subtests exit0. Старый operator service-модуль физически отсутствует в новом source tree; подключение `/battery_pair` ссылается на `application/service_functional_pair_record.py`.
+
+В установленном node104 по последней read-only проверке всё ещё `be10e99f`; `1e94f35e` **не устанавливался**. ESPHome и BW600/XH физически не изменялись, A6 firmware image и A1–A7 по-прежнему NOT_ESTABLISHED. GitHub Actions Linux Python 3.10–3.12 в этой записи не объявляются PASS: подтвердить отдельно через CI workflow evidence, не по Windows-прогону.
