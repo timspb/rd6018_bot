@@ -135,6 +135,9 @@ def install_battery_add_route(
     if getattr(app, "_battery_add_route_installed", False):
         return
 
+    from runtime.ui.telegram.p11_review_route import install_p11_review_route
+    install_p11_review_route(app)
+
     @app.router.message(Command("recovery_review"))
     async def recovery_review_handler(message: Any) -> None:
         if not await app._check_chat_and_respond(message):
@@ -171,6 +174,14 @@ def install_battery_add_route(
                 text += (f"\nDESULF: пределы {d.max_voltage_v:g} В; {d.max_current_a:g} А; "
                          f"{d.max_active_s:g} с; {d.max_ah:g} А·ч; {d.max_wh:g} Вт·ч."
                          "\nИсследовательская область; автоматическое исполнение пока не подключено.")
+            # P11 has its own reviewed evidence, not an implicit DESULF
+            # capability. Show it without implying executable START/ON.
+            if e.p11_diagnostic_off_reference:
+                text += ("\nP11 reviewed OFF reason: "
+                         + e.p11_diagnostic_off_reference
+                         + "\nP11 START/admission: NOT ESTABLISHED; review alone cannot run recovery")
+            elif e.reviewed_budget is not None:
+                text += "\nP11 diagnostic OFF reason: NOT REVIEWED"
             await message.answer(text[:3900], parse_mode=None)
         except (ValueError, KeyError) as exc:
             await message.answer(str(exc))
