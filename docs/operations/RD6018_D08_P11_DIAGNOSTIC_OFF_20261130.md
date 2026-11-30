@@ -15,3 +15,9 @@ This provides a source-level **reviewed terminal diagnostic OFF execution route*
 ## Evidence
 
 Focused synthetic main-DESULF, research priority, P09 and P04 cohort: **67 tests PASS, 87 subtests PASS**, exit 0. Test covers reviewed exact P11 request entering the actual owner and its terminal OFF action, and rejects mismatched review/session/timestamp/Native data, missing independent reason, noncomparable windows and exhausted budgets. No node104, firmware, physical RD6018, external output or setpoint touched.
+
+## Existing-port physical OFF witness added
+
+The existing `ExecutionPort.execute_controller_actions()` now recognizes the owner-issued `p11_diagnostic_pause` marker and accepts *only* a terminal OFF-only batch. It dispatches the existing `request_verified_off_evidence()` owner (which requests Output OFF and then requires a **newer Native physical R18 callback**), and returns `p11_off_confirmed` only for `VerifiedOffEvidence`. Missing callback, rejected OFF, bad metadata or unauthorized ON/V/I intent cause the **existing session recovery guard to quarantine**. The application batch never reports a successful P11 OFF when this receipt is missing. This does not invent a separate physical executor, replace safety, or assert OFF from a command ACK.
+
+Virtual RD6018 FC06 R18=0 / Native callback tests verify accepted OFF, command-ACK without a post-OFF callback (quarantine even while simulated R18 is zero), and rejection of smuggled voltage/ON commands. Expanded current source/virtual cohort: **121 tests / 108 subtests PASS**, exit 0. No ESP firmware binary simulation or actual physical Output OFF performed. The request origin and executable reviewed budget admission remain open.

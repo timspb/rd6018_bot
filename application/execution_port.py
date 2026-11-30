@@ -73,6 +73,7 @@ class ControllerActionExecutionResult:
     final_targets_missing: bool = False
     desulf_current_verified: bool = False
     desulf_current_off_confirmed: bool = False
+    p11_off_confirmed: bool = False
 
 
 @dataclass(frozen=True)
@@ -737,6 +738,38 @@ class ExecutionPort:
         recipe_voltage_ceiling_v: float,
     ) -> ControllerActionExecutionResult:
         """Execute the controller's V/I/Output actions through the existing owner."""
+        if actions.get("p11_diagnostic_pause") is not None:
+            # This terminal P11 action has no setpoint/ON authority. Unlike
+            # ordinary OFF, it may report success only from an independently
+            # awaited post-command Native R18 witness, never an OFF ACK.
+            from application.operator_recovery_clearance import VerifiedOffEvidence
+            p11 = actions.get("p11_diagnostic_pause")
+            valid = (isinstance(p11, dict)
+                     and p11.get("action") == "TERMINAL_OFF_REVIEW"
+                     and p11.get("reason") == "desulfation_p11_diagnostic_off_review"
+                     and p11.get("automatic_resume") is False
+                     and p11.get("physical_off_proven") is False
+                     and actions.get("turn_off") is True
+                     and not any(key in actions for key in (
+                         "turn_on", "set_voltage", "set_current", "emergency_stop",
+                         "verified_enable_transition", "desulf_verified_current_reduction")))
+            evidence = None
+            try:
+                if valid:
+                    evidence = await self.request_verified_off_evidence()
+                else:
+                    await self.request_emergency_off()
+            except Exception:
+                pass
+            confirmed = valid and isinstance(evidence, VerifiedOffEvidence)
+            if not confirmed:
+                self.session_recovery_guard.quarantine(
+                    "desulf_p11_diagnostic_off_unconfirmed")
+            return ControllerActionExecutionResult(
+                enabled=None, final_verification_attempted=True,
+                final_verification_failed=not confirmed,
+                p11_off_confirmed=confirmed,
+            )
         if actions.get("desulf_verified_current_reduction") is not None:
             from application.desulf_verified_reduction import apply_verified_desulf_reduction
             receipt = await apply_verified_desulf_reduction(

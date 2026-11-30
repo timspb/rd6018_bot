@@ -2,6 +2,7 @@
 
 Synthetic research budgets and Native callbacks; not a physical OFF proof.
 """
+import asyncio
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -109,6 +110,70 @@ class P11DiagnosticPauseTests(unittest.TestCase):
         self.assertEqual(actions["p11_diagnostic_pause"]["physical_off_proven"], False)
         self.assertIn("TARGET_UNESTABLISHED", actions["log_event_sub"])
         self.assertIsNone(host._recovery_safe_wait)
+
+
+class P11ExistingPhysicalPortTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        from tools.rd6018_full_stack_dryrun import VirtualESP, build_port
+        self.esp = VirtualESP()
+        self.assertTrue(self.esp.arm_managed())
+        self.assertTrue(await self.esp.turn_on())
+        self.esp.commands.clear()
+        self.esp.rd.writes.clear()
+        self.port = build_port(self.esp, quarantine=False)
+        self.actions = {
+            "p11_diagnostic_pause": {
+                "action": "TERMINAL_OFF_REVIEW",
+                "reason": "desulfation_p11_diagnostic_off_review",
+                "automatic_resume": False,
+                "physical_off_proven": False,
+            },
+            "turn_off": True,
+        }
+
+    async def execute(self, actions=None):
+        return await self.port.execute_controller_actions(
+            self.actions if actions is None else actions,
+            await self.esp.get_all_live(),
+            max_stage_current_a=5., recipe_voltage_ceiling_v=17.,
+        )
+
+    async def test_native_r18_off_proof_after_real_port_output_command(self):
+        from application import execution_port as boundary
+        async def late_callback():
+            await asyncio.sleep(.01)
+            self.esp.publish()
+        task = asyncio.create_task(late_callback())
+        with patch.object(boundary, "NATIVE_OFF_EVIDENCE_TIMEOUT_S", .2):
+            result = await self.execute()
+        await task
+        self.assertTrue(result.p11_off_confirmed)
+        self.assertFalse(result.final_verification_failed)
+        self.assertFalse(self.port.session_recovery_guard.quarantined)
+        self.assertEqual(self.esp.rd.fc03(18), (0,))
+        self.assertEqual(self.esp.commands, ["OFF"])
+        self.assertEqual(self.esp.rd.writes, [(18, 0)])
+
+    async def test_unconfirmed_off_ack_quarantines_even_if_r18_zero(self):
+        from application import execution_port as boundary
+        # No Native callback newer than physical OFF completion.
+        with patch.object(boundary, "NATIVE_OFF_EVIDENCE_TIMEOUT_S", .005):
+            result = await self.execute()
+        self.assertFalse(result.p11_off_confirmed)
+        self.assertTrue(result.final_verification_failed)
+        self.assertTrue(self.port.session_recovery_guard.quarantined)
+        self.assertEqual(self.esp.rd.fc03(18), (0,))
+        self.assertEqual(self.esp.rd.writes, [(18, 0)])
+
+    async def test_p11_metadata_cannot_smuggle_on_or_setpoints(self):
+        malicious = dict(self.actions, turn_on=True, set_voltage=17.5)
+        with patch.object(self.port, "request_emergency_off", wraps=self.port.request_emergency_off):
+            result = await self.execute(malicious)
+        self.assertFalse(result.p11_off_confirmed)
+        self.assertTrue(self.port.session_recovery_guard.quarantined)
+        self.assertEqual(self.esp.rd.writes, [(18, 0)])
+        self.assertNotIn("ON", self.esp.commands)
+        self.assertNotIn("V", self.esp.commands)
 
 
 if __name__ == "__main__":

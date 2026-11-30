@@ -61,6 +61,13 @@ async def execute_controller_action_batch(
         final_targets_missing = execution.final_targets_missing
         final_verification_failed = execution.final_verification_failed
 
+    if actions.get("p11_diagnostic_pause") is not None:
+        if not execution.p11_off_confirmed:
+            # The existing recovery guard is quarantined by ExecutionPort.
+            # Never report a completed diagnostic OFF on command ACK alone.
+            raise RuntimeError("DESULF P11 diagnostic OFF lacks fresh Native R18 proof")
+        return None
+
     if actions.get("desulf_verified_current_reduction") is not None:
         if execution.desulf_current_verified:
             # The existing phase state is advanced only by the owner after
