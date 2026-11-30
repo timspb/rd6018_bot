@@ -168,6 +168,11 @@ async def _advance(identity,expected_revision,event,value, *, binding=None):
             if ledger.reviewed != (binding is not None):
                 raise ValueError("reservation must preserve reviewed ledger mode")
             if binding is not None:
+                # Native BEGIN is provenance only. Until the independent
+                # through-OFF/Storage/clock owner is accepted, it can NEVER
+                # spend a numerical exposure via the step-specific pathway.
+                if binding[2] is not None:
+                    raise ValueError("native_budget_physical_reservation_not_executable")
                 await _require_current_binding(db,ledger.plan,*binding)
                 from application.recovery_budget_binding import validate_reviewed_step_reservation
                 validate_reviewed_step_reservation(ledger,value,binding[1])

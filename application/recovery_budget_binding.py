@@ -82,9 +82,37 @@ async def check_budget_binding(plan: BudgetPlan, *, session_review: SessionServi
         if reviewed.bind(identity)!=plan:
             return deny("budget_plan_differs_from_review")
         if selected_native is not None:
-            # Existing native completion can enter unbounded Storage; a draft
-            # digest is not proof of exhaustive stage/budget coverage.
-            return deny("native_budget_phase_coverage_unestablished")
+            # BEGIN may durably record a *complete* immutable Native research
+            # plan, but it NEVER grants reserve/physical activation. The stage
+            # inventory is the existing Native owner inventory, not arbitrary
+            # labels supplied by a review. All physical proof remains HOLD.
+            from runtime.charge.strategy.native_budget_coverage import (
+                assess_native_budget_coverage,
+            )
+            coverage=assess_native_budget_coverage(reviewed)
+            if (coverage.missing_phase_ids or coverage.unexpected_phase_ids
+                    or coverage.incorrect_desulf_ids):
+                return deny("native_budget_phase_coverage_unestablished")
+            envelope=select_recipe_envelope(ChargeContext(
+                identity=record.identity,intent=record.intent,
+                condition=record.condition))
+            if (plan.program.domain.max_voltage_v>envelope.voltage_ceiling_v
+                    or plan.program.domain.max_current_a>max(
+                        envelope.main_current_limit_a,envelope.hv_current_limit_a)):
+                return deny("native_budget_program_outside_existing_envelope")
+            for phase in plan.phases:
+                hv=phase.phase_id in reviewed.desulfation_phase_ids
+                ceiling_v=envelope.voltage_ceiling_v if hv else envelope.main_voltage_ceiling_v
+                ceiling_i=envelope.hv_current_limit_a if hv else envelope.main_current_limit_a
+                if (phase.limits.domain.max_voltage_v>ceiling_v
+                        or phase.limits.domain.max_current_a>ceiling_i):
+                    return deny("native_budget_phase_outside_existing_envelope")
+                if hv and phase.limits.domain!=domain:
+                    return deny("native_budget_desulf_domain_mismatch")
+            # A complete plan still has unproven through-OFF, bounded Storage
+            # and execution binding. This is a journal provenance result only.
+            return BudgetBindingCheck(True,
+                "complete_reviewed_native_plan_source_only_not_executable")
         from runtime.charge.programs.recipe_preflight import inspect_recipe
         if not inspect_recipe(pinned).admissible_structure or pinned.steps[0]["action"]!="set":
             return deny("budget_recipe_unbounded_or_not_startable")

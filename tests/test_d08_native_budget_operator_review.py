@@ -113,6 +113,91 @@ class NativePlanReviewTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(review.detail,"numeric_domain_budget_not_executable")
         self.assertFalse(review.allowed)
 
+    async def test_complete_native_budget_begin_is_durable_but_cannot_reserve(self):
+        from runtime.charge.strategy.native_budget_coverage import ALL_PHASES
+        from runtime.charge.strategy.recovery_budget_ledger import (
+            BudgetIdentity,BudgetLedger,ElapsedBounds,PhaseLimits,
+            ExposureReservation,
+        )
+        from runtime.charge.evidence.service_assessment import SessionServiceReview
+        from application.recovery_budget_store import (
+            create_reviewed_budget,read_budget,reserve_reviewed_budget,
+        )
+        from application.start_service_review import review_automatic_start
+        from pb_domain import BatteryCondition
+        one=self.reviewed.phases[0]
+        complete=replace(self.reviewed,
+            phases=tuple(PhaseLimits(name,one.limits) for name in ALL_PHASES),
+            desulfation_phase_ids=("native:DESULFATION",))
+        saved=await self.record(budget_document=json.loads(json.dumps(asdict(complete))))
+        identity=BudgetIdentity("synthetic-native-session","battery",saved.review_id,
+                                "native:reviewed:1",self.selection.content_sha256)
+        binding=SessionServiceReview(saved.review_id,identity.session_id,
+                                     identity.battery_id,"recovery",identity.recipe_scope)
+        # Synthetic initial OFF is sufficient for a *provenance-only BEGIN*;
+        # no physical ON, exposure bounds or even executable reservation.
+        ledger=BudgetLedger(complete.bind(identity),
+            ElapsedBounds("synthetic-epoch",0.,0.,"synthetic initial monotonic origin"),
+            "synthetic initial OFF: never hardware evidence")
+        revision,stored=await create_reviewed_budget(ledger,
+            session_review=binding,selected_recipe=None,selected_native=self.selection)
+        self.assertEqual(revision,0)
+        self.assertTrue(stored.reviewed)
+        self.assertEqual(await read_budget(identity),(revision,stored))
+        with self.assertRaises((ValueError,TypeError)):
+            await create_reviewed_budget(ledger,session_review=binding,
+                selected_recipe=None,selected_native=self.selection)
+        proposal=ExposureReservation("native-attempt-one","native:MAIN",
+            ElapsedBounds("synthetic-epoch",1.,1.,"synthetic clock"),
+            20.,14.,1.,"synthetic:NOT-physical-bounds")
+        with self.assertRaisesRegex(ValueError,
+                                    "native_budget_physical_reservation_not_executable"):
+            await reserve_reviewed_budget(identity,0,proposal,
+                session_review=binding,selected_recipe=None,selected_native=self.selection)
+        self.assertEqual(await read_budget(identity),(0,stored))
+        start=await review_automatic_start(profile="EFB",capacity_ah=72.,
+            battery_id="battery",intent=ChargeIntent.RECOVERY,
+            condition=BatteryCondition.UNKNOWN,scope=identity.recipe_scope)
+        self.assertFalse(start.allowed)
+        self.assertEqual(start.detail,"numeric_domain_budget_not_executable")
+        self.assertEqual((await latest_service_review("battery")).review_id,saved.review_id)
+
+    async def test_native_begin_rejects_partial_or_superseded_plan(self):
+        from runtime.charge.strategy.native_budget_coverage import ALL_PHASES
+        from runtime.charge.strategy.recovery_budget_ledger import (
+            BudgetIdentity,BudgetLedger,ElapsedBounds,PhaseLimits,
+        )
+        from runtime.charge.evidence.service_assessment import SessionServiceReview
+        from application.recovery_budget_store import create_reviewed_budget
+        from application.recovery_budget_binding import check_budget_binding
+        one=self.reviewed.phases[0]
+        complete=replace(self.reviewed,
+            phases=tuple(PhaseLimits(name,one.limits) for name in ALL_PHASES),
+            desulfation_phase_ids=("native:DESULFATION",))
+        saved=await self.record(budget_document=json.loads(json.dumps(asdict(complete))))
+        identity=BudgetIdentity("synthetic-native-source-check","battery",saved.review_id,
+                                "native:reviewed:1",self.selection.content_sha256)
+        binding=SessionServiceReview(saved.review_id,identity.session_id,
+                                     identity.battery_id,"recovery",identity.recipe_scope)
+        def make_ledger(reviewed):
+            return BudgetLedger(reviewed.bind(identity),
+                ElapsedBounds("synthetic-epoch",0.,0.,"synthetic origin"),
+                "synthetic initial OFF, never physical")
+        incomplete=replace(complete,phases=complete.phases[:-1])
+        result=await check_budget_binding(incomplete.bind(identity),
+            session_review=binding,selected_recipe=None,selected_native=self.selection)
+        self.assertFalse(result.valid)
+        self.assertEqual(result.reason,"budget_plan_differs_from_review")
+        with self.assertRaisesRegex(ValueError,"budget_plan_differs_from_review"):
+            await create_reviewed_budget(make_ledger(incomplete),
+                session_review=binding,selected_recipe=None,selected_native=self.selection)
+        # The old review ID is no longer current: even a complete old plan
+        # cannot start a second provenance ledger.
+        await self.record(reviewed_at=103.)
+        with self.assertRaisesRegex(ValueError,"budget_review_not_current"):
+            await create_reviewed_budget(make_ledger(complete),
+                session_review=binding,selected_recipe=None,selected_native=self.selection)
+
     async def test_old_session_review_is_superseded_without_START(self):
         first=await self.record()
         self.assertNotEqual(first.review_id,self.original)
