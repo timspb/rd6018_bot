@@ -98,6 +98,30 @@ class ScientificOwnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("turn_on",actions)
         self.assertFalse(candidate["may_actuate"])
 
+    async def test_real_charge_tick_exposes_current_persisted_review_read_only(self):
+        fixture=DesulfResponseOwnerIntegrationTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        host=fixture.host(signal=RecoveryDecision.CONTINUE)
+        host._v2_trace_session_id=self.reviewed.binding.session_id
+        host._v2_battery_id=self.reviewed.binding.battery_id
+        host._service_review_binding=self.reviewed.binding
+        host._native_recipe_session_selection=self.reviewed.selection
+        status={"source":"CURRENT_REVIEW_AND_BUDGET_SQLITE",
+                "status":"REVIEWED_ONLY","reason":"source_only",
+                "may_actuate":False,"next_numeric_exposure_authorized":False}
+        with patch("application.charge_session_tick.time.time",return_value=10100.),patch(
+                "application.desulf_persisted_review_source.inspect_current_desulf_review",
+                new=unittest.mock.AsyncMock(return_value=status)):
+            actions=await run_charge_session_tick(host,voltage=16.3,
+                current=.5,temp_ext=25.,is_cv=True,ah=12.,
+                output_is_on=True,is_cc=False)
+        self.assertEqual(actions["desulf_persisted_review"],status)
+        self.assertEqual(actions["recovery_shadow"]["trace_point"][
+            "desulf_persisted_review"],status)
+        self.assertNotIn("set_voltage",actions)
+        self.assertNotIn("turn_on",actions)
+
     async def asyncTearDown(self):
         import database
         await database.close_db()

@@ -605,6 +605,14 @@ async def _run_charge_session_tick_body(
             target_before=target_before, is_cv=is_cv and main_cv_eligible is not False,
             output_is_on=output_is_on, actions=actions,
         )
+        if (stage_before == host.STAGE_DESULFATION
+                and getattr(host,"_service_review_binding",None) is not None):
+            # Current append-only review + existing budget journal: advisory
+            # only; never grant a numerical Native action or extra exposure.
+            from application.desulf_persisted_review_source import inspect_current_desulf_review
+            persisted_science = await inspect_current_desulf_review(host)
+            if persisted_science is not None:
+                actions["desulf_persisted_review"] = persisted_science
         mix_objective=None
         if (stage_before == host.STAGE_MAIN
                 and getattr(host,"battery_type",None) in {"Ca/Ca","EFB"}):
@@ -656,6 +664,8 @@ async def _run_charge_session_tick_body(
             ah=ah,
             output_is_on=output_is_on,
         ))
+        if stage_before == host.STAGE_DESULFATION and isinstance(actions.get("desulf_persisted_review"), dict):
+            trace_point["desulf_persisted_review"] = actions["desulf_persisted_review"]
         if stage_before == host.STAGE_DESULFATION and isinstance(actions.get("desulf_scientific_candidate"), dict):
             trace_point["desulf_scientific_candidate"] = actions["desulf_scientific_candidate"]
         if stage_before == host.STAGE_DESULFATION and isinstance(actions.get("desulf_workpoint"), dict):
