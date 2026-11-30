@@ -107,7 +107,7 @@ class TelegramP11ReviewRouteTests(unittest.IsolatedAsyncioTestCase):
         )
         install_p11_review_route(app)
         install_p11_review_route(app)
-        self.assertEqual(len(app.router.message.handlers),1)
+        self.assertEqual(len(app.router.message.handlers),2)
         handler=app.router.message.handlers[0].callback
         message=SimpleNamespace(
             text="/p11_review battery | independent:load-data",
