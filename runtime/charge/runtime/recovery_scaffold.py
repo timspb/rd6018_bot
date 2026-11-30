@@ -42,6 +42,7 @@ logger = logging.getLogger("rd6018.charge.recovery_runtime")
 def apply_desulfation_authority_tick(
     host: Any, *, timestamp_s: float, voltage: float, current: float,
     temp: float, ah: float, actions: Dict[str, Any], record: Any = None,
+    exposure: dict | None = None,
 ) -> Any:
     """Own bounded DESULFATION completion decision and typed-effect dispatch."""
     from runtime.charge.decisions import AuthorityAction, AuthorityDecision
@@ -93,6 +94,73 @@ def apply_desulfation_authority_tick(
             current=current, temp=temp, ah=ah, reason=decision.reason,
         )
         return AuthorityDecision(AuthorityAction.STOP_AND_DIAGNOSE, decision.reason)
+    if decision.action == DesulfationAction.CONTINUE and not any(
+        key in actions for key in ("set_voltage", "set_current", "turn_on",
+                                   "turn_off", "emergency_stop")
+    ):
+        # Optional P09 reduction only. The immutable pinned native recipe is
+        # checked every time; no other controller can invent an alternative.
+        from runtime.charge.evidence.service_assessment import SessionServiceReview
+        from runtime.charge.strategy.desulf_workpoint import (
+            WorkpointAction, decide_lower_current,
+        )
+        review = getattr(host, "_service_review_binding", None)
+        selection = getattr(host, "_native_recipe_session_selection", None)
+        if (isinstance(review, SessionServiceReview)
+                and review.session_id == getattr(host, "_v2_trace_session_id", None)
+                and review.battery_id == getattr(host, "_v2_battery_id", None)
+                and selection is not None
+                and review.scope == f"native:{selection.name}:{selection.version}"):
+            try:
+                _, original_i = host._desulf_target(temp)
+                workpoint = decide_lower_current(
+                    exposure=exposure, pinned_parameters=params,
+                    capacity_ah=host.ah_capacity,
+                    original_current_a=original_i,
+                    profile=host.battery_type,
+                    intent=getattr(host._v2_intent, "value", host._v2_intent),
+                    current_stage="DESULFATION",
+                )
+                actions["desulf_workpoint"] = workpoint.metadata()
+                if (workpoint.action is WorkpointAction.REVIEW
+                        or workpoint.reason in {
+                            "p09_native_window_unqualified",
+                            "p09_native_fields_missing",
+                            "p09_native_setpoint_missing",
+                        } and "cc_boundary_v" in params):
+                    from runtime.charge.runtime.stop_diagnose import apply_stop_and_diagnose
+                    apply_stop_and_diagnose(
+                        host, actions=actions, now=timestamp_s,
+                        voltage=voltage, current=current, temp=temp, ah=ah,
+                        reason="desulfation_adaptive_evidence_invalid",
+                    )
+                    return AuthorityDecision(
+                        AuthorityAction.STOP_AND_DIAGNOSE,
+                        "desulfation_adaptive_evidence_invalid")
+                if workpoint.action is WorkpointAction.LOWER_CURRENT:
+                    # The existing ExecutionPort must independently prove
+                    # the *new* Native Iset after the physical setter; it
+                    # handles ambiguity by requesting emergency OFF.
+                    actions["set_current"] = workpoint.current_a
+                    actions["desulf_verified_current_reduction"] = {
+                        "session_id": review.session_id,
+                        "battery_id": review.battery_id,
+                        "stage": host.STAGE_DESULFATION,
+                        "target_current_a": workpoint.current_a,
+                        "original_current_a": original_i,
+                        "recipe_scope": review.scope,
+                    }
+            except Exception:
+                logger.exception("DESULF pinned P09 workpoint evaluation failed")
+                # An opt-in P09 plan may not fall back to unverified HV.
+                from runtime.charge.runtime.stop_diagnose import apply_stop_and_diagnose
+                apply_stop_and_diagnose(
+                    host, actions=actions, now=timestamp_s, voltage=voltage,
+                    current=current, temp=temp, ah=ah,
+                    reason="desulfation_adaptive_evidence_invalid",
+                )
+                return AuthorityDecision(
+                    AuthorityAction.STOP_AND_DIAGNOSE, "desulfation_adaptive_evidence_invalid")
     if decision.action == DesulfationAction.COMPLETE_TO_SAFE_WAIT:
         target_v, target_i = host._main_target(temp)
         if not complete_desulfation_to_safe_wait(

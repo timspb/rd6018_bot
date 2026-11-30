@@ -66,10 +66,47 @@ def desulfation_duration_seconds() -> float:
     return float(DESULFATION_DURATION_HOURS.default) * 3600.0
 
 
+
+
+# Opt-in D12.10/P09 native-recipe fields. Zero is an INACTIVE
+# documentation/metadata default, NOT a recommended numeric setting.
+# Both must be explicitly pinned to a reviewed Ca/Ca or EFB recovery
+# recipe; an unknown model never inherits these research values.
+DESULF_CC_BOUNDARY_V = VariableSpec(
+    key="charge.desulfation.cc_boundary_v",
+    default=0.0,
+    value_type=float,
+    unit="V",
+    description="Reviewed measured CC voltage boundary for one lower-current alternative; zero disables.",
+    owner="runtime.charge.strategy.desulfation",
+    provenance="D12.10/P09, exact battery/method-specific source required",
+    override_policy=OverridePolicy.CONFIG_FILE,
+    change_effect=ChangeEffect.RESTART_REQUIRED,
+    minimum=0.0,
+    maximum=17.5,
+)
+
+DESULF_LOWER_CURRENT_C_RATE = VariableSpec(
+    key="charge.desulfation.lower_current_c_rate",
+    default=0.0,
+    value_type=float,
+    unit="C",
+    description="Reviewed one-way lower-current alternative, never a new voltage or current increase.",
+    owner="runtime.charge.strategy.desulfation",
+    provenance="D12.10/P09, exact battery/method-specific source required",
+    override_policy=OverridePolicy.CONFIG_FILE,
+    change_effect=ChangeEffect.RESTART_REQUIRED,
+    minimum=0.0,
+    maximum=0.10,
+)
+
+
 __all__ = [
     "DESULFATION_BASE_VOLTAGE_V",
     "DESULFATION_CURRENT_C_RATE",
     "DESULFATION_DURATION_HOURS",
     "DESULFATION_MIN_CURRENT_A",
+    "DESULF_CC_BOUNDARY_V",
+    "DESULF_LOWER_CURRENT_C_RATE",
     "desulfation_duration_seconds",
 ]

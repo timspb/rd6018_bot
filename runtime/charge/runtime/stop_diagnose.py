@@ -57,7 +57,8 @@ def build_stop_diagnose_effect(value: StopDiagnoseInput) -> StopDiagnoseEffect:
             "notify": (
                 "<b>🛑 V2 остановил автоматическую эскалацию.</b>\n"
                 f"Причина: <code>{value.reason}</code>.\n"
-                "Выход выключен; требуется оценка графика/АКБ перед новым HV-этапом."
+                "Запрошен Output OFF; фактическое отключение подтверждается отдельно по Native. "
+                "Нужна оценка графика/АКБ перед новым HV-этапом."
             ),
             "log_event": "V2_STOP_DIAGNOSE",
         }),
@@ -80,6 +81,7 @@ def apply_stop_diagnose_effect(
         "main_tail_mix_objective_unestablished": TerminationReason.TARGET_UNESTABLISHED,
         "main_telemetry_invalid": TerminationReason.DATA_INVALID,
         "desulfation_data_invalid": TerminationReason.DATA_INVALID,
+        "desulfation_adaptive_evidence_invalid": TerminationReason.DATA_INVALID,
         "desulfation_safety_stop": TerminationReason.SAFETY_STOP,
         "desulfation_budget_exhausted": TerminationReason.LIMIT_STOP,
         "desulfation_response_unestablished": TerminationReason.TARGET_UNESTABLISHED,

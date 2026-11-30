@@ -61,6 +61,17 @@ async def execute_controller_action_batch(
         final_targets_missing = execution.final_targets_missing
         final_verification_failed = execution.final_verification_failed
 
+    if actions.get("desulf_verified_current_reduction") is not None:
+        if execution.desulf_current_verified:
+            # The existing phase state is advanced only by the owner after
+            # independent Native post-write acknowledgement. No new journal.
+            controller._phase_current_limit = float(actions["set_current"])
+            return None
+        if execution.desulf_current_off_confirmed:
+            controller.stop(clear_session=False)
+            return False
+        raise RuntimeError("DESULF P09 setter uncertain; physical OFF not confirmed")
+
     if actions.get("turn_on") and not enabled:
         logger.warning("Controller Output ON request was not verified; stage commit withheld")
     if final_targets_missing:

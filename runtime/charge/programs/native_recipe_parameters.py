@@ -61,6 +61,11 @@ def native_recipe_parameters(recipe_id: str, *, include_retired: bool = False) -
             safe_wait_variables.SAFE_WAIT_MAX_HOURS,
             safe_wait_variables.SAFE_WAIT_TARGET_MARGIN_V,
         ))
+    if profile in {"Ca/Ca", "EFB"} and entry.intent in {"recovery", "conditioning"}:
+        specs.extend((
+            desulfation_variables.DESULF_CC_BOUNDARY_V,
+            desulfation_variables.DESULF_LOWER_CURRENT_C_RATE,
+        ))
     if profile == "EFB" and entry.intent in {"recovery", "conditioning"}:
         from runtime.charge.evidence.recovery_plateau_variables import ALL
         specs.extend(ALL)

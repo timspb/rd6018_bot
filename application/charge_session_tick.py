@@ -610,7 +610,7 @@ async def _run_charge_session_tick_body(
                     is_cv=bool(is_cv),
                     is_cc=resolved_is_cc,
                     actions=actions,
-                    output_is_on=output_is_on,
+                    output_is_on=output_is_on, recovery_exposure=recovery_exposure,
                 )
         else:
             host._trace_lifecycle.observe_disagreement(record, stage=stage_before)
@@ -637,6 +637,10 @@ async def _run_charge_session_tick_body(
             ah=ah,
             output_is_on=output_is_on,
         ))
+        if stage_before == host.STAGE_DESULFATION and isinstance(actions.get("desulf_workpoint"), dict):
+            # This is a *proposal* at observation time, never proof that a
+            # physical setter completed. The ExecutionPort owns its ACK.
+            trace_point["desulf_workpoint"] = actions["desulf_workpoint"]
         if stage_before == host.STAGE_DESULFATION and isinstance(actions.get("desulf_response"), dict):
             # The same already-accepted stage decision is visible in the
             # existing trace; this is not an extra journal or observer.

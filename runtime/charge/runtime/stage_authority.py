@@ -42,6 +42,7 @@ def apply_authoritative_stage_tick(
     is_cc: bool,
     actions: Dict[str, Any],
     output_is_on: Optional[Any] = None,
+    recovery_exposure: Optional[dict] = None,
     decision_veto: Optional[Callable[[AuthorityDecision], Optional[AuthorityDecision]]] = None,
 ) -> Optional[AuthorityDecision]:
     """Dispatch an admitted stage tick without owning stage policy or hardware."""
@@ -54,7 +55,7 @@ def apply_authoritative_stage_tick(
         return apply_desulfation_authority_tick(
             host, timestamp_s=timestamp_s, voltage=voltage,
             current=current, temp=temp, ah=ah, actions=actions,
-            record=record,
+            record=record, exposure=recovery_exposure,
         )
 
     if (

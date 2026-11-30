@@ -468,7 +468,8 @@ class ManagedChargeController:
         params = native_target_parameters(self, "DESULFATION")
         target = select_desulfation_target(
             capacity_ah=float(self.ah_capacity),
-            **{key: value for key, value in params.items() if key != "duration_hours"},
+            **{key: value for key, value in params.items()
+               if key in {"base_voltage_v", "current_c_rate"}},
         )
         result = (
             self._apply_temperature_compensation(target.voltage_v, temp_c),

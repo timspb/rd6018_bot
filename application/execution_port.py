@@ -71,6 +71,8 @@ class ControllerActionExecutionResult:
     final_verification_attempted: bool = False
     final_verification_failed: bool = False
     final_targets_missing: bool = False
+    desulf_current_verified: bool = False
+    desulf_current_off_confirmed: bool = False
 
 
 @dataclass(frozen=True)
@@ -735,6 +737,25 @@ class ExecutionPort:
         recipe_voltage_ceiling_v: float,
     ) -> ControllerActionExecutionResult:
         """Execute the controller's V/I/Output actions through the existing owner."""
+        if actions.get("desulf_verified_current_reduction") is not None:
+            from application.desulf_verified_reduction import apply_verified_desulf_reduction
+            receipt = await apply_verified_desulf_reduction(
+                self, actions, max_stage_current_a=max_stage_current_a)
+            off = receipt.off_confirmed
+            if not receipt.verified and not off and not receipt.containment_attempted:
+                # A successful OFF command/ACK is not independent physical
+                # R18 evidence. Retain UNKNOWN unless the existing Native
+                # clearance owner verifies a *post-command* OFF callback.
+                from application.desulf_off_containment import contain_and_confirm_existing_port
+                off = await contain_and_confirm_existing_port(self)
+            if not receipt.verified and not off:
+                self.session_recovery_guard.quarantine("desulf_p09_current_unconfirmed_off")
+            return ControllerActionExecutionResult(
+                enabled=None, final_verification_attempted=True,
+                final_verification_failed=not receipt.verified,
+                desulf_current_verified=receipt.verified,
+                desulf_current_off_confirmed=off,
+            )
         if self._recovery_quarantined():
             if actions.get("turn_off"):
                 await self.request_verified_off()

@@ -104,6 +104,11 @@ def require_supported_native_execution(draft: NativeRecipeDraft) -> None:
             "charge.main.standard_tail_hold_hours",
             "charge.main.standard_max_recovery_attempts",
         })
+    if entry.profile in {"Ca/Ca", "EFB"} and entry.intent in {"recovery", "conditioning"}:
+        allowed.update({
+            "charge.desulfation.cc_boundary_v",
+            "charge.desulfation.lower_current_c_rate",
+        })
     if entry.profile == "EFB" and entry.intent in {"recovery", "conditioning"}:
         from runtime.charge.evidence.recovery_plateau_variables import ALL
         allowed.update(spec.key for spec in ALL)
@@ -128,6 +133,21 @@ def require_supported_native_execution(draft: NativeRecipeDraft) -> None:
             "native recipe parameters are not yet wired to production: "
             + ", ".join(sorted(unsupported))
         )
+    adaptation = {"charge.desulfation.cc_boundary_v",
+                  "charge.desulfation.lower_current_c_rate"}
+    if any(overrides.get(key, 0.0) > 0 for key in adaptation):
+        # A single explicit zero is an inert editor-default value, not
+        # partial P09 activation. Only positive workpoint settings require
+        # an atomic complete reviewed tuple before native START.
+        required = adaptation | {"charge.desulfation.current_c_rate",
+                                 "charge.desulfation.base_voltage_v"}
+        if not required <= overrides.keys():
+            raise ValueError("P09 requires pinned initial U/I and lower-current boundary")
+        if not (0 < overrides["charge.desulfation.lower_current_c_rate"]
+                < overrides["charge.desulfation.current_c_rate"]
+                and 0 < overrides["charge.desulfation.cc_boundary_v"]
+                <= overrides["charge.desulfation.base_voltage_v"]):
+            raise ValueError("P09 lower-current workpoint invalid or unbounded")
     if overrides.get("charge.main.current_c_rate", 0.0) > 0.10:
         raise ValueError("native MAIN current must not exceed 0.1C")
 
@@ -213,6 +233,8 @@ def native_target_parameters(host: Any, stage: str) -> dict[str, float]:
                 ("charge.desulfation.base_voltage_v", "base_voltage_v"),
                 ("charge.desulfation.current_c_rate", "current_c_rate"),
                 ("charge.desulfation.duration_hours", "duration_hours"),
+                ("charge.desulfation.cc_boundary_v", "cc_boundary_v"),
+                ("charge.desulfation.lower_current_c_rate", "lower_current_c_rate"),
             )
             if key in values
         }
