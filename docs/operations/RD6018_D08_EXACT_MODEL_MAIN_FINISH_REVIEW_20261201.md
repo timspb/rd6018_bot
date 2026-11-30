@@ -19,3 +19,6 @@
 ## Незакрытая функциональная граница
 
 Это решение определяет необходимость модельного FINISH, но **не реализует отдельную исполняемую стадию FINISH с числовым профилем**. Требуется отдельный manufacturer-reviewed finite numeric procedure с явными voltage/current/duration/end/temperature ceilings, интеграция в текущий stage owner и полный BOT+ESP dry-run до реального деплоя. При отсутствии независимых manufacturer требований нельзя выводить безопасность повышенного напряжения только из химии аккумулятора. Native numeric RECOVERY RESERVE и BW600/XH physical A1–A7 remain HOLD. Node104, HA, ESP, RD6018, BW600, XH не изменялись.
+
+
+2026-12-01 follow-up: The same exact-model FINISH source is also attached to the existing NORMAL terminal service_followup completion receipt on an independently accepted MAIN electrical endpoint. The original turn_off/persistence are preserved. A real charge tick with a synthetic completion owner validates trace + receipt identity and no new turn_on/set_voltage. Focused 8 PASS/6 subtests; not a new FINISH executor.

@@ -709,6 +709,12 @@ async def _run_charge_session_tick_body(
                 # Keep the existing UI support snapshot aligned with the same
                 # endpoint trace; never introduce a second display cache.
                 host._main_endpoint_latest = trace_point["main_endpoint"]
+                if (isinstance(actions.get("service_followup"), dict)
+                        and trace_point["main_endpoint"].get("electrical_profile_complete") is True):
+                    # Enrich the original completion receipt; do not replace
+                    # the original terminal OFF or its persisted reason.
+                    actions["service_followup"]["model_finish_review"] = (
+                        trace_point["main_endpoint"]["model_finish"])
             except Exception:
                 logger.exception("MAIN endpoint display analysis unavailable")
                 host._main_endpoint_latest = None
