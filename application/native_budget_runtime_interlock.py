@@ -32,12 +32,15 @@ def _bound_native_recovery(controller: Any):
     native=getattr(controller, "_native_recipe_session_selection", None)
     if not isinstance(review,SessionServiceReview):
         return None
-    # Any explicitly bound Native review is checked. An inconsistent intent
-    # must not suppress the check and masquerade as an unbound ordinary run.
+    # Review scope is not a trusted selector for *whether* to check safety.
+    # A restored Native selection with a corrupted/non-native review scope
+    # must fail identity matching, not masquerade as an ordinary session.
+    # Real unbound step recipes remain outside this Native-specific guard.
+    if isinstance(native,NativeRecipeSessionSelection):
+        return review,native
     if not isinstance(review.scope,str) or not review.scope.startswith("native:"):
         return None
-    # Missing/malformed native selection must fail closed instead of silently
-    # becoming an ordinary unreviewed route for a bound native session.
+    # Missing/malformed native selection fails closed for bound Native scope.
     return review,native
 
 

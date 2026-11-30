@@ -208,6 +208,29 @@ class NativeBudgetRuntimeInterlockTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(decision.block)
         self.assertEqual(decision.reason,"native_runtime_intent_mismatch")
 
+    async def test_corrupted_native_review_scope_cannot_become_unbound_ordinary(self):
+        # Prior code used the possibly corrupted scope to decide if any
+        # runtime review was needed. Physical owner must reject that bypass.
+        from application.execution_intent.models import ExecutionIntent,SafetyContext
+        from application import execution_port as port_module
+        self.controller._service_review_binding=replace(self.binding,
+            scope="step:synthetic:1")
+        decision=await inspect_native_runtime_disposition(self.controller)
+        self.assertTrue(decision.block)
+        self.assertEqual(decision.reason,"native_runtime_binding_mismatch")
+        self.port.app.charge_controller=self.controller
+        with patch.object(port_module,"NATIVE_OFF_EVIDENCE_TIMEOUT_S",.005):
+            result=await self.port.enable(
+                ExecutionIntent(14.5,1.0,"AUTO_START","synthetic:native",
+                                SafetyContext()),
+                identity=SimpleNamespace(session_id="session-a",trace_id="trace-a"),
+                recipe_voltage_ceiling_v=17.)
+        self.assertFalse(result.accepted)
+        self.assertIn("native_runtime_binding_mismatch",result.reason)
+        self.assertEqual(self.esp.rd.writes,[(18,0)])
+        self.assertEqual(self.esp.commands,["OFF"])
+        self.assertTrue(self.port.session_recovery_guard.quarantined)
+
     async def test_native_binding_with_invalid_intent_cannot_bypass(self):
         self.controller._service_review_binding=replace(self.binding,intent="normal")
         decision=await inspect_native_runtime_disposition(self.controller)
