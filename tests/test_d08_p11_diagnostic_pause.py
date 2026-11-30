@@ -173,6 +173,7 @@ class P11ExistingPhysicalPortTests(unittest.IsolatedAsyncioTestCase):
             result = await self.execute()
         await task
         self.assertTrue(result.p11_off_confirmed)
+        self.assertTrue(result.p11_off_evidence_id.startswith("execution-port-off:"))
         self.assertFalse(result.final_verification_failed)
         self.assertFalse(self.port.session_recovery_guard.quarantined)
         self.assertEqual(self.esp.rd.fc03(18), (0,))
@@ -189,6 +190,52 @@ class P11ExistingPhysicalPortTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.port.session_recovery_guard.quarantined)
         self.assertEqual(self.esp.rd.fc03(18), (0,))
         self.assertEqual(self.esp.rd.writes, [(18, 0)])
+
+    async def test_application_records_verified_off_only_after_native_witness(self):
+        import logging
+        from application.controller_action_execution import execute_controller_action_batch
+        from application import execution_port as boundary
+        events = []
+        async def late_callback():
+            await asyncio.sleep(.01)
+            self.esp.publish()
+        tick = asyncio.create_task(late_callback())
+        with patch.object(boundary, "NATIVE_OFF_EVIDENCE_TIMEOUT_S", .2):
+            result = await execute_controller_action_batch(
+                self.actions, await self.esp.get_all_live(),
+                execution_port=self.port,
+                controller=SimpleNamespace(current_stage="Done"),
+                battery_v=14.1, current=.8, temp=25., ah=3.,
+                max_stage_current_a=5., recipe_voltage_ceiling_v=17.,
+                notify=lambda *a, **k: None,
+                log_event=lambda *a: events.append(a),
+                logger=logging.getLogger("synthetic:p11"))
+        await tick
+        self.assertIsNone(result)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0][0], "Done")
+        self.assertIn("P11_DIAGNOSTIC_OFF_CONFIRMED", events[0][-1])
+        self.assertIn("execution-port-off:", events[0][-1])
+        self.assertEqual(self.esp.rd.writes, [(18, 0)])
+
+    async def test_application_does_not_log_unverified_off(self):
+        import logging
+        from application.controller_action_execution import execute_controller_action_batch
+        from application import execution_port as boundary
+        events = []
+        with patch.object(boundary, "NATIVE_OFF_EVIDENCE_TIMEOUT_S", .005):
+            with self.assertRaises(RuntimeError):
+                await execute_controller_action_batch(
+                    self.actions, await self.esp.get_all_live(),
+                    execution_port=self.port,
+                    controller=SimpleNamespace(current_stage="Done"),
+                    battery_v=14.1, current=.8, temp=25., ah=3.,
+                    max_stage_current_a=5., recipe_voltage_ceiling_v=17.,
+                    notify=lambda *a, **k: None,
+                    log_event=lambda *a: events.append(a),
+                    logger=logging.getLogger("synthetic:p11"))
+        self.assertEqual(events, [])
+        self.assertTrue(self.port.session_recovery_guard.quarantined)
 
     async def test_p11_metadata_cannot_smuggle_on_or_setpoints(self):
         malicious = dict(self.actions, turn_on=True, set_voltage=17.5)

@@ -66,6 +66,14 @@ async def execute_controller_action_batch(
             # The existing recovery guard is quarantined by ExecutionPort.
             # Never report a completed diagnostic OFF on command ACK alone.
             raise RuntimeError("DESULF P11 diagnostic OFF lacks fresh Native R18 proof")
+        # Only the existing output owner can emit this *post-physical* witness.
+        # The earlier stage STOP event says merely OFF requested. Preserve a
+        # distinguishable positive result in the existing operator journal.
+        witness = execution.p11_off_evidence_id
+        if not isinstance(witness, str) or not witness.startswith("execution-port-off:"):
+            raise RuntimeError("DESULF P11 OFF receipt identity unavailable")
+        log_event(controller.current_stage, battery_v, current, temp, ah,
+                  f"P11_DIAGNOSTIC_OFF_CONFIRMED | witness={witness}")
         return None
 
     if actions.get("desulf_verified_current_reduction") is not None:

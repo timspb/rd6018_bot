@@ -74,6 +74,7 @@ class ControllerActionExecutionResult:
     desulf_current_verified: bool = False
     desulf_current_off_confirmed: bool = False
     p11_off_confirmed: bool = False
+    p11_off_evidence_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -769,6 +770,7 @@ class ExecutionPort:
                 enabled=None, final_verification_attempted=True,
                 final_verification_failed=not confirmed,
                 p11_off_confirmed=confirmed,
+                p11_off_evidence_id=(evidence.transaction_id if confirmed else None),
             )
         if actions.get("desulf_verified_current_reduction") is not None:
             from application.desulf_verified_reduction import apply_verified_desulf_reduction
