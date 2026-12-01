@@ -207,6 +207,36 @@ class ServiceProgramTelegramTests(unittest.IsolatedAsyncioTestCase):
         await self.app.router.callbacks["battery_program_choice"](menu)
         menu.message.answer.assert_not_awaited()
 
+    async def test_service_rest_button_reads_existing_journal_without_actuation(self):
+        from application.service_relaxation_query import LatestRelaxationSummary
+        from runtime.ui.telegram.service_program_route import service_goal_markup
+        markup=service_goal_markup(
+            chosen_goal="normal",assessment_strategy="ORDINARY_CHARGE")
+        actions=[b.callback_data for row in markup.inline_keyboard for b in row]
+        self.assertIn("battery_service:rest",actions)
+        record=LatestRelaxationSummary(
+            self.identity.battery_id,"EFB","closed","DONE",18,
+            1200.,-0.8,None)
+        self.assertFalse(record.qualified_capacity_rest)
+        with patch("application.service_relaxation_query.latest_relaxation_by_battery",
+                   new=AsyncMock(return_value=record)) as db_read:
+            call=SimpleNamespace(
+                data="battery_service:rest",
+                from_user=SimpleNamespace(id=32954),answer=AsyncMock(),
+                message=SimpleNamespace(answer=AsyncMock()))
+            await self.app.router.callbacks["battery_program_choice"](call)
+            db_read.assert_awaited_once_with(self.identity.battery_id)
+            response=call.message.answer.await_args.args[0]
+            self.assertIn("5–15 мин",response)
+            self.assertIn("-0.800 мВ/мин",response)
+            self.assertIn("непрерывной изоляции",response)
+            self.assertNotIn("physical_start_authorized",response)
+            self.assertNotIn("v2_battery_start",[
+                b.callback_data
+                for row in call.message.answer.await_args.kwargs[
+                    "reply_markup"].inline_keyboard for b in row])
+            call.answer.assert_awaited_once()
+
     async def test_no_selected_battery_does_not_request_raw_ids(self):
         msg=SimpleNamespace(text="/battery_program normal",
             from_user=SimpleNamespace(id=321),answer=AsyncMock())

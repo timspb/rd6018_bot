@@ -72,4 +72,33 @@ def format_service_program_preview(
     )
 
 
-__all__ = ["format_service_program_preview"]
+def format_relaxation_summary(summary) -> str:
+    """Plain observed voltage decay, never model-specific qualified REST."""
+    from application.service_relaxation_query import LatestRelaxationSummary
+    if summary is None:
+        return ("<b>Диагностический отдых</b>\n"
+                "В журнале выбранной АКБ пока нет наблюдений после OFF.\n"
+                "Это не подтверждает и не опровергает полный заряд.")
+    if not isinstance(summary, LatestRelaxationSummary):
+        raise ValueError("typed_relaxation_summary_required")
+    spans = []
+    for label, measured in (
+        ("5–15 мин",summary.early_slope_mv_min),
+        ("15–60 мин",summary.late_slope_mv_min),
+    ):
+        spans.append(
+            f"{label}: {measured:+.3f} мВ/мин" if measured is not None
+            else f"{label}: недостаточно измерений")
+    return (
+        f"<b>Наблюдения после OFF</b> · {escape(summary.battery_id)}\n"
+        f"Профиль: {escape(summary.profile)}; "
+        f"точек: {summary.sample_count}; "
+        f"наблюдалось: {summary.observed_span_s/60:.1f} мин\n"
+        + "\n".join(spans) + "\n"
+        "Это пассивные наблюдения напряжения в SAFE_WAIT, "
+        "а не подтверждение непрерывной изоляции, полного заряда, "
+        "сопоставимого отдыха для CAPACITY или стратификации."
+    )
+
+
+__all__ = ["format_service_program_preview","format_relaxation_summary"]

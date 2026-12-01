@@ -48,6 +48,10 @@ def service_goal_markup(*, chosen_goal: str | None = None,
         rows.append([InlineKeyboardButton(
             text="Текущая проверенная пара ёмкости Qout",
             callback_data="battery_service:history")])
+    if chosen_goal in GOALS:
+        rows.append([InlineKeyboardButton(
+            text="Наблюдения отдыха после OFF",
+            callback_data="battery_service:rest")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -125,7 +129,7 @@ def install_service_program_route(app: Any):
                         "Выберите цель обслуживания выбранной АКБ.",
                         reply_markup=service_goal_markup(), parse_mode=None)
                 return
-            if goal in ("inspect","history"):
+            if goal in ("inspect","history","rest"):
                 record=selected_battery_for_user(uid)
                 if record is None:
                     await call.message.answer(
@@ -141,19 +145,29 @@ def install_service_program_route(app: Any):
                             app=app,battery_id=record.identity.battery_id)
                         rendered=render_initial_service_assessment(
                             record.identity.battery_id,assessment)
-                    else:
+                    elif goal == "history":
                         from battery_registry import latest_service_review
                         from runtime.ui.telegram.service_assessment_view import (
                             render_capacity_pair_summary,
                         )
                         reviewed=await latest_service_review(record.identity.battery_id)
                         rendered=render_capacity_pair_summary(reviewed)
+                    else:
+                        from application.service_relaxation_query import (
+                            latest_relaxation_by_battery,
+                        )
+                        from runtime.ui.telegram.service_program_view import (
+                            format_relaxation_summary,
+                        )
+                        record_rest=await latest_relaxation_by_battery(
+                            record.identity.battery_id)
+                        rendered=format_relaxation_summary(record_rest)
                 except (ValueError, KeyError, OSError):
                     rendered="Проверенные данные недоступны; измерение не создавалось."
                 await call.message.answer(rendered,parse_mode="HTML",
                                           reply_markup=service_goal_markup(
-                                              chosen_goal="diagnostic" if goal=="inspect"
-                                              else "capacity"))
+                                              chosen_goal="capacity" if goal=="history"
+                                              else "diagnostic"))
                 return
             if goal not in GOALS:
                 return
