@@ -51,6 +51,12 @@ class ServiceModules:
             raise ValueError("service_composition_residual_is_separate_diagnostic")
         if self.post_capacity is not None and self.treatment_reference is None:
             raise ValueError("post_treatment_capacity_requires_treatment_selection")
+        # A proposed matched Qout comparison must be physically comparable at
+        # construction time, not discover a different CC/cutoff at DB commit.
+        if (self.baseline_capacity is not None
+                and self.post_capacity is not None
+                and self.baseline_capacity != self.post_capacity):
+            raise ValueError("service_composition_matched_capacity_program_required")
         if self.residual_diagnostic is not None and self.treatment_reference is not None:
             raise ValueError("residual_diagnostic_not_a_treatment_baseline")
         if self.final_charge_reference and self.retirement_reference:

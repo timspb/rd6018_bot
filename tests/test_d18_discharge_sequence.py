@@ -142,6 +142,8 @@ class DischargeSequenceTests(unittest.TestCase):
         self.assertEqual(first.cursor.completed_discharge_sessions,
                          (CAPACITY_TICK.attempt.session_id,))
         recovery=take(first.cursor,treatment_reviewed=True,
+                      treatment_completed=True,
+                      treatment_completion_reference="synthetic:completed-treatment",
                       treatment_diagnosis_reference="synthetic:diagnostic")
         charge=take(recovery.cursor,charge_method_completed=True)
         rest=take(charge.cursor,rest_comparable=True)
@@ -161,6 +163,42 @@ class DischargeSequenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             replace(accepted.cursor,completed_discharge_sessions=(
                 after_tick.attempt.session_id,after_tick.attempt.session_id))
+
+    def test_treatment_selection_is_not_completion(self):
+        p=program(DischargeProgram.CAPACITY)
+        workflow=SequencePlan(p.battery_id,"synthetic:treatment-boundary",
+            (SequenceStep(SequenceStepKind.INITIAL_DIAGNOSTICS,"diagnosis"),
+             SequenceStep(SequenceStepKind.TREATMENT_REVIEW,"chosen-method"),
+             SequenceStep(SequenceStepKind.CHARGE_REVIEW,"final-charge")),1)
+        diagnosed=complete_reviewed_step(SequenceCursor(workflow),
+            step_reference="diagnosis",independent_rd_off=None,
+            independent_bw_off=None,physical_load_off=None,
+            exposure_bounded_until_off=None,independent_review_accepted=True,
+            diagnostics_accepted=True,
+            diagnostic_decision_reference="synthetic:diagnostic-evidence")
+        self.assertEqual(diagnosed.cursor.position,1)
+        common=dict(step_reference="chosen-method",independent_rd_off=None,
+                    independent_bw_off=None,physical_load_off=None,
+                    exposure_bounded_until_off=None,independent_review_accepted=True,
+                    treatment_reviewed=True,
+                    treatment_diagnosis_reference="synthetic:diagnostic-evidence")
+        for changed in (
+            {},dict(treatment_completed=False),
+            dict(treatment_completed=True),
+            dict(treatment_completed=True,
+                 treatment_completion_reference="chosen-method"),
+        ):
+            with self.subTest(changed=changed):
+                rejected=complete_reviewed_step(diagnosed.cursor,
+                                                 **(common | changed))
+                self.assertEqual(rejected.status,SequenceStatus.STOP_AND_REVIEW)
+                self.assertEqual(rejected.reason,
+                                 "treatment_independent_completion_unproven")
+        accepted=complete_reviewed_step(diagnosed.cursor,**(
+            common | dict(treatment_completed=True,
+                          treatment_completion_reference="synthetic:completed-dose")))
+        self.assertEqual(accepted.cursor.position,2)
+        self.assertFalse(accepted.may_actuate)
 
     def test_unknown_soc_residual_diagnostic_is_optional_and_not_qout(self):
         p=program(DischargeProgram.RESIDUAL_CHARGE)

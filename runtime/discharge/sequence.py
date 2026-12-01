@@ -182,6 +182,8 @@ def complete_reviewed_step(
     rest_comparable: bool | None = None,
     diagnostics_accepted: bool | None = None,
     treatment_reviewed: bool | None = None,
+    treatment_completed: bool | None = None,
+    treatment_completion_reference: str | None = None,
     service_retired: bool | None = None,
     diagnostic_decision_reference: str | None = None,
     treatment_diagnosis_reference: str | None = None,
@@ -231,6 +233,14 @@ def complete_reviewed_step(
                 or treatment_diagnosis_reference is None
                 or treatment_diagnosis_reference != cursor.diagnostic_decision_reference):
             return halt("treatment_not_selected_from_independent_diagnosis")
+        # Selecting a restoration method is not evidence that the exposure
+        # actually occurred and ended. An uncompleted selected treatment
+        # cannot become the "after treatment" comparator boundary.
+        if (treatment_completed is not True
+                or not isinstance(treatment_completion_reference, str)
+                or not treatment_completion_reference.strip()
+                or treatment_completion_reference == step.reference):
+            return halt("treatment_independent_completion_unproven")
     elif step.kind is SequenceStepKind.SERVICE_DISPOSITION:
         if service_retired is not True:
             return halt("post_discharge_charge_or_retirement_decision_required")

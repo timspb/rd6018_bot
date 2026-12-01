@@ -185,6 +185,8 @@ class CompleteVirtualBatteryServiceTests(unittest.IsolatedAsyncioTestCase):
         # A restorative method is an independent diagnosis-driven decision,
         # not an automatic consequence of completing baseline discharge.
         self.advance(treatment_reviewed=True,
+            treatment_completed=True,
+            treatment_completion_reference="SYNTHETIC:independent-completed-treatment",
             treatment_diagnosis_reference="SYNTHETIC:diagnostic-evaluation-a")
         await self.charge_and_verify_off()
         self.advance(charge_method_completed=True)
@@ -262,6 +264,8 @@ class CompleteVirtualBatteryServiceTests(unittest.IsolatedAsyncioTestCase):
         # Even with a separately accepted ordinary charge, apparent OFF is
         # not independent comparable relaxation data.
         self.advance(treatment_reviewed=True,
+            treatment_completed=True,
+            treatment_completion_reference="SYNTHETIC:independent-completed-treatment",
             treatment_diagnosis_reference="SYNTHETIC:diagnostic-evaluation-a")
         self.advance(charge_method_completed=True)
         incomplete=complete_reviewed_step(
