@@ -22,12 +22,18 @@ FORM = """АКБ: functional-72
 Температура до: 25
 Источник до: test:before
 Протокол до: да
+Заряд до: synthetic:charge-before
+Отдых до: synthetic:rest-before
+Завершение подготовки до: 2026-11-19T12:00:00Z
 Значение после: 49
 Погрешность после: 1
 Дата после: 2026-11-25T12:00:00Z
 Температура после: 25
 Источник после: test:after
 Протокол после: да
+Заряд после: synthetic:charge-after
+Отдых после: synthetic:rest-after
+Завершение подготовки после: 2026-11-24T12:00:00Z
 Завершение обслуживания: 2026-11-22T12:00:00Z
 Источник обслуживания: treatment:finish
 Минимальный прирост: 3
@@ -41,6 +47,17 @@ class NamedPairTests(unittest.TestCase):
         self.assertEqual(parse_named_functional_pair(FORM, now_s=NOW), parsed())
         self.assertIn("Показатель: ёмкость", WORKSHEET_HELP)
         self.assertNotIn("|", WORKSHEET_HELP)
+
+    def test_capacity_requires_independent_charge_and_rest_witnesses(self):
+        for changed in (
+            FORM.replace("Заряд до: synthetic:charge-before\n", ""),
+            FORM.replace("Отдых после: synthetic:rest-after\n", ""),
+            FORM.replace("Заряд после: synthetic:charge-after", "Заряд после: synthetic:charge-before"),
+            FORM.replace("Завершение подготовки до: 2026-11-19T12:00:00Z",
+                         "Завершение подготовки до: 2026-11-21T12:00:00Z"),
+        ):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                parse_named_functional_pair(changed, now_s=NOW)
 
     def test_duplicate_missing_and_unknown_fields_refused(self):
         for changed in (
