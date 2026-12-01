@@ -48,6 +48,71 @@ class RegistryAssessmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("resistance_estimate_recorded_method_unverified", result.facts)
         registry.get_battery.assert_awaited_once_with("b1")
 
+    async def test_reviewed_recovery_method_becomes_visible_without_hv_permission(self):
+        from dataclasses import replace
+        from runtime.charge.evidence.reviewed_budget_plan import ReviewedBudgetPlan
+        from runtime.charge.evidence.service_assessment import RecoveryReview
+        from tests.test_d08_recovery_budget_ledger import fixture
+        base=fixture().plan
+        domain=base.phases[0].limits.domain
+        budget=ReviewedBudgetPlan(
+            "a"*64,base.program,base.phases,
+            (base.phases[0].phase_id,),"synthetic:reviewed-budget")
+        self.battery=BatteryIdentity(
+            "b1", BatteryChemistry.AGM,70,"Synthetic","Reviewed model")
+        self.record=replace(self.record,identity=self.battery)
+        evidence=ServiceReviewEvidence(
+            function=FunctionalAssessment.INSUFFICIENT,
+            history_kind="confirmed_loss",dangerous_defect=False,
+            function_reference="synthetic:external-load-test",
+            history_reference="synthetic:confirmed-functional-loss",
+            method_reference="synthetic:reviewed-method",
+            domain_reference=domain.evidence_reference,
+            defect_reference="synthetic:independent-safety-inspection",
+            desulfation_domain=domain,
+            reviewed_budget=budget)
+        current=replace(self.review,identity=self.battery,evidence=evidence)
+        result=await load_initial_service_assessment(
+            battery=self.battery,observation=self.observation,
+            registry=self.registry(review=current))
+        self.assertEqual(result.strategy,ServiceStrategy.RECOVERY_REVIEW)
+        self.assertIn("reviewed_recovery_basis_and_existing_admission",result.reasons)
+        from application.service_program_preview import preview_service_program
+        from runtime.ui.telegram.service_program_route import service_goal_markup
+        selected=preview_service_program(self.battery,result,"recovery")
+        self.assertEqual(selected.recipe_id,"native_agm_recovery")
+        self.assertFalse(selected.physical_start_authorized)
+        actions=[button.callback_data
+                 for row in service_goal_markup(
+                     chosen_goal="recovery",assessment_strategy=result.strategy.value
+                 ).inline_keyboard for button in row]
+        self.assertIn("v2_bat_intent_recovery",actions)
+        self.assertNotIn("v2_battery_start",actions)
+        self.assertIs(evidence.assess(self.battery,ChargeIntent.RECOVERY),
+                      RecoveryReview.CANDIDATE_REVIEWED)
+        # Mere existence of a recovery cycle or unbounded method is NOT
+        # admission. Neither stale record nor absent budget may show START.
+        for invalid in (
+            replace(current,current=False),
+            replace(current,evidence=replace(evidence,reviewed_budget=None)),
+            replace(current,evidence=replace(evidence,dangerous_defect=None,
+                       defect_reference="")),
+            replace(current,evidence=replace(evidence,
+                       ordinary_charge_needed=True,
+                       charge_need_reference="synthetic:normal-charge-need")),
+        ):
+            with self.subTest(invalid=invalid):
+                candidate=await load_initial_service_assessment(
+                    battery=self.battery,observation=self.observation,
+                    registry=self.registry(review=invalid))
+                self.assertIsNot(candidate.strategy,ServiceStrategy.RECOVERY_REVIEW)
+        # Stale/invalid live sensor cannot suggest a recovery transition.
+        stale=await load_initial_service_assessment(
+            battery=self.battery,
+            observation=replace(self.observation,fresh=False),
+            registry=self.registry(review=current))
+        self.assertIs(stale.strategy,ServiceStrategy.OBSERVE)
+
     async def test_reviewed_independent_danger_is_visible_before_start(self):
         from dataclasses import replace
         review = replace(self.review, evidence=replace(

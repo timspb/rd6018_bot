@@ -10,9 +10,9 @@ from dataclasses import replace
 import logging
 from typing import Any
 
-from pb_domain import BatteryIdentity
+from pb_domain import BatteryIdentity, ChargeIntent
 from runtime.charge.evidence.service_assessment import (
-    FunctionalAssessment, ServiceObservation, ServiceAssessment,
+    FunctionalAssessment, RecoveryReview, ServiceObservation, ServiceAssessment,
     assess_initial_service,
 )
 
@@ -57,9 +57,24 @@ async def load_initial_service_assessment(*, battery: BatteryIdentity,
         f"registry:recovery_cycle:{battery.battery_id}:{c.started_at}"
         for c in completed
     )
+    recovery_review = RecoveryReview.NOT_REQUESTED
+    recovery_review_admitted = False
     if (review is not None and review.current
             and review.identity == battery):
         evidence = review.evidence
+        # A reviewed recovery method must become visible in the actual
+        # registered-battery workflow. Do not infer it from voltage, Ah,
+        # selected goal, or old charge history. Require the existing
+        # independently documented treatment domain AND bounded plan.
+        if (review.intent in (ChargeIntent.RECOVERY, ChargeIntent.CONDITIONING)
+                and evidence.desulfation_domain is not None
+                and evidence.reviewed_budget is not None
+                and evidence.method_reference.strip()
+                and evidence.domain_reference.strip()):
+            recovery_review = evidence.assess(battery, review.intent)
+            recovery_review_admitted = (
+                recovery_review is RecoveryReview.CANDIDATE_REVIEWED
+            )
         function = evidence.function
         function_reference = evidence.function_reference
         dangerous_defect = evidence.dangerous_defect
@@ -90,6 +105,8 @@ async def load_initial_service_assessment(*, battery: BatteryIdentity,
         # Only a current independently referenced decision supplies charge need.
         # Historic cycles and capacity estimates cannot establish it.
         ordinary_charge_needed=ordinary_charge_needed,
+        recovery_review=recovery_review,
+        recovery_admitted=recovery_review_admitted,
     )
     facts = result.facts
     if latest_ref:
