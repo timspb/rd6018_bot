@@ -18,7 +18,8 @@ def _result(reason: str, *, review_id: int | None = None,
             p11_reference: str = "", assessed: bool = False,
             reviewed_ids: tuple[str, ...] = (),
             spent_ids: tuple[str, ...] = (),
-            functional_outcome: dict | None = None) -> dict:
+            functional_outcome: dict | None = None,
+            inventory: object | None = None) -> dict:
     return {
         "source": "CURRENT_REVIEW_AND_BUDGET_SQLITE",
         "status": "REVIEWED_ONLY" if assessed else "HOLD",
@@ -32,10 +33,19 @@ def _result(reason: str, *, review_id: int | None = None,
         "unspent_alternative_ids": [x for x in reviewed_ids if x not in spent_ids],
         "independent_rest_comparable": False,
         "completed_treatment_functional_outcome": functional_outcome,
-        "disposition": "REASSESS_OFF" if pending else "OBSERVE",
+        "disposition": "REASSESS_OFF" if pending or (
+            inventory is not None and inventory.spent_ids) else "OBSERVE",
         "may_actuate": False,
         "live_input_qualified": False,
         "next_numeric_exposure_authorized": False,
+        "desulf_attempt_inventory": (
+            {"status":inventory.status,
+             "reason":inventory.reason,
+             "verified_off_alternative_ids":list(inventory.verified_off_ids),
+             "pending_operation_ids":list(inventory.pending_ids),
+             "independent_rest_comparable":False,
+             "next_numeric_exposure_authorized":False}
+            if inventory is not None else None),
     }
 
 
@@ -89,10 +99,25 @@ async def inspect_current_desulf_review(host: Any) -> dict | None:
                 or coverage.incorrect_desulf_ids):
             return _result("reviewed_native_phase_inventory_mismatch",
                            review_id=binding.review_id, revision=revision)
-        reviewed_ids=tuple(a.alternative_id for a in
-                           evidence.reviewed_desulf_alternatives)
-        spent_ids=tuple(a.reservation.operation_id for a in ledger.entries
-                        if a.reservation.operation_id in reviewed_ids)
+        from runtime.charge.evidence.desulf_attempt_inventory import (
+            reconcile_desulf_attempts,
+        )
+        inventory=reconcile_desulf_attempts(
+            ledger,evidence.reviewed_budget,
+            evidence.reviewed_desulf_alternatives,
+            method_reference=evidence.method_reference,
+            domain=evidence.desulfation_domain,
+            p11_reference=evidence.p11_diagnostic_off_reference,
+        )
+        if inventory.status == "HOLD" and not inventory.pending_ids:
+            return _result(
+                "desulf_inventory_" + inventory.reason,
+                review_id=binding.review_id,revision=revision,
+                reviewed_ids=inventory.reviewed_ids,
+                spent_ids=inventory.spent_ids,
+                inventory=inventory)
+        reviewed_ids=inventory.reviewed_ids
+        spent_ids=inventory.spent_ids
         from runtime.charge.evidence.desulf_persisted_functional_outcome import (
             project_reviewed_desulf_outcome,
         )
@@ -106,7 +131,7 @@ async def inspect_current_desulf_review(host: Any) -> dict | None:
             revision=revision, pending=ledger.pending is not None,
             p11_reference=evidence.p11_diagnostic_off_reference,
             assessed=True, reviewed_ids=reviewed_ids, spent_ids=spent_ids,
-            functional_outcome=outcome)
+            functional_outcome=outcome,inventory=inventory)
     except Exception:
         # A missing SQLite table/registry or changed native recipe cannot
         # elevate review evidence into a positive execution proposal.
