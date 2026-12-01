@@ -250,6 +250,30 @@ class ActualFinishOwnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(esp.commands,["OFF"])
         self.stop.assert_not_called()
 
+    async def test_unreached_finish_tail_stops_at_original_durable_recipe_deadline(self):
+        # The reviewed upper-wall observation may still read optimistically
+        # OBSERVE. The *original step runner* deadline must independently win;
+        # withholding the generic current_lte transition cannot evade timeout.
+        original=self.owner.observation_from_owner
+        self.owner.observation_from_owner=lambda:evidence(
+            wall_upper_s=100.,possible_on_upper_s=100.,
+            reviewed_endpoint_hold_s=0.,current_a=.3)
+        deadline=self.recipe.steps[0]["timeout_seconds"]+100.
+        rejection=await self.tick(deadline,.3)
+        self.assertTrue(rejection["turn_off"])
+        self.assertIn("LIMIT_STOP",rejection["log_event"])
+        self.assertEqual(self.port.actions,[])
+        self.assertFalse(self.owner.endpoint_off_requested)
+        self.assertFalse(self.owner.endpoint_off_verified)
+        self.assertEqual(load_runner(self.path,self.recipe).step.step_index,0)
+        self.owner.observation_from_owner=original
+
+    async def test_finish_unqualified_earlier_clock_is_not_continuation(self):
+        rejected=await self.tick(99.,.3)
+        self.assertTrue(rejected["turn_off"])
+        self.assertIn("DATA_INVALID",rejected["log_event"])
+        self.assertEqual(self.port.actions,[])
+
     async def test_native_frozen_replay_or_reconnection_cannot_advance_tail(self):
         for reconnect in (False,True):
             with self.subTest(reconnect=reconnect):

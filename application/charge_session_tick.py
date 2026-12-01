@@ -144,7 +144,8 @@ async def run_charge_session_tick(
                     finish_progress=finish_owner.decide(
                         session=recipe_binding.session,
                         voltage_v=voltage,current_a=current,
-                        native_live=native_live,now_monotonic=time.monotonic())
+                        native_live=native_live,now_monotonic=time.monotonic(),
+                        now_s=time.time())
                     if finish_progress is False:
                         # Real observed electrical parameters are preserved;
                         # we do NOT falsify the current to trick the recipe

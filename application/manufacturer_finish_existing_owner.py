@@ -84,7 +84,8 @@ class FinishExistingOwner:
         return vals["regulation_code"]==0
 
     def decide(self, *, session, voltage_v: float, current_a: float,
-               native_live=None, now_monotonic: float | None = None):
+               native_live=None, now_monotonic: float | None = None,
+               now_s: float | None = None):
         if (session.restored_inactive
                 or session.identity.session_id != self.session_id
                 or session.recipe.digest != self.recipe_digest
@@ -117,6 +118,18 @@ class FinishExistingOwner:
         step=session.state.step
         if step is None or not 0 <= step.step_index < len(session.recipe.steps):
             raise RecipeStepStop("SAFETY_STOP")
+        if step.step_index == 0:
+            # FINISH OBSERVE is intentionally withheld from the generic
+            # current_lte engine: that must never evade its finite deadline.
+            # Use the SAME persisted step clock, not the advisory wall dose
+            # supplied by a synthetic or restarted independent observer.
+            from math import isfinite
+            timeout=session.recipe.steps[0].get("timeout_seconds")
+            if (type(now_s) not in (int,float) or not isfinite(now_s)
+                    or timeout is None or now_s < step.entered_at_s):
+                raise RecipeStepStop("DATA_INVALID")
+            if now_s-step.entered_at_s >= timeout:
+                raise RecipeStepStop("LIMIT_STOP")
         if step.step_index != 0:
             # At OFF/WAIT the ordinary existing recipe owner handles new
             # R18 verification and final state. Do not request second ON.
@@ -131,6 +144,22 @@ class FinishExistingOwner:
             raise RecipeStepStop("DATA_INVALID")
         self.endpoint_off_requested = True
         return True
+
+
+def requires_physical_finish_admission(recipe: Recipe) -> bool:
+    """Detect FINISH-like current-tail endpoint even after Studio rename/copy.
+
+    Source labels/digests aren't a safety boundary: the same voltage/current
+    condition can be copied into an arbitrary generic recipe ID. Without a
+    reviewed manufacturer FINISH stage owner, an observed I <= I-tail is NOT
+    enough to authorize physical terminal ON/OFF. Keep offline edit/preview,
+    hold physical START for *any* current-tail driven SET transition.
+    """
+    if not isinstance(recipe, Recipe):
+        raise ValueError("canonical_step_recipe_required")
+    return (recipe.recipe_id.startswith("finish_") or any(
+        step["action"] == "set" and "current_lte" in step["until"]
+        for step in recipe.steps))
 
 
 def make_reviewed_finish_recipe(review: ManufacturerFinishReview, *,
@@ -167,4 +196,5 @@ def make_reviewed_finish_recipe(review: ManufacturerFinishReview, *,
     return recipe
 
 
-__all__ = ["FinishExistingOwner", "make_reviewed_finish_recipe"]
+__all__ = ["FinishExistingOwner", "make_reviewed_finish_recipe",
+           "requires_physical_finish_admission"]

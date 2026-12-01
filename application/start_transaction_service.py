@@ -287,8 +287,10 @@ async def start_profile_transactional_result(app: Any, event: Any, pending: Any)
     # time, through-OFF upper, CV freedom or post-command Native witness.
     # Block BEFORE the existing startup port.enable; a successful generic
     # voltage envelope alone must never launder an experimental FINISH run.
+    from application.manufacturer_finish_existing_owner import (
+        requires_physical_finish_admission)
     if (selected_recipe is not None
-            and selected_recipe.recipe_id.startswith("finish_")):
+            and requires_physical_finish_admission(selected_recipe)):
         await message.answer(
             "FINISH is software-reviewed only. Physical START remains HOLD "
             "until FINISH owner, monotonic dose and Native OFF proof are accepted.",
