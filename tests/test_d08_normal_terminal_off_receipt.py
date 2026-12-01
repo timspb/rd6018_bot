@@ -121,6 +121,95 @@ class NormalTerminalOffReceiptTests(unittest.IsolatedAsyncioTestCase):
             and node.value.func.id=="_apply_controller_output_actions"
             for statement in matches[0].body for node in ast.walk(statement)))
 
+    async def test_service_projection_uses_actual_d08_off_and_never_certifies_full_soc(self):
+        from application.service_charge_terminal_evidence import (
+            project_verified_normal_terminal, ServiceChargeTerminalEvidence,
+        )
+        from application.execution_port import ControllerActionExecutionResult
+        real_actions=self.actions()
+        # Real existing dispatcher still owns OFF; projection cannot enable it.
+        await self.execute(real_actions)
+        receipt=self.logs[0][-1].partition("witness=")[2].partition(" |")[0]
+        self.assertTrue(receipt.startswith("execution-port-off:"))
+        evidence=project_verified_normal_terminal(
+            real_actions, ControllerActionExecutionResult(
+                enabled=False, normal_completion_off_confirmed=True,
+                normal_completion_off_evidence_id=receipt))
+        self.assertIsNotNone(evidence)
+        self.assertFalse(evidence.model_full_charge_qualified)
+        self.assertFalse(evidence.postcharge_rest_qualified)
+        self.assertFalse(evidence.authorizes_next_stage)
+        for bad in (
+            ControllerActionExecutionResult(enabled=False),
+            ControllerActionExecutionResult(
+                enabled=False, normal_completion_off_confirmed=True,
+                normal_completion_off_evidence_id=""),
+            ControllerActionExecutionResult(
+                enabled=False, normal_completion_off_confirmed=True,
+                normal_completion_off_evidence_id="untrusted:ack"),
+        ):
+            with self.subTest(bad=bad):
+                self.assertIsNone(project_verified_normal_terminal(real_actions,bad))
+        for invalid_actions in (
+            {**real_actions,"log_event":"UNREVIEWED"},
+            {**real_actions,"turn_on":True},
+            {**real_actions,"set_voltage":14.8},
+            {**real_actions,"verified_enable_transition":{"kind":"fake"}},
+        ):
+            with self.subTest(invalid_actions=invalid_actions):
+                self.assertIsNone(project_verified_normal_terminal(
+                    invalid_actions,ControllerActionExecutionResult(
+                        enabled=False,normal_completion_off_confirmed=True,
+                        normal_completion_off_evidence_id=receipt)))
+        self.assertIsNone(project_verified_normal_terminal(
+            real_actions, ControllerActionExecutionResult(
+                enabled=True,normal_completion_off_confirmed=True,
+                normal_completion_off_evidence_id=receipt)))
+        with self.assertRaisesRegex(ValueError,"cannot_certify_full_charge"):
+            ServiceChargeTerminalEvidence(True,True,receipt,
+                                          model_full_charge_qualified=True)
+
+    async def test_real_d08_main_off_cannot_advance_d18_full_charge_review(self):
+        from application.service_charge_terminal_evidence import project_verified_normal_terminal
+        from application.execution_port import ControllerActionExecutionResult
+        from runtime.discharge.sequence import (
+            SequencePlan, SequenceStep, SequenceStepKind, SequenceCursor,
+            SequenceStatus, complete_reviewed_step,
+        )
+        from tests.test_d18_discharge_offline import program
+        capacity=program()
+        plan=SequencePlan(capacity.battery_id,"synthetic:service-plan",(
+            SequenceStep(SequenceStepKind.INITIAL_DIAGNOSTICS,"diagnosis"),
+            SequenceStep(SequenceStepKind.CHARGE_REVIEW,"full-model-charge"),
+            SequenceStep(SequenceStepKind.REST_REVIEW,"rest"),
+            SequenceStep(SequenceStepKind.DISCHARGE,"capacity",capacity),
+            SequenceStep(SequenceStepKind.CHARGE_REVIEW,"final-charge")),1)
+        diagnosed=complete_reviewed_step(
+            SequenceCursor(plan),step_reference="diagnosis",
+            independent_rd_off=None,independent_bw_off=None,
+            physical_load_off=None,exposure_bounded_until_off=None,
+            independent_review_accepted=True,diagnostics_accepted=True,
+            diagnostic_decision_reference="synthetic:initial-inspection")
+        self.assertEqual(diagnosed.cursor.position,1)
+        await self.execute()
+        witness=self.logs[0][-1].partition("witness=")[2].partition(" |")[0]
+        terminal=project_verified_normal_terminal(
+            self.actions(),ControllerActionExecutionResult(
+                enabled=False,normal_completion_off_confirmed=True,
+                normal_completion_off_evidence_id=witness))
+        self.assertTrue(terminal.rd_physical_off_confirmed)
+        blocked=complete_reviewed_step(
+            diagnosed.cursor,step_reference="full-model-charge",
+            independent_rd_off=terminal.rd_physical_off_confirmed,
+            independent_bw_off=None,physical_load_off=None,
+            exposure_bounded_until_off=None,
+            independent_review_accepted=True,
+            charge_method_completed=terminal.model_full_charge_qualified)
+        self.assertEqual(blocked.status,SequenceStatus.STOP_AND_REVIEW)
+        self.assertEqual(blocked.reason,"charge_external_completion_unproven")
+        self.assertEqual(blocked.cursor.position,1)
+        self.assertFalse(blocked.may_actuate)
+
     async def test_real_native_off_receipt_is_logged_only_after_callback(self):
         result=await self.execute()
         self.assertIsNone(result)

@@ -90,10 +90,13 @@ async def execute_controller_action_batch(
                    critical=True)
             raise RuntimeError(
                 "NORMAL MAIN endpoint reached; physical terminal OFF not confirmed")
-        witness=execution.normal_completion_off_evidence_id
-        if (not isinstance(witness,str)
-                or not witness.startswith("execution-port-off:")):
+        from application.service_charge_terminal_evidence import (
+            project_verified_normal_terminal,
+        )
+        terminal=project_verified_normal_terminal(actions,execution)
+        if terminal is None:
             raise RuntimeError("NORMAL terminal OFF source identity unavailable")
+        witness=terminal.off_witness_reference
         # Existing logger; not a new battery/session writer or a second
         # completion claim. ENDPOINT was persisted as OFF intent earlier.
         from math import isfinite
