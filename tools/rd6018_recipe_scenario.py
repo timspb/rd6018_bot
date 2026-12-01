@@ -105,6 +105,25 @@ async def simulate_recipe(recipe: Recipe, *, horizon_s: int = 60,
                             "current_a": readings["current"], "temperature_c": rd.temperature_c,
                             "output_on": rd.output_on})
             try:
+                # Production charge_session_tick requires an independent fresh
+                # Native SensorState=OFF for every OFF/WAIT recipe tick. Mirror
+                # that existing owner precondition, not just the virtual port.
+                step = session.state.step
+                if step is not None and step.step_index < len(recipe.steps):
+                    if recipe.steps[step.step_index]["action"] in {"off", "wait"}:
+                        from application.recipe_existing_session import verify_recipe_pause
+                        observed = {
+                            "output_state_code_v2": native["output_state_code_v2"],
+                            "_meta": {"output_state_code_v2": {
+                                "source": "esp_native_api",
+                                "source_key": "output_state_code_v2",
+                                "native_type": "SensorState", "status": "ok",
+                                "connection_generation": 1,
+                                "subscription_timestamp_monotonic": native["timestamp_s"],
+                            }},
+                        }
+                        verify_recipe_pause(observed, rd.output_on,
+                                            now_monotonic=clock.seconds)
                 session, receipt = await advance_in_existing_session(
                     session, host=host, port=port, now_s=clock.seconds,
                     measurements={"voltage": readings["voltage"], "current": readings["current"],

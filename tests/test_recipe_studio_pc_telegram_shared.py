@@ -127,6 +127,110 @@ class SharedLibraryPCAndTelegramTests(TestStudioBridge):
                 self.assertEqual(self.catalog.list_recipes(),())
                 self.assertTrue(msg.sent)
 
+    def test_pc_editor_and_telegram_cycle_generate_identical_recipe_digest(self):
+        import asyncio
+        from test_recipe_real_callback_chain import _Message
+        from test_recipe_studio_timed_cycle_pc import run_editor
+        from runtime.charge.programs.recipe_schema import parse_recipe
+        handler = next(item.callback for item in self.app.router.message.handlers
+                       if item.callback.__name__ == "_cycle_recipe")
+        msg = _Message()
+        msg.text = "/recipe_cycle parity_lab 14.2 1.1 0.1 0.2 2"
+        asyncio.run(handler(msg))
+        telegram = self.catalog.library.load("parity_lab", 1)
+        visual = run_editor({
+            "cycleVoltage": "14.2", "cycleCurrent": "1.1",
+            "cycleOnMinutes": "0.1", "cycleRestMinutes": "0.2",
+            "cycleCount": "2",
+        })["recipe"]
+        visual["id"] = "parity_lab"
+        pc = parse_recipe(visual, max_voltage_v=15.5, max_current_a=7.2)
+        self.assertEqual(pc.digest, telegram.digest)
+        self.assertEqual(pc.steps, telegram.steps)
+
+    def test_cycle_created_without_json_is_pc_visible_and_runs_virtual_off_rest(self):
+        import asyncio
+        from test_recipe_real_callback_chain import _Message
+        from tools.rd6018_recipe_scenario import simulate_recipe
+        handlers = {item.callback.__name__: item.callback
+                    for item in self.app.router.message.handlers}
+        self.assertIn("_cycle_recipe", handlers)
+        menu = _Message()
+        menu.text = "/recipes"
+        asyncio.run(handlers["_recipes"](menu))
+        self.assertIn("/recipe_cycle", menu.sent[-1][0])
+        msg = _Message()
+        msg.text = "/recipe_cycle 14.2 1.1 0.1 0.1 2"
+        asyncio.run(handlers["_cycle_recipe"](msg))
+        self.assertIn("2x", msg.sent[-1][0])
+        recipes = self.catalog.list_recipes()
+        self.assertEqual(len(recipes), 1)
+        self.assertTrue(recipes[0].startswith("cycle_"))
+        recipe = self.catalog.library.load(recipes[0], 1)
+        self.assertEqual(len(recipe.steps), 6)
+        self.assertEqual([x["action"] for x in recipe.steps],
+                         ["set", "off", "wait", "set", "off", "wait"])
+        code, result = self.request("POST", "/api/load", {
+            "kind": "step", "id": recipe.recipe_id, "version": 1})
+        self.assertEqual(code, 200, result)
+        self.assertEqual(result["recipe"]["steps"], list(recipe.steps))
+        self.assertFalse(result["physical_start_authorized"])
+        report = asyncio.run(simulate_recipe(recipe, horizon_s=50, tick_s=2))
+        self.assertTrue(report["completed"], report["reason"])
+        self.assertFalse(report["physical_actuation"])
+        events = [event["event"] for event in report["events"]]
+        # A real virtual START owner performs each SET and verified OFF;
+        # the wait period does not issue SET and cannot inherit output ON.
+        self.assertGreaterEqual(events.count("off"), 2)
+        self.assertEqual(events.count("set"), 2)
+        self.assertFalse(report["samples"][-1]["output_on"])
+
+    def test_cycle_rest_link_loss_blocks_second_on_in_existing_virtual_owner(self):
+        import asyncio
+        from test_recipe_real_callback_chain import _Message
+        from tools.rd6018_recipe_scenario import Fault, simulate_recipe
+        handler = next(item.callback for item in self.app.router.message.handlers
+                       if item.callback.__name__ == "_cycle_recipe")
+        msg = _Message()
+        msg.text = "/recipe_cycle field_cycles 14.2 1.1 0.1 0.6 2"
+        asyncio.run(handler(msg))
+        recipe = self.catalog.library.load("field_cycles", 1)
+        for fault in (Fault(10., "native_disconnect"),
+                      Fault(10., "native_freeze")):
+            with self.subTest(fault=fault):
+                report = asyncio.run(simulate_recipe(
+                    recipe, horizon_s=100, tick_s=2, faults=(fault,)))
+                self.assertFalse(report["completed"])
+                self.assertNotEqual(report["reason"], "recipe_completed")
+                events = [entry["event"] for entry in report["events"]]
+                self.assertLessEqual(events.count("set"), 1)
+                self.assertFalse(report["physical_actuation"])
+
+    def test_cycle_excessive_or_invalid_repeats_rejected_before_publication(self):
+        import asyncio
+        from test_recipe_real_callback_chain import _Message
+        handler = next(item.callback for item in self.app.router.message.handlers
+                       if item.callback.__name__ == "_cycle_recipe")
+        cases = (
+            "/recipe_cycle 14.0 1.0 1 1 0",
+            "/recipe_cycle 14.0 1.0 1 1 21",
+            "/recipe_cycle 14.0 1.0 1 1 1.1",
+            "/recipe_cycle 14.0 1.0 1 1 -1",
+            "/recipe_cycle 14.0 1.0 1 1 inf",
+            "/recipe_cycle 14.0 1.0 1 1 100000000",
+            "/recipe_cycle 14.0 1.0 inf 1 2",
+            "/recipe_cycle 99 1.0 1 1 2",
+            "/recipe_cycle 14.0 1.0 10080 1 2",
+            "/recipe_cycle 14.0 1.0 1 1",
+        )
+        for command in cases:
+            with self.subTest(command=command):
+                msg = _Message()
+                msg.text = command
+                asyncio.run(handler(msg))
+                self.assertEqual(self.catalog.list_recipes(), ())
+                self.assertTrue(msg.sent)
+
     def test_pc_step_save_telegram_history_and_archive_are_same_files(self):
         status, saved = self.request("POST", "/api/save",
                                      {"kind": "step", "recipe": STEP})

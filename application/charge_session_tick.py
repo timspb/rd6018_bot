@@ -134,12 +134,15 @@ async def run_charge_session_tick(
             # The production caller already has the Native report; do not poll
             # or introduce another owner. Missing/stale R18 cannot advance.
             step_state = recipe_binding.session.state.step
-            if native_live is not None and step_state is not None:
+            if step_state is not None:
                 from application.recipe_existing_session import verify_recipe_pause
                 steps = recipe_binding.session.recipe.steps
                 if (step_state.step_index < len(steps)
                         and steps[step_state.step_index]["action"] in {"off", "wait"}):
-                    verify_recipe_pause(native_live, output_is_on,
+                    # No Native report is DATA_INVALID, not an exemption from
+                    # the OFF/REST prerequisite. Otherwise a disconnected
+                    # observer can advance WAIT and issue the next SET/ON.
+                    verify_recipe_pause(native_live or {}, output_is_on,
                                         now_monotonic=time.monotonic())
             updated, receipt = await advance_in_existing_session(
                 recipe_binding.session, host=host, port=recipe_binding.port,

@@ -21,7 +21,9 @@ from runtime.ui.telegram.recipe_buttons import catalog_markup, install_recipe_bu
 def format_catalog(catalog: RecipeCatalog) -> str:
     names = catalog.list_recipes()
     if not names:
-        return "Библиотека рецептов пуста. Действующие режимы не изменены."
+        return ("No recipes yet. Use /recipe_quick voltage_V current_A minutes "
+                "or /recipe_cycle voltage_V current_A charge_min rest_min repeats. "
+                "Both save drafts without activating output.")
     rows = ["<b>Мои рецепты</b>"]
     active = set(catalog.active_recipes())
     for name in names:
@@ -31,6 +33,8 @@ def format_catalog(catalog: RecipeCatalog) -> str:
     rows.append("Эти рецепты пока не запускаются через Telegram.")
     rows.append("Create a timed SET/OFF recipe without JSON or IDs: "
                 "/recipe_quick voltage_V current_A minutes")
+    rows.append("Repeated charge / OFF / diagnostic REST: "
+                "/recipe_cycle voltage_V current_A charge_min rest_min repeats")
     return "\n".join(rows)
 
 
@@ -240,6 +244,77 @@ def install_recipe_catalog_commands(app: Any, *, catalog: RecipeCatalog,
             "\u0414\u043e\u0441\u0442\u0443\u043f\u0435\u043d \u0432 \u043e\u0431\u0449\u0435\u043c \u043a\u0430\u0442\u0430\u043b\u043e\u0433\u0435 Telegram \u0438 PC Recipe Studio. "
             "\u041a\u043e\u043c\u0430\u043d\u0434\u0430 \u043d\u0435 \u0432\u043a\u043b\u044e\u0447\u0430\u0435\u0442 \u0432\u044b\u0445\u043e\u0434 \u0438 \u043d\u0435 \u0437\u0430\u043c\u0435\u043d\u044f\u0435\u0442 \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0443 START.",
             parse_mode=None)
+
+    @app.router.message(Command("recipe_cycle"))
+    async def _cycle_recipe(message: Any) -> None:
+        """Author an explicit timed charge/REST sequence through the shared library.
+
+        Every repeat is SET -> verified OFF -> inactive WAIT. This is NOT a
+        discharge cycle or an automatic battery-recovery strategy; the existing
+        execution owner still has exclusive START and physical admission.
+        """
+        if not await _allowed(message):
+            return
+        pieces = str(message.text or "").split()
+        if len(pieces) not in (6, 7):
+            await message.answer(
+                "Format: /recipe_cycle [name] voltage_V current_A charge_min "
+                "rest_min repeats (1..20). Only a draft; no automatic START.",
+                parse_mode=None)
+            return
+        try:
+            from math import isfinite
+            from uuid import uuid4
+            values = pieces[-5:]
+            name = pieces[1] if len(pieces) == 7 else "cycle_" + uuid4().hex[:10]
+            voltage, current, on_min, rest_min = (
+                float(v.replace(",", ".")) for v in values[:4]
+            )
+            if (not all(isfinite(x) and x > 0 for x in
+                        (voltage, current, on_min, rest_min))
+                    or not values[4].isascii() or not values[4].isdigit()
+                    or not values[4].startswith(tuple("123456789"))):
+                raise ValueError("positive finite U/I/on/rest and integer repeats required")
+            repeats = int(values[4])
+            if (repeats < 1 or repeats > 20
+                    or repeats * (on_min + rest_min) > 7 * 24 * 60):
+                raise ValueError("repeats or total schedule exceeds bounded limit")
+            if catalog.library.versions(name):
+                raise ValueError("recipe_name_already_exists")
+            steps = []
+            for _ in range(repeats):
+                steps.extend((
+                    {"action": "set", "params": {
+                        "voltage_v": voltage, "current_a": current},
+                     "until": {"after_seconds": on_min * 60.0}},
+                    {"action": "off", "params": {},
+                     "until": {"after_seconds": 1.0}},
+                    {"action": "wait", "params": {},
+                     "until": {"after_seconds": rest_min * 60.0}},
+                ))
+            document = {"id": name, "version": 1, "steps": steps}
+            from runtime.charge.programs.recipe_studio_import import inspect_step_document
+            reviewed = inspect_step_document(
+                document, max_voltage_v=catalog.library.max_voltage_v,
+                max_current_a=catalog.library.max_current_a,
+            )
+            if not reviewed.start_eligible:
+                raise ValueError("cycle_not_start_eligible")
+            saved = catalog.library.save(document)
+        except (ValueError, TypeError) as exc:
+            await message.answer("Cycle not saved: " + str(exc)[:180],
+                                 parse_mode=None)
+            return
+        except (OSError, FileExistsError):
+            await message.answer("Cycle not saved: immutable library write failed.",
+                                 parse_mode=None)
+            return
+        await message.answer(
+            f"Cycle {saved.recipe_id} v{saved.version} saved: "
+            f"{repeats}x SET {voltage:g}V/{current:g}A for {on_min:g} min "
+            f"-> OFF -> REST {rest_min:g} min. "
+            "Same recipe in PC Studio and Telegram. It does NOT discharge "
+            "a battery or authorize any hardware START.", parse_mode=None)
 
     @app.router.message(Command("recipe_new"))
     async def _new(message: Any) -> None:
