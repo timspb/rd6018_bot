@@ -118,9 +118,9 @@ class ServiceProgramTelegramTests(unittest.IsolatedAsyncioTestCase):
             ("normal","USE",None),
             ("normal","UNKNOWN",None),
             ("normal","STOP",None),
-            ("recovery","RECOVERY_REVIEW","v2_bat_intent_recovery"),
+            ("recovery","RECOVERY_REVIEW",None),
             ("recovery","ORDINARY_CHARGE",None),
-            ("conditioning","RECOVERY_REVIEW","v2_bat_intent_conditioning"),
+            ("conditioning","RECOVERY_REVIEW",None),
             ("capacity","RECOVERY_REVIEW",None),
             ("capacity","OBSERVE","v2_bat_intent_normal"),
             ("capacity","ORDINARY_CHARGE","v2_bat_intent_normal"),
@@ -141,6 +141,29 @@ class ServiceProgramTelegramTests(unittest.IsolatedAsyncioTestCase):
                     [expected] if expected else [])
                 self.assertNotIn("v2_battery_start",callbacks)
                 self.assertNotIn("v2_quick_start",callbacks)
+
+    def test_recovery_wizard_requires_actual_composed_reviewed_method(self):
+        from dataclasses import replace
+        from runtime.ui.telegram.service_program_route import service_goal_markup
+        review=replace(self.assessment,strategy=ServiceStrategy.RECOVERY_REVIEW,
+                       recovery_method_reference="reviewed:method-from-registry")
+        for goal in ("recovery","conditioning"):
+            with self.subTest(goal=goal):
+                preview=preview_service_program(self.identity,review,goal)
+                self.assertEqual(preview.status,"METHOD_REVIEW_REQUIRED")
+                self.assertEqual(preview.stage_names,(
+                    "INITIAL_DIAGNOSTICS","TREATMENT_REVIEW","TREATMENT_COMPLETION"))
+                markup=service_goal_markup(chosen_goal=goal,
+                    assessment_strategy="RECOVERY_REVIEW",preview=preview)
+                callbacks=[b.callback_data for row in markup.inline_keyboard
+                           for b in row]
+                self.assertIn("v2_bat_intent_"+goal,callbacks)
+                no_method=replace(review,recovery_method_reference="")
+                blocked=preview_service_program(self.identity,no_method,goal)
+                no_btns=service_goal_markup(chosen_goal=goal,
+                    assessment_strategy="RECOVERY_REVIEW",preview=blocked)
+                self.assertNotIn("v2_bat_intent_"+goal,
+                    [b.callback_data for row in no_btns.inline_keyboard for b in row])
 
     async def test_real_command_and_button_use_selection_without_identifiers(self):
         msg=SimpleNamespace(text="/battery_program",
@@ -224,6 +247,72 @@ class ServiceProgramTelegramTests(unittest.IsolatedAsyncioTestCase):
         menu.message.answer.reset_mock()
         await self.app.router.callbacks["battery_program_choice"](menu)
         menu.message.answer.assert_not_awaited()
+
+    async def test_selected_battery_charge_cycle_history_reads_existing_registry(self):
+        from battery_registry import RecoveryCycleEvidence
+        from pb_domain import ChargeIntent
+        from runtime.ui.telegram.service_program_view import format_charge_cycle_history
+        record=RecoveryCycleEvidence(
+            battery_id=self.identity.battery_id,started_at=1_700_000_000.,
+            intent=ChargeIntent.NORMAL,completed_at=1_700_000_200.,
+            main_target_v=14.6,main_ah_in=2.3,outcome="<done>")
+        rendered=format_charge_cycle_history(self.identity.battery_id,[record])
+        self.assertIn("14.60",rendered)
+        self.assertIn("2.30",rendered)
+        self.assertIn("&lt;done&gt;",rendered)
+        self.assertNotIn("<done>",rendered)
+        self.assertIn("не подтверждают полный модельный заряд",rendered)
+        with self.assertRaisesRegex(ValueError,"cross_battery"):
+            format_charge_cycle_history("another-battery",[record])
+        self.assertIn("пока нет зарядных циклов",
+            format_charge_cycle_history(self.identity.battery_id,[]))
+        with patch("battery_registry.list_recovery_cycles",
+                   new=AsyncMock(return_value=[record])) as query:
+            cb=SimpleNamespace(
+                data="battery_service:cycles",
+                from_user=SimpleNamespace(id=32954),answer=AsyncMock(),
+                message=SimpleNamespace(answer=AsyncMock()))
+            await self.app.router.callbacks["battery_program_choice"](cb)
+            cb.answer.assert_awaited_once()
+            query.assert_awaited_once_with(self.identity.battery_id,limit=3)
+            response=cb.message.answer.await_args.args[0]
+            self.assertIn("2.30",response)
+            callbacks=[b.callback_data for row in
+                       cb.message.answer.await_args.kwargs[
+                           "reply_markup"].inline_keyboard for b in row]
+            self.assertIn("battery_service:cycles",callbacks)
+            self.assertNotIn("v2_battery_start",callbacks)
+
+    async def test_cycle_history_falls_back_to_real_trace_when_cycle_summary_empty(self):
+        sample={
+            "battery_id":self.identity.battery_id,
+            "last_observed_at_s":1_700_000_100.,
+            "sample_count":31,
+            "last_stage":"Main Charge",
+            "last_voltage_v":14.71,
+            "last_current_a":.21,
+            "last_temp_c":23.,
+            "last_target_voltage_v":14.8,
+            "last_output_on":True,
+        }
+        with patch("battery_registry.list_recovery_cycles",
+                   new=AsyncMock(return_value=[])) as cycles:
+            with patch(
+                "application.service_charge_trace_query.latest_trace_sessions_for_battery",
+                new=AsyncMock(return_value=[sample])) as traces:
+                call=SimpleNamespace(
+                    data="battery_service:cycles",
+                    from_user=SimpleNamespace(id=32954),
+                    answer=AsyncMock(),message=SimpleNamespace(answer=AsyncMock()))
+                await self.app.router.callbacks["battery_program_choice"](call)
+                cycles.assert_awaited_once_with(self.identity.battery_id,limit=3)
+                traces.assert_awaited_once_with(self.identity.battery_id,limit=3)
+                output=call.message.answer.await_args.args[0]
+                self.assertIn("14.71",output)
+                self.assertIn("31 точек",output)
+                self.assertIn("НЕ текущее состояние",output)
+                self.assertNotIn("полный заряд подтвержден",output)
+                call.answer.assert_awaited_once()
 
     async def test_service_rest_button_reads_existing_journal_without_actuation(self):
         from application.service_relaxation_query import LatestRelaxationSummary

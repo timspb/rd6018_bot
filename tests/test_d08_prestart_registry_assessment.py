@@ -87,7 +87,8 @@ class RegistryAssessmentTests(unittest.IsolatedAsyncioTestCase):
             "INITIAL_DIAGNOSTICS","TREATMENT_REVIEW","TREATMENT_COMPLETION"))
         actions=[button.callback_data
                  for row in service_goal_markup(
-                     chosen_goal="recovery",assessment_strategy=result.strategy.value
+                     chosen_goal="recovery",assessment_strategy=result.strategy.value,
+                     preview=selected,
                  ).inline_keyboard for button in row]
         self.assertIn("v2_bat_intent_recovery",actions)
         self.assertNotIn("v2_battery_start",actions)
