@@ -66,12 +66,10 @@ svg{width:100%;height:auto;display:block;border:1px solid #e2ece5;border-radius:
 <script src="recipe_studio_native_editor.js"></script>
 <script>
 "use strict";
-const stages=[
- {on:true,kind:"set",mode:"MAIN",v:14.7,i:7.2,min:180,cond:"current_lte",threshold:1.0},
- {on:false,kind:"native",mode:"RECOVERY_SAFE_WAIT",v:0,i:0,min:120,cond:"voltage_lte",threshold:13.5},
- {on:true,kind:"native",mode:"MIX",v:16.5,i:2.0,min:150,cond:"current_lte",threshold:0.5},
- {on:false,kind:"native",mode:"FINAL_SAFE_WAIT",v:0,i:0,min:120,cond:"after_seconds",threshold:7200}
-];
+// The editor must never prescribe a recovery intervention on first open.
+// Chemistry-specific MAIN/MIX/FINISH and their numerical limits require
+// independently reviewed battery diagnostics; start with an empty draft.
+const stages=[];
 const options=(items,val)=>items.map(x=>'<option value="'+x+'"'+(x===val?' selected':'')+'>'+x+'</option>').join("");
 const safe=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const modes=["PREP","MAIN","DESULFATION","RECOVERY_SAFE_WAIT","MIX","FINAL_SAFE_WAIT","COOLING","DONE","CUSTOM"];
@@ -166,11 +164,11 @@ function draw(){
  svg.innerHTML=out;
  document.querySelector("#json").textContent=JSON.stringify(model(),null,2);
  document.querySelector("#summary").textContent=stages.length+' этапов · '+sum.toFixed(0)+' мин · только черновик';
- document.querySelector("#error").textContent=stages.every(valid)?"":"Некорректные числовые значения одного из этапов.";
+ document.querySelector("#error").textContent=!stages.length?"No program stages: add reviewed steps or load an existing recipe.":stages.every(valid)?"":"Некорректные числовые значения одного из этапов.";
 }
 document.querySelector("#rows").addEventListener("change",e=>{let el=e.target,k=Number(el.dataset.k),f=el.dataset.f;if(!Number.isInteger(k)||!f||!stages[k])return;stages[k][f]=f==="on"?el.checked:["v","i","min","threshold","timeout_seconds"].includes(f)?Number(el.value):el.value;draw();});
 document.querySelector("#rows").addEventListener("click",e=>{let el=e.target,k=Number(el.dataset.k),act=el.dataset.act;if(!act||!stages[k])return;if(act==="del"){stages.splice(k,1)}else if(act==="up"&&k>0){[stages[k],stages[k-1]]=[stages[k-1],stages[k]]}else if(act==="down"&&k<stages.length-1){[stages[k],stages[k+1]]=[stages[k+1],stages[k]]}render();});
-document.querySelector("#add").addEventListener("click",()=>{stages.push({on:false,kind:"wait",mode:"CUSTOM",v:0,i:0,min:30,cond:"after_seconds",threshold:1800});render();});
+document.querySelector("#add").addEventListener("click",()=>{stages.push({on:false,kind:"off",mode:"CUSTOM",v:0,i:0,min:0,cond:"after_seconds",threshold:1});render();});
 function buildTimedCycle(voltage, current, onMin, restMin, count, ceilingV, ceilingI) {
  const vals=[voltage,current,onMin,restMin,ceilingV,ceilingI];
  if(!vals.every(v=>Number.isFinite(v)&&v>0)||voltage>ceilingV||current>ceilingI||

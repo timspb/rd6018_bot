@@ -137,6 +137,16 @@ class TestStudioBridge(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(self.server.token.encode("ascii"), body)
 
+    def test_first_open_has_no_preset_main_mix_or_charge_exposure(self):
+        status, page = self.request("GET", "/studio")
+        self.assertEqual(status, 200)
+        source = page.decode("utf-8")
+        self.assertIn("const stages=[];", source)
+        self.assertNotIn('const stages=[\n {on:true', source)
+        self.assertIn('stages.push({on:false,kind:"off",mode:"CUSTOM"', source)
+        self.assertIn("No program stages: add reviewed steps", source)
+        self.assertIn("a standalone unknown-soc discharge", source.lower())
+
     def test_no_production_endpoint(self):
         for path in ("/api/start", "/api/output", "/api/stop", "/api/firmware"):
             status, _ = self.request("POST", path, {"kind": "step", "recipe": STEP})
