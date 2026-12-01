@@ -187,7 +187,13 @@ def apply_mix_completion_to_safe_wait(
             now_s, ah, voltage_v, current_a, temperature_c, reason
         ),
     )
-    return apply_final_safe_wait_entry(host, value, actions)
+    applied=apply_final_safe_wait_entry(host, value, actions)
+    if applied:
+        # The persisted SAFE_WAIT edge is an OFF *intent*. MIX can only
+        # publish physical retirement after a NEW post-command Native R18.
+        # Do not let an ordinary bool OFF ACK prove the last HV cutoff.
+        actions["mix_final_off_proof_required"]=True
+    return applied
 
 
 def apply_main_completion_to_safe_wait(

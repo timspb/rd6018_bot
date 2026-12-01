@@ -80,6 +80,9 @@ class ControllerActionExecutionResult:
     normal_completion_off_confirmed: bool = False
     normal_completion_off_evidence_id: str | None = None
     normal_completion_off_observed_upper_s: float | None = None
+    mix_final_off_confirmed: bool = False
+    mix_final_off_evidence_id: str | None = None
+    mix_final_off_observed_upper_s: float | None = None
 
 
 @dataclass(frozen=True)
@@ -838,6 +841,38 @@ class ExecutionPort:
                 normal_completion_off_evidence_id=(
                     evidence.transaction_id if confirmed else None),
                 normal_completion_off_observed_upper_s=(
+                    evidence.off_observed_upper_s if confirmed else None),
+            )
+        if actions.get("mix_final_off_proof_required") is not None:
+            # MIX experimental/sticky hold must terminate only through the
+            # existing physical owner with fresh post-command Native R18.
+            from application.operator_recovery_clearance import VerifiedOffEvidence
+            valid=(actions.get("mix_final_off_proof_required") is True
+                   and actions.get("turn_off") is True
+                   and actions.get("log_event")=="START | V2_AUTHORITATIVE"
+                   and not any(key in actions for key in (
+                       "turn_on","set_voltage","set_current","emergency_stop",
+                       "verified_enable_transition","desulf_verified_current_reduction",
+                       "p11_diagnostic_pause","normal_completion_off_proof_required")))
+            evidence=None
+            try:
+                if valid:
+                    evidence=await self.request_verified_off_evidence()
+                else:
+                    await self.request_emergency_off()
+            except Exception:
+                pass
+            confirmed=valid and isinstance(evidence,VerifiedOffEvidence)
+            if not confirmed:
+                self.session_recovery_guard.quarantine(
+                    "mix_final_safe_wait_physical_off_unconfirmed")
+            return ControllerActionExecutionResult(
+                enabled=None, final_verification_attempted=True,
+                final_verification_failed=not confirmed,
+                mix_final_off_confirmed=confirmed,
+                mix_final_off_evidence_id=(
+                    evidence.transaction_id if confirmed else None),
+                mix_final_off_observed_upper_s=(
                     evidence.off_observed_upper_s if confirmed else None),
             )
         if actions.get("p11_diagnostic_pause") is not None:

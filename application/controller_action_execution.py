@@ -108,6 +108,28 @@ async def execute_controller_action_batch(
                critical=False)
         return None
 
+    if actions.get("mix_final_off_proof_required") is not None:
+        if not execution.mix_final_off_confirmed:
+            notify("MIX completion entered SAFE_WAIT but final Output OFF "
+                   "has no fresh Native R18 proof; quarantine active.",
+                   critical=True)
+            raise RuntimeError("MIX SAFE_WAIT OFF lacks fresh Native R18 proof")
+        witness=execution.mix_final_off_evidence_id
+        if (not isinstance(witness,str)
+                or not witness.startswith("execution-port-off:")):
+            raise RuntimeError("MIX SAFE_WAIT OFF identity unavailable")
+        from math import isfinite
+        observed=execution.mix_final_off_observed_upper_s
+        suffix=(f" | measured_off_response_upper_s={observed:.3f}"
+                if type(observed) in (float,int)
+                and isfinite(observed) and observed>=0 else "")
+        log_event(controller.current_stage,battery_v,current,temp,ah,
+                  "MIX_FINAL_SAFE_WAIT_OFF_CONFIRMED | witness="+witness+suffix)
+        notify("MIX phase ended; Output OFF independently verified via "
+               "Native R18. Electrolyte mixing/equalization and usable "
+               "battery function require separate measurements.",critical=False)
+        return None
+
     if actions.get("p11_diagnostic_pause") is not None:
         if not execution.p11_off_confirmed:
             # The existing recovery guard is quarantined by ExecutionPort.

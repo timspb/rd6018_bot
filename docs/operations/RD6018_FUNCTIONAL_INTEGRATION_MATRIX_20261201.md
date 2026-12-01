@@ -68,3 +68,12 @@ Production `charge_session_tick` now connects existing `RECIPE_STOP | ...` to `e
 | Native DESULF authoritative phase automaton (P09/P11, model-dependent next action) | Yes partial | Still incomplete: normal Native stage owner lacks positively accepted physical clock/containment/budget binding for numeric exposure | Advisory/review only | Native source scenarios partial, NOT full adaptive cycle | NOT ESTABLISHED | NOT DEPLOYED |
 
 Only the step recipe virtual acceptance uses **synthetic** verified physical witnesses, supplied by a fake owner. It proves source-level transaction joining and monotone consumption with original stage code; it does not certify real safety lease, Native R18 proof latency or a physical experimental program. An explicitly bound reviewed budget requires strict Native post-OFF proof even when the ordinary recipe driver would accept a bool OFF ACK. See `RD6018_D08_BUDGET_FULL_VIRTUAL_RECIPE_20261201.md`.
+
+## MIX native terminal proof integration 2026-12-01
+
+| Real software source/owner | Existing canonical outcome | Virtual physical proof | Hardware/deployed |
+|---|---|---|---|
+| Current model-specific MIXING `MixObjective` in battery service-review SQLite, selected EFB Native recipe, MAIN fresh ordered Native free-CV tail | `run_charge_session_tick`: MAIN -> MIX; rejects EQUALIZATION/FINISH as MIXING | Real application stage owner, two ordered same-producer Native cohorts | NOT ACCEPTED / NOT DEPLOYED |
+| MIX existing delta policy and finite sticky hold | MIX -> SAFE_WAIT, `mix_final_off_proof_required` terminal OFF intent | Same `ExecutionPort` requires NEW post-command Native R18 OFF and positive dispatcher event; missing/mixed proof quarantines | NOT ACCEPTED / NOT DEPLOYED |
+
+No new stage owner, target optimizer, load driver, or proof producer. Chemical/electrolyte outcome remains independent and unknown. 115 charging/recovery/VirtualESP tests, 51 subtests PASS; `RD6018_D08_MIX_FULL_STAGE_NATIVE_OFF_20261201.md`.

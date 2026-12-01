@@ -114,6 +114,7 @@ class FinalSafeWaitEntryEffectTests(unittest.TestCase):
         self.assertEqual(actions["log_event_end"]["stage"], controller.STAGE_MIX)
         self.assertEqual(actions["log_event"], "START | V2_AUTHORITATIVE")
         self.assertTrue(actions["turn_off"])
+        self.assertIs(actions["mix_final_off_proof_required"],True)
         self.assertNotIn("turn_on", actions)
 
         stale = self._controller(
@@ -170,6 +171,7 @@ class FinalSafeWaitEntryEffectTests(unittest.TestCase):
                 self.assertEqual(actions["log_event_end"]["stage"], controller.STAGE_MAIN)
                 self.assertEqual(actions["log_event"], "START | V2_AUTHORITATIVE")
                 self.assertTrue(actions["turn_off"])
+                self.assertNotIn("mix_final_off_proof_required",actions)
                 self.assertNotIn("turn_on", actions)
 
         stale = self._controller(
