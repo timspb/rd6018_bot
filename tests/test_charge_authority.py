@@ -106,8 +106,12 @@ class V2MainAuthorityTests(unittest.TestCase):
         self.assertEqual(decision.action, AuthorityAction.STOP_AND_DIAGNOSE)
         self.assertEqual(decision.reason, "main_tail_mix_objective_unestablished")
         from runtime.charge.evidence.service_assessment import MixObjective
-        for basis in (MixObjective("EFB", "", True, True, True),
-                      MixObjective("EFB", "test", False, True, True),
+        # Invalid review identities are rejected at construction, before
+        # reaching MAIN. Incomplete but well-typed objectives reach MAIN and
+        # must independently produce STOP_AND_DIAGNOSE.
+        with self.assertRaises(ValueError):
+            MixObjective("EFB", "", True, True, True)
+        for basis in (MixObjective("EFB", "test", False, True, True),
                       MixObjective("Ca/Ca", "test", True, True, True),
                       MixObjective("EFB", "test", True, False, True),
                       MixObjective("EFB", "test", True, True, False)):

@@ -140,6 +140,21 @@ class RealRecipeCallbackChainTests(unittest.IsolatedAsyncioTestCase):
                           for row in wizard.message.sent[0][1]["reply_markup"].inline_keyboard
                           for button in row]
             self.assertIn("v2_battery_start",next_buttons)
+            # A proposed capacity test may prepare the battery with RD-only
+            # NORMAL charging even while the BW load has no physical admission.
+            with patch("runtime.ui.telegram.service_program_route.query_initial_service_for_operator",
+                       new=AsyncMock(return_value=review)):
+                capacity=_Call("battery_service:capacity",user_id)
+                await callbacks["battery_program_choice"](capacity)
+            capacity_buttons=[b.callback_data for row in
+                              capacity.message.sent[0][1]["reply_markup"].inline_keyboard
+                              for b in row]
+            self.assertIn("v2_bat_intent_normal",capacity_buttons)
+            self.assertNotIn("v2_bat_intent_capacity",capacity_buttons)
+            self.assertNotIn("v2_battery_start",capacity_buttons)
+            self.assertIn("BW600",capacity.message.sent[0][0])
+            self.assertEqual(production_bot_ui._pending_start[user_id].intent,
+                             ChargeIntent.NORMAL)
             # No START submitted or Output ON by either selection callback.
         finally:
             production_runtime._check_chat_and_respond=old_acl

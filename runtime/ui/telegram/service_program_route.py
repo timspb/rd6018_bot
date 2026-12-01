@@ -32,7 +32,8 @@ def service_goal_markup(*, chosen_goal: str | None = None,
         for goal in GOALS
     ]
     reviewed_next = (
-        chosen_goal == "normal" and assessment_strategy == "ORDINARY_CHARGE"
+        chosen_goal == "normal" and assessment_strategy not in (
+            None, "UNKNOWN", "STOP", "USE")
         or chosen_goal in ("recovery","conditioning")
         and assessment_strategy == "RECOVERY_REVIEW"
     )
@@ -48,6 +49,13 @@ def service_goal_markup(*, chosen_goal: str | None = None,
         rows.append([InlineKeyboardButton(
             text="Текущая проверенная пара ёмкости Qout",
             callback_data="battery_service:history")])
+        # RD-only model charging is a useful *preparation* even while the
+        # BW600 experiment is on HOLD. It never asserts endpoint/REST or
+        # grants an experimental LOAD START.
+        if assessment_strategy in ("OBSERVE", "ORDINARY_CHARGE", "DIAGNOSTIC"):
+            rows.append([InlineKeyboardButton(
+                text="Подготовительный заряд RD6018 (штатный мастер)",
+                callback_data="v2_bat_intent_normal")])
     if chosen_goal in GOALS:
         rows.append([InlineKeyboardButton(
             text="Наблюдения отдыха после OFF",

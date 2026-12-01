@@ -19,7 +19,6 @@ from runtime.safety.voltage_variables import clamp_pb_automatic_target_voltage
 from runtime.charge.session_document_projection import _set_done_outcome
 from runtime.charge.start_pending import _pending_start_document
 from runtime.charge.session import restore_stage_history
-from runtime.charge.controller_state import STAGE_DESULFATION
 from runtime.charge.terminal_intent import (
     DONE_COMPLETION_STORAGE, DONE_COMPLETION_TERMINAL, DONE_OUTPUT_ON, DONE_OUTPUT_OFF,
 )
@@ -132,12 +131,14 @@ def restore_session(
         # postwrite Native workpoint is not yet part of the durable session
         # checkpoint. Never resume that stage using an unproven old Iset;
         # the existing startup/physical owner must reconcile it first.
-        if (data.get("stage") == getattr(host,"STAGE_DESULFATION",STAGE_DESULFATION)
-                and selected_native is not None
+        desulf_stage = getattr(host, "STAGE_DESULFATION", None)
+        if (selected_native is not None
                 and any(dict(selected_native.overrides).get(key, 0.0) > 0.0 for key in (
                     "charge.desulfation.cc_boundary_v",
                     "charge.desulfation.lower_current_c_rate",
-                ))):
+                ))
+                and (not isinstance(desulf_stage, str)
+                     or data.get("stage") == desulf_stage)):
             return False, (
                 "P09 DESULF workpoint requires Native reconciliation after "
                 "restart; automatic restore is disabled."

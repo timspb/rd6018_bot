@@ -68,6 +68,15 @@ def preview_service_program(
         diagnosis_reference="initial-independent-diagnosis",
     )
     unsafe = assessment.strategy is ServiceStrategy.STOP
+    # STOP is a diagnosed hazard, not a feature-level BW600 hold. It takes
+    # priority over every requested service goal, including capacity.
+    if unsafe:
+        plan=compose_service_plan(ServiceModules(**plan_options))
+        return ServiceProgramPreview(
+            battery_id,goal,None,tuple(s.kind.value for s in plan.steps),
+            "SAFETY_REVIEW",
+            "Independently reviewed safety concern: stop the service workflow "
+            "and inspect /battery_assess before selecting any new stage.")
     if goal == "capacity":
         # There is no accepted real BW/XH CC current-method profile to bind.
         # Keeping an executable load out of the preview is intentional.
@@ -90,15 +99,19 @@ def preview_service_program(
     recipe_id="native_"+profile.lower().replace("/","_")+"_"+goal
     recipe=get_native_recipe(recipe_id)
     if goal == "normal":
-        if assessment.strategy is not ServiceStrategy.ORDINARY_CHARGE:
+        # Unknown SOC/function or absent formal charge-need review is not an
+        # independent contraindication for an *ordinary* model charge.
+        # It must go through the established registered-battery START
+        # wizard and physical safety preflight; don't silently block a
+        # reproducible preparatory charge before optional capacity testing.
+        if assessment.strategy is ServiceStrategy.USE:
             return ServiceProgramPreview(
                 battery_id,goal,None,
                 tuple(s.kind.value for s in compose_service_plan(
                     ServiceModules(**plan_options)).steps),
-                "CHARGE_NEED_REVIEW_REQUIRED",
-                "No current independently reviewed need for ordinary charge "
-                "in the service assessment. Open /battery_assess; the "
-                "original RD6018 preflight remains authoritative.")
+                "CHARGE_NOT_INDICATED",
+                "Current independent functional review finds no intervention "
+                "needed. Review /battery_assess if circumstances changed.")
         plan_options["ordinary_charge_reference"]=recipe.recipe_id
         plan=compose_service_plan(ServiceModules(**plan_options))
         stages=tuple(s.kind.value for s in plan.steps)
@@ -121,7 +134,9 @@ def preview_service_program(
         stages=tuple(s.kind.value for s in plan.steps)
     return ServiceProgramPreview(
         battery_id,goal,recipe.recipe_id,stages,
-        "METHOD_REVIEW_REQUIRED",
+        ("CHARGE_NEED_REVIEW_REQUIRED"
+         if goal == "normal" and assessment.strategy is not ServiceStrategy.ORDINARY_CHARGE
+         else "METHOD_REVIEW_REQUIRED"),
         "Existing native RD6018 recipe available in /recipes. "
         "Review model applicability and diagnostic admission before START; "
         "treatment completion remains independent of selection. "

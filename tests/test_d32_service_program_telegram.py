@@ -71,15 +71,26 @@ class ServiceProgramTelegramTests(unittest.IsolatedAsyncioTestCase):
         unknown=ServiceAssessment(
             ServiceStrategy.OBSERVE,(),(),AssessmentConfidence.LOW,(),
             self.assessment.observation)
-        blocked=preview_service_program(self.identity,unknown,"normal")
-        self.assertIsNone(blocked.recipe_id)
-        self.assertEqual(blocked.status,"CHARGE_NEED_REVIEW_REQUIRED")
+        reviewed=preview_service_program(self.identity,unknown,"normal")
+        # Ordinary model charging can normalize an unknown SOC. Its existing
+        # physical preflight remains mandatory; no treatment proof is made.
+        self.assertEqual(reviewed.recipe_id,"native_efb_normal")
+        self.assertEqual(reviewed.stage_names,(
+            "INITIAL_DIAGNOSTICS","CHARGE_REVIEW"))
+        self.assertEqual(reviewed.status,"CHARGE_NEED_REVIEW_REQUIRED")
+        self.assertFalse(reviewed.physical_start_authorized)
+        no_service=ServiceAssessment(
+            ServiceStrategy.USE,(),(),AssessmentConfidence.MEDIUM,(),
+            self.assessment.observation)
+        declined=preview_service_program(self.identity,no_service,"normal")
+        self.assertIsNone(declined.recipe_id)
+        self.assertEqual(declined.status,"CHARGE_NOT_INDICATED")
 
     def test_danger_does_not_propose_native_start(self):
         danger=ServiceAssessment(
             ServiceStrategy.STOP,(),(),AssessmentConfidence.HIGH,
             ("dangerous_defect",),self.assessment.observation)
-        for goal in ("normal","recovery","conditioning"):
+        for goal in GOALS:
             with self.subTest(goal=goal):
                 plan=preview_service_program(self.identity,danger,goal)
                 self.assertIsNone(plan.recipe_id)
@@ -102,12 +113,19 @@ class ServiceProgramTelegramTests(unittest.IsolatedAsyncioTestCase):
         from runtime.ui.telegram.service_program_route import service_goal_markup
         for goal,strategy,expected in (
             ("normal","ORDINARY_CHARGE","v2_bat_intent_normal"),
-            ("normal","OBSERVE",None),
+            ("normal","OBSERVE","v2_bat_intent_normal"),
+            ("normal","DIAGNOSTIC","v2_bat_intent_normal"),
+            ("normal","USE",None),
+            ("normal","UNKNOWN",None),
             ("normal","STOP",None),
             ("recovery","RECOVERY_REVIEW","v2_bat_intent_recovery"),
             ("recovery","ORDINARY_CHARGE",None),
             ("conditioning","RECOVERY_REVIEW","v2_bat_intent_conditioning"),
             ("capacity","RECOVERY_REVIEW",None),
+            ("capacity","OBSERVE","v2_bat_intent_normal"),
+            ("capacity","ORDINARY_CHARGE","v2_bat_intent_normal"),
+            ("capacity","STOP",None),
+            ("capacity","USE",None),
             ("diagnostic","DIAGNOSTIC",None),
         ):
             with self.subTest(goal=goal,strategy=strategy):

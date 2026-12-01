@@ -247,7 +247,9 @@ class PhysicalOwnerSerializationAD027Tests(unittest.IsolatedAsyncioTestCase):
 
     async def test_strict_evidence_requires_fresh_native_sensorstate_report(self):
         hass = NativeFakeHass(lambda: (0, {
-            "subscription_timestamp_monotonic": 100.001,
+            # Must be newer than completed physical OFF (100.002), and
+            # no later than its independently sampled current clock.
+            "subscription_timestamp_monotonic": 100.0025,
             "age_s": 0.0,
             "native_type": "SensorState",
             "status": "ok",
@@ -257,7 +259,7 @@ class PhysicalOwnerSerializationAD027Tests(unittest.IsolatedAsyncioTestCase):
         hass.release_off.set()
         with patch("application.execution_port.NATIVE_OFF_EVIDENCE_TIMEOUT_S", 0.0), \
              patch("application.execution_port._time", types.SimpleNamespace(
-                 monotonic=Mock(side_effect=[100.0, 100.002, 100.003]),
+                 monotonic=Mock(side_effect=[100.0, 100.002, 100.003, 100.004]),
                  time_ns=lambda: 1,
              )):
             receipt = await port.request_verified_off_evidence()
