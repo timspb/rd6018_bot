@@ -31,8 +31,12 @@ def complete_normal_charge(host, *, actions, now, voltage, current, temp, ah, re
     host._main_sample_evidence.reset()
     actions.update({
         "turn_off": True,
-        "notify": "<b>✅ Стандартный заряд завершён.</b> Выход выключается, MIX не запускается.",
-        "log_event": "NORMAL_CHARGE_COMPLETE",
+        # Terminal document is OFF intent, not independent R18 proof.
+        # The existing ExecutionPort must produce a positive post-OFF
+        # Native witness before application announces verified shutdown.
+        "normal_completion_off_proof_required": True,
+        "notify": "\u042d\u043b\u0435\u043a\u0442\u0440\u0438\u0447\u0435\u0441\u043a\u0438\u0439 MAIN endpoint \u0434\u043e\u0441\u0442\u0438\u0433\u043d\u0443\u0442. Output OFF \u0437\u0430\u043f\u0440\u043e\u0448\u0435\u043d; \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043d\u0438\u0435 Native R18 \u043e\u0436\u0438\u0434\u0430\u0435\u0442\u0441\u044f.",
+        "log_event": "NORMAL_MAIN_ENDPOINT_OFF_REQUESTED",
         "log_event_sub": (
             describe_outcome(ServiceOutcome(TerminationReason.PROFILE_COMPLETE))
             + " | service_next=" + followup.next_step.value

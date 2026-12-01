@@ -166,6 +166,8 @@ class NormalFinishPracticalIntegrationTests(unittest.TestCase):
             reason="synthetic qualified free CV tail")
         self.assertEqual(host.current_stage,"Done")
         self.assertTrue(actions["turn_off"])
+        self.assertIs(actions["normal_completion_off_proof_required"],True)
+        self.assertEqual(actions["log_event"],"NORMAL_MAIN_ENDPOINT_OFF_REQUESTED")
         self.assertEqual(actions["service_followup"]["next_step"],"VERIFY_FUNCTION")
         self.assertEqual(actions["service_followup"]["manufacturer_finish"],
                          "MODEL_PROFILE_REQUIRED")

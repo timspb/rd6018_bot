@@ -39,3 +39,6 @@ S2 continuation 2026-12-01: actual Native last execution boundary fixed P11 mixe
 
 
 S4/S5 checkpoint 2026-12-01: D18 *paired* fully qualified physical-off capacity reports now pass directly into canonical append-only battery-service `functional_comparison` using existing writer, without manual reconstruction or secondary journal. Same battery+method+preparation, distinct test session/witness, exact temporal order, typed reviewer limits, preservation of danger/charge need and no RECOVERY repin. 242 PASS /254 subtests (related D08/D18/D19/D32/START/VirtualRD). `RD6018_S4_S5_BW600_CAPACITY_TO_SERVICE_REGISTRY_20261201.md`. Hardware A1–A7 and S3 installed ESP binary remain outside acceptance; full unittest runner blocked by tool policy and not bypassed.
+
+
+S3 checkpoint 2026-12-01: реализована настоящая связка NORMAL electrical MAIN endpoint -> существующий ExecutionPort Native post-OFF proof -> окончательный журнал `NORMAL_CHARGE_COMPLETE`, с карантином при отсутствии подтверждения и проверкой смешанных команд. Это программная реализация, проверенная Python/VirtualESP (222 tests/227 subtests). Прошивка ESP8266 на реальном node104 и аппаратный upper OFF latency остаются без приёмки. `RD6018_S3_NORMAL_TERMINAL_NATIVE_OFF_20261201.md`.

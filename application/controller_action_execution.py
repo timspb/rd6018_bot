@@ -70,6 +70,31 @@ async def execute_controller_action_batch(
         final_targets_missing = execution.final_targets_missing
         final_verification_failed = execution.final_verification_failed
 
+    if actions.get("normal_completion_off_proof_required") is not None:
+        if not execution.normal_completion_off_confirmed:
+            notify("NORMAL MAIN endpoint reached, but Output OFF has no fresh "
+                   "Native R18 confirmation. Session quarantined; no auto-resume.",
+                   critical=True)
+            raise RuntimeError(
+                "NORMAL MAIN endpoint reached; physical terminal OFF not confirmed")
+        witness=execution.normal_completion_off_evidence_id
+        if (not isinstance(witness,str)
+                or not witness.startswith("execution-port-off:")):
+            raise RuntimeError("NORMAL terminal OFF source identity unavailable")
+        # Existing logger; not a new battery/session writer or a second
+        # completion claim. ENDPOINT was persisted as OFF intent earlier.
+        from math import isfinite
+        observed=execution.normal_completion_off_observed_upper_s
+        suffix=(f" | measured_off_response_upper_s={observed:.3f}"
+                if type(observed) in (float,int)
+                and isfinite(observed) and observed>=0 else "")
+        log_event(controller.current_stage,battery_v,current,temp,ah,
+                  "NORMAL_CHARGE_COMPLETE | TERMINAL_OFF_CONFIRMED | witness="+witness+suffix)
+        notify("NORMAL MAIN complete: physical Output OFF confirmed by Native "
+               "R18. Manufacturer-specific FINISH is a separate review.",
+               critical=False)
+        return None
+
     if actions.get("p11_diagnostic_pause") is not None:
         if not execution.p11_off_confirmed:
             # The existing recovery guard is quarantined by ExecutionPort.
