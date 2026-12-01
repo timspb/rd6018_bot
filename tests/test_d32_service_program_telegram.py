@@ -161,6 +161,28 @@ class ServiceProgramTelegramTests(unittest.IsolatedAsyncioTestCase):
                  for row in history.message.answer.await_args.kwargs[
                      "reply_markup"].inline_keyboard for b in row])
 
+    async def test_menu_callback_reuses_current_selection_and_acl(self):
+        menu=SimpleNamespace(
+            data="battery_service:menu",
+            from_user=SimpleNamespace(id=32954),answer=AsyncMock(),
+            message=SimpleNamespace(answer=AsyncMock()))
+        await self.app.router.callbacks["battery_program_choice"](menu)
+        menu.answer.assert_awaited_once()
+        reply=menu.message.answer.await_args.kwargs["reply_markup"]
+        self.assertEqual(len(reply.inline_keyboard),len(GOALS))
+        self.assertIn("battery_service:normal",
+                      [b.callback_data for row in reply.inline_keyboard for b in row])
+        no_battery=SimpleNamespace(
+            data="battery_service:menu",
+            from_user=SimpleNamespace(id=999999),answer=AsyncMock(),
+            message=SimpleNamespace(answer=AsyncMock()))
+        await self.app.router.callbacks["battery_program_choice"](no_battery)
+        self.assertIn("выберите АКБ",no_battery.message.answer.await_args.args[0])
+        self.app._check_chat_and_respond=AsyncMock(return_value=False)
+        menu.message.answer.reset_mock()
+        await self.app.router.callbacks["battery_program_choice"](menu)
+        menu.message.answer.assert_not_awaited()
+
     async def test_no_selected_battery_does_not_request_raw_ids(self):
         msg=SimpleNamespace(text="/battery_program normal",
             from_user=SimpleNamespace(id=321),answer=AsyncMock())

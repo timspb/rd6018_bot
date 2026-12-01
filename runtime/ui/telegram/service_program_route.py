@@ -124,6 +124,16 @@ def install_service_program_route(app: Any):
             if callable(answer):
                 await answer()
             uid=getattr(getattr(call,"from_user",None),"id",0) or 0
+            if goal == "menu":
+                if selected_battery_for_user(uid) is None:
+                    await call.message.answer(
+                        "Сначала выберите АКБ в существующем списке аккумуляторов.",
+                        parse_mode=None)
+                else:
+                    await call.message.answer(
+                        "Выберите цель обслуживания выбранной АКБ.",
+                        reply_markup=service_goal_markup(), parse_mode=None)
+                return
             if goal in ("inspect","history"):
                 record=selected_battery_for_user(uid)
                 if record is None:

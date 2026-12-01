@@ -387,7 +387,11 @@ def install_ui_support(
         # manual uncertainty fields or opening the scientific worksheet.
         assessment_text += "\nCapacity before/after: /battery_capacity"
         optional = getattr(app, "_optional_modules", None)
+        service_program_button = []
         if optional is not None and optional.installed("service_assessment"):
+            service_program_button = [[InlineKeyboardButton(
+                text="Программы обслуживания",
+                callback_data="battery_service:menu")]]
             assessment_text += (
                 "\nПолное заключение: /battery_assess "
                 + html.escape(record.identity.battery_id))
@@ -396,7 +400,7 @@ def install_ui_support(
             call,
             f"{format_battery_card(record)}\n{assessment_text}\n<b>Цель заряда</b>\n⚡ Обычный — заряд, восстановление при необходимости.\n🛠 Восстановление — восстановительные этапы.\n🔄 Обслуживание — профилактический цикл.\n🔬 Диагностика — без автоматического повышения напряжения.",
             reply_markup=InlineKeyboardMarkup(
-                inline_keyboard=manual_button + build_intent_keyboard("v2_bat_intent").inline_keyboard
+                inline_keyboard=manual_button + service_program_button + build_intent_keyboard("v2_bat_intent").inline_keyboard
             ),
         )
     async def _select_quick_profile(call: Any, profile: str) -> None:

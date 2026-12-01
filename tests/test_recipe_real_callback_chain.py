@@ -111,6 +111,14 @@ class RealRecipeCallbackChainTests(unittest.IsolatedAsyncioTestCase):
             production_runtime._check_chat_and_respond=AsyncMock(return_value=True)
             production_bot_ui._selected_battery[user_id]=record
             production_bot_ui._pending_start.pop(user_id,None)
+            menu=_Call("battery_service:menu",user_id)
+            await callbacks["battery_program_choice"](menu)
+            self.assertEqual(len(menu.acks),1)
+            menu_buttons=[b.callback_data
+                          for row in menu.message.sent[0][1]["reply_markup"].inline_keyboard
+                          for b in row]
+            self.assertIn("battery_service:normal",menu_buttons)
+            self.assertIn("battery_service:capacity",menu_buttons)
             with patch("runtime.ui.telegram.service_program_route.query_initial_service_for_operator",
                        new=AsyncMock(return_value=review)):
                 choice=_Call("battery_service:normal",user_id)
@@ -180,6 +188,12 @@ class RealRecipeCallbackChainTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(call.acks), 1)
             self.assertIn("EFB", call.message.sent[0][0])
             self.assertIn("/battery_capacity", call.message.sent[0][0])
+            self.assertIn("/battery_program", call.message.sent[0][0])
+            self.assertIn(
+                "battery_service:menu",
+                [b.callback_data for row in
+                 call.message.sent[0][1]["reply_markup"].inline_keyboard
+                 for b in row])
 
             repeated = _Call(f"v2_battery_{callback}", user_id)
             await callbacks["battery_select_handler"](repeated)
