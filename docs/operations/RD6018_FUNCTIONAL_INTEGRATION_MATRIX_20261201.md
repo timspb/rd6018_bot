@@ -77,3 +77,7 @@ Only the step recipe virtual acceptance uses **synthetic** verified physical wit
 | MIX existing delta policy and finite sticky hold | MIX -> SAFE_WAIT, `mix_final_off_proof_required` terminal OFF intent | Same `ExecutionPort` requires NEW post-command Native R18 OFF and positive dispatcher event; missing/mixed proof quarantines | NOT ACCEPTED / NOT DEPLOYED |
 
 No new stage owner, target optimizer, load driver, or proof producer. Chemical/electrolyte outcome remains independent and unknown. 115 charging/recovery/VirtualESP tests, 51 subtests PASS; `RD6018_D08_MIX_FULL_STAGE_NATIVE_OFF_20261201.md`.
+
+## D08 RETIRE exact retrospective phase/receipt identity (2026-12-01)
+
+Existing reviewed `step` budget terminal `retire_if_completed` now requires exact ordered immutable `step:N`+canonical deterministic pending operation identities, and distinct typed OFF receipt keys/evidence references for each actual SET; no duplicate, skipped or reordered phase can be counted as treatment completion. Five corrupted/replayed ledger cases fail before SQLite CAS RETIRE. No new physical command. Linked regression: **161 PASS /70 subtests**. Source `RD6018_D08_BUDGET_RETIRE_PHASE_IDENTITY_20261201.md`.

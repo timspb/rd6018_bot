@@ -66,3 +66,6 @@ D08 Native/step budget terminal integration 2026-12-01: actual existing durable 
 
 
 D08 MIX software integration 2026-12-01: actual existing MAIN->MIX->delta finish hold->SAFE_WAIT with current reviewed flooded MIXING purpose accepted in production-path virtual tests; EQUALIZATION/FINISH purposes held. Physical end needs new strict Native R18 after R18 OFF, added via existing ExecutionPort and dispatcher, unqualified/mixed command quarantined. 115 tests, 51 subtests PASS. Real HV tests/deployment not done; `RD6018_D08_MIX_FULL_STAGE_NATIVE_OFF_20261201.md`.
+
+
+2026-12-01 D08 budget terminal patch: exact planned SET phase/immutable operation identity and unique physical OFF receipt evidence required at RETIRE; duplicate/reordered phases no longer accepted by count equality. 161 tests, 70 subtests PASS. `RD6018_D08_BUDGET_RETIRE_PHASE_IDENTITY_20261201.md`.

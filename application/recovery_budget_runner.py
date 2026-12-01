@@ -109,15 +109,32 @@ class ReviewedRecipeBudget:
                 or not action_receipt.verified or not action_receipt.output_off):
             raise ValueError("budget_terminal_off_or_session_unqualified")
         rev,ledger=await read_budget(self.identity)
-        phases=sum(step["action"]=="set" for step in session.recipe.steps)
+        # A count of successful OFFs cannot prove full reviewed treatment:
+        # require exactly the immutable, ordered SET phase inventory, including
+        # deterministic operation IDs. A duplicate attempt in one phase may
+        # spend a real budget but can never count as a skipped phase.
+        from runtime.charge.programs.recipe_engine import StepDecision, StepState
+        from runtime.charge.programs.recipe_dispatch import propose_action
+        expected=tuple((f"step:{i}",propose_action(
+            session.recipe,StepDecision(
+                StepState(session.recipe.digest,i,0.),False,False,
+                "set",dict(step["params"]))).action_id)
+                for i,step in enumerate(session.recipe.steps)
+                if step["action"]=="set")
+        actual=tuple((entry.reservation.phase_id,
+                      entry.reservation.operation_id) for entry in ledger.entries)
+        settlements=tuple(entry.settlement for entry in ledger.entries)
         if (ledger.reviewed is not True or ledger.retirement is not None
                 or ledger.pending is not None or ledger.halt is not None
-                or ledger.invalid_reason is not None or len(ledger.entries)!=phases
-                or not ledger.entries
-                or any(item.settlement is None
-                       or item.settlement.verified_off is not True
-                       or not item.settlement.receipt_key
-                       for item in ledger.entries)):
+                or ledger.invalid_reason is not None or not expected
+                or actual!=expected
+                or any(item is None
+                       or item.verified_off is not True
+                       or not item.receipt_key or not item.evidence_reference
+                       or item.operation_id!=expected[i][1]
+                       for i,item in enumerate(settlements))
+                or len({item.receipt_key for item in settlements}) != len(expected)
+                or len({item.evidence_reference for item in settlements}) != len(expected)):
             raise ValueError("budget_unsettled_or_phase_coverage_incomplete")
         last=ledger.entries[-1].settlement
         assert last is not None

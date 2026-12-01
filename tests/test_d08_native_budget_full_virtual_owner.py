@@ -192,6 +192,44 @@ class FullNativeBudgetVirtualOwnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.host._existing_recipe_execution_binding)
         self.assertTrue(self.journal_path.exists())
 
+    async def test_terminal_retirement_refuses_duplicate_or_reordered_spent_phases(self):
+        from runtime.charge.programs.recipe_dispatch import ActionReceipt
+        from unittest.mock import AsyncMock
+        for now,clock in ((100.,1.),(102.,2.),(103.,7.),
+                          (105.,8.),(107.,10.),(109.,11.)):
+            self.assertEqual(await self.cycle(now,clock),{})
+        revision,closed=await read_budget(self.identity)
+        self.assertIsNotNone(closed.retirement)
+        current=replace(closed,retirement=None)
+        original=self.stage_binding.session
+        self.assertTrue(original.state.completed)
+        assert len(current.entries)==2
+        first,second=current.entries
+        invalid_cases={
+            "duplicate_phase":replace(current,entries=(first,first)),
+            "reordered_phase":replace(current,entries=(second,first)),
+            "wrong_operation_id":replace(current,entries=(first,replace(
+                second,reservation=replace(second.reservation,
+                                           operation_id="synthetic-other")))),
+            "receipt_replayed":replace(current,entries=(first,replace(
+                second,settlement=replace(second.settlement,
+                                          receipt_key=first.settlement.receipt_key)))),
+            "witness_replayed":replace(current,entries=(first,replace(
+                second,settlement=replace(second.settlement,
+                    evidence_reference=first.settlement.evidence_reference)))),
+        }
+        for name,manipulated in invalid_cases.items():
+            with self.subTest(name=name),patch(
+                "application.recovery_budget_store.read_budget",
+                new=AsyncMock(return_value=(4,manipulated))),patch(
+                "application.recovery_budget_store.retire_budget",
+                new=AsyncMock()) as writer:
+                with self.assertRaisesRegex(
+                        ValueError,"budget_unsettled_or_phase_coverage_incomplete"):
+                    await self.context.retire_if_completed(
+                        original,ActionReceipt("synthetic-terminal",True,True,True))
+                writer.assert_not_awaited()
+
     async def test_superseded_current_review_prevents_first_reserved_on(self):
         from battery_registry import latest_service_review
         current=await latest_service_review(self.battery.battery_id)

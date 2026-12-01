@@ -9929,3 +9929,8 @@ Base `babd254f`: reviewed step recipe owner now completes real SQLite cycle `BEG
 ### 2026-12-01 — full flooded MIX stage route on emulator, strict terminal R18
 
 Base `4928ebf1`. Real SQLite selected source purpose MIXING and actual stage owner exercised `MAIN->MIX->delta-hold->SAFE_WAIT`, with two fresh compatible Native cohorts and independent tail; purpose EQUALIZATION/FINISH cannot authorize MIX. Fixed MIX final OFF lacking verified new Native R18: `mix_final_off_proof_required` from existing final entry, consumed by same `ExecutionPort` and `controller_action_execution` positive log only after independent post-OFF proof, quarantine otherwise, mixed ON/SET blocked. Verified with VirtualESP physical R18 and missing callback; 115 tests/51 subtests PASS. Real physical MIX/wire witness and deployment NOT accepted. `docs/operations/RD6018_D08_MIX_FULL_STAGE_NATIVE_OFF_20261201.md`.
+
+
+### 2026-12-01 — D08 reviewed program terminal phase coverage strict
+
+Base `8d77d866`. Terminal SQLite `RETIRE` now requires ordered exact `step:N` phase IDs and original canonical deterministic operation hashes from immutable recipe, not just number of settled entries; each OFF has unique typed receipt key and evidence ref, exact operation match. Duplicate phase, reordering, substituted operation, replayed receipt or witness all rejected with zero RETIRE attempts. Tests 161+70 PASS, `git diff --check` PASS. Physical admission unchanged HOLD, node104/ESP/BW untouched. Documentation `RD6018_D08_BUDGET_RETIRE_PHASE_IDENTITY_20261201.md`.
