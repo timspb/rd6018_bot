@@ -40,6 +40,19 @@ async def execute_controller_action_batch(
         controller=controller, actions=actions, live=live,
         execution_port=execution_port,
     )
+    # Auto recipe faults are STOPs, not ordinary fire-and-forget Output OFF.
+    # The existing physical owner requests OFF BEFORE durable STOP/HALT. A
+    # positive result requires fresh Native R18 and a committed fsynced fence.
+    event=actions.get("log_event")
+    if isinstance(event,str) and event.startswith("RECIPE_STOP |"):
+        from application.recipe_automatic_stop import stop_existing_recipe
+        witness=await stop_existing_recipe(
+            actions=actions,controller=controller,execution_port=execution_port)
+        log_event(controller.current_stage,battery_v,current,temp,ah,
+                  "RECIPE_STOP_DURABLE_OFF_CONFIRMED | witness="+witness)
+        notify("Recipe stopped, physical Output OFF confirmed and durable "
+               "STOP recorded; no automatic recovery or replay.",critical=True)
+        return None
     transition = actions.get("verified_enable_transition")
     guard = getattr(controller, "_main_current_guard", None)
     guarded_desulfation_return = False

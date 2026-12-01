@@ -57,3 +57,6 @@ D18/S5 user completion checkpoint 2026-12-01: measured paired CAPACITY result no
 
 
 2026-12-01 D08 FINISH functional sprint: existing stage owner now executes exact-model reviewed FINISH software procedure on VirtualESP, using same durable step runner, typed finite manufacturer's hold/limits and strict new Native R18 after both OFFs. Current safety-cleared selected-battery Telegram `/recipe_finish` authors identical immutable PC recipe without JSON/settings. Generic physical START of FINISH remains HOLD and owner-supplied physical clock bounds absent, so no real FINISH actuation or MAIN->FINISH automatic continuation. 202 PASS/139 subtests, docs `RD6018_D08_FINISH_EXISTING_OWNER_EMULATOR_20261201.md`.
+
+
+D08 following integration 2026-12-01: automatic recipe stage errors now produce durable idempotent STOP_REQUESTED and optional existing Native budget HALT via original execution owner AFTER strict fresh Native R18 OFF request. Actual stage tick->production dispatcher->VirtualESP->fsynced journal software acceptance; pending remains unresolved. 187 tests / 100 subtests PASS; `RD6018_D08_RECIPE_STOP_DURABLE_NATIVE_20261201.md`. Physical experimental execution remains blocked; not a RESERVE/SETTLE/RETIRE acceptance.
