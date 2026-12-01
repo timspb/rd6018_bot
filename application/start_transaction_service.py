@@ -282,6 +282,18 @@ async def start_profile_transactional_result(app: Any, event: Any, pending: Any)
         return outcome(False)
     selected_recipe = selection.selected_recipe
     selected_native = selection.selected_native
+    # Reviewed FINISH drafts have a separate electric endpoint/containment
+    # contract. The ordinary first-SET START cannot establish its active-on
+    # time, through-OFF upper, CV freedom or post-command Native witness.
+    # Block BEFORE the existing startup port.enable; a successful generic
+    # voltage envelope alone must never launder an experimental FINISH run.
+    if (selected_recipe is not None
+            and selected_recipe.recipe_id.startswith("finish_")):
+        await message.answer(
+            "FINISH is software-reviewed only. Physical START remains HOLD "
+            "until FINISH owner, monotonic dose and Native OFF proof are accepted.",
+            parse_mode=None)
+        return outcome(False, "manufacturer_finish_physical_hold")
 
     # Re-read the current assessment in the single serialized START owner,
     # rather than trust a GUI flag or an earlier preview.

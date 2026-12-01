@@ -46,3 +46,12 @@
 - **Additional cyclic REST admission repair:** source-fresh-age alone was not new-callback proof. Previously frozen ESP Native R18 `SensorState` could be reused on consecutive OFF/WAIT ticks inside the freshness window. The existing step owner now remembers the last consumed Native generation/timestamp and requires a strictly increasing callback **after prior verified actuation receipt**. Missing/replayed native -> existing `RECIPE_STOP | DATA_INVALID` and protective OFF. The existing simulator applies this identical rule. Live production owner and emulator tests prove the next SET/ON cannot happen after missing/replayed native during REST, even within the previously permitted freshness age.
 
 Acceptance: **224 tests / 105 subtests PASS** across the integrated Telegram, D18/BW, Recipe Studio, Native/START, production runtime/restart and VirtualESP cohorts. Existing Output owner and safety lease unchanged. Physical D08 FINISH, DESULF, MIX, BW600/XH hardware and actual deployment remain separate incomplete states.
+
+## D08 FINISH software execution and strict Native OFF proof (2026-12-01)
+
+| FINISH function | Model | Called by application | User-facing | Virtual accepted | Physical | Deployed |
+|---|---|---|---|---|---|---|
+| Exact-model reviewed manufacturer FINISH (selected-battery `/recipe_finish`) | Yes: full finite reviewed method, endpoint and exposure limits | Yes: current normal existing `charge_session_tick` / durable recipe `ExistingRecipeBinding` with `FinishExistingOwner`, when attached by simulation only; production START remains HOLD | Yes: author shared immutable template; no manual JSON, ID, U/I | Yes: actual Python stage tick + `ExecutionPort` + VirtualESP with 2 strict post-OFF Native R18 witnesses, no auto replay | NOT ESTABLISHED | NOT DEPLOYED |
+| Automated MAIN -> manufacturer FINISH live transition | Reviewed MAIN and FINISH independent | **NO**; positive FINISH owner/budget hardware binding absent | **NO** | **NO** for complete automatic cross-stage start | NOT ESTABLISHED | NOT DEPLOYED |
+
+Scientific distinction: FINISH electrical endpoint is an observed current-tail at reviewed physical CV and voltage with separately confirmed physical setpoint/temperature/exposure ceilings. It is not independently established full charge, SOH, electrolyte uniformity or restored capacity. Virtual dose upper-bounds are synthetic and cannot become real device witness. No production FINISH setpoint change, ON, START or unattended restart is authorized. See `RD6018_D08_FINISH_EXISTING_OWNER_EMULATOR_20261201.md`.

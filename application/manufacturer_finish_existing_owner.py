@@ -1,0 +1,170 @@
+"""Reviewed exact-model FINISH in the existing durable step-recipe stage owner.
+
+A FINISH phase is a bounded one-SET, one-OFF recipe. The normal owner already
+owns physical START, conditional step transitions, fsynced runner, and OFF.
+This adapter supplies the *additional* FINISH criteria, not another executor.
+
+No production physical evidence producer exists yet: by default FINISH stops
+and requests protective OFF. A synthetic owner may provide independently
+constructed FinishObservation during virtual software acceptance.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable
+
+from runtime.charge.evidence.manufacturer_finish_review import (
+    ManufacturerFinishReview, FinishRequirement,
+)
+from runtime.charge.strategy.manufacturer_finish_program import (
+    FinishProgram, FinishObservation, FinishDisposition, decide_finish,
+)
+from runtime.charge.programs.recipe_schema import Recipe, parse_recipe
+from runtime.charge.programs.recipe_engine import RecipeStepStop
+
+
+@dataclass
+class FinishExistingOwner:
+    """One already-started typed FINISH recipe; no independent stage owner."""
+    review: ManufacturerFinishReview
+    session_id: str
+    battery_id: str
+    recipe_digest: str
+    observation_from_owner: Callable[[], FinishObservation] | None = None
+    endpoint_off_requested: bool = False
+    endpoint_off_verified: bool = False
+    # Local Native callback consumption cursor; never restored as RUN authority.
+    consumed_native: tuple[int, float] | None = None
+
+    def __post_init__(self):
+        if (not isinstance(self.review, ManufacturerFinishReview)
+                or self.review.requirement is not FinishRequirement.SEPARATE_FINISH_REQUIRED
+                or not isinstance(self.review.program, FinishProgram)
+                or any(not isinstance(x, str) or not x.strip()
+                       for x in (self.session_id, self.battery_id, self.recipe_digest))):
+            raise ValueError("reviewed_finish_exact_model_binding_required")
+
+    def _prove_native_cohort(self, live, *, now_monotonic: float,
+                             voltage_v: float, current_a: float):
+        """Consume NEW exact Native data, rather than a trusted-fresh boolean."""
+        from runtime.telemetry.native_observation import qualify_native_fields
+        from collections.abc import Mapping
+        if not isinstance(live, Mapping):
+            raise RecipeStepStop("DATA_INVALID")
+        channels={
+            "battery_voltage":"battery_voltage",
+            "current":"current",
+            "temp_ext":"temp_ext",
+            "regulation_code":"regulation_code",
+            "output_state_code_v2":"output_state_code_v2",
+            "set_voltage_readback_v2":"configured_voltage",
+            "set_current_readback_v2":"configured_current",
+        }
+        raw,fresh=qualify_native_fields(
+            live,fields=channels,now_monotonic=now_monotonic)
+        if not fresh:
+            raise RecipeStepStop("DATA_INVALID")
+        vals={key:item["value"] for key,item in raw.items()}
+        p=self.review.program
+        if (vals["output_state_code_v2"]!=1
+                or str(live.get("switch")).lower() not in {"on","true","1"}
+                or vals["regulation_code"] not in (0,1)
+                or vals["battery_voltage"] != float(voltage_v)
+                or vals["current"] != float(current_a)
+                or vals["set_voltage_readback_v2"] != p.voltage_setpoint_v
+                or vals["set_current_readback_v2"] != p.current_setpoint_a):
+            raise RecipeStepStop("DATA_INVALID")
+        current_meta=raw["current"]
+        cursor=(current_meta["generation"],current_meta["stamp"])
+        if (self.consumed_native is not None and
+                (cursor[0]!=self.consumed_native[0]
+                 or cursor[1]<=self.consumed_native[1])):
+            raise RecipeStepStop("DATA_INVALID")
+        self.consumed_native=cursor
+        return vals["regulation_code"]==0
+
+    def decide(self, *, session, voltage_v: float, current_a: float,
+               native_live=None, now_monotonic: float | None = None):
+        if (session.restored_inactive
+                or session.identity.session_id != self.session_id
+                or session.recipe.digest != self.recipe_digest
+                or session.state.pending is not None
+                or session.state.completed):
+            raise RecipeStepStop("SAFETY_STOP")
+        program = self.review.program
+        # The exact method must define the voltage context and current tail.
+        if (program is None or program.endpoint_voltage_lower_v is None
+                or not isinstance(self.observation_from_owner, Callable)):
+            raise RecipeStepStop("DATA_INVALID")
+        if now_monotonic is None:
+            raise RecipeStepStop("DATA_INVALID")
+        native_cv=self._prove_native_cohort(
+            native_live,now_monotonic=now_monotonic,
+            voltage_v=voltage_v,current_a=current_a)
+        observation = self.observation_from_owner()
+        decision = decide_finish(program, observation)
+        if decision.disposition not in (
+                FinishDisposition.OBSERVE, FinishDisposition.REQUEST_OFF_ENDPOINT):
+            raise RecipeStepStop(
+                "LIMIT_STOP" if decision.disposition is FinishDisposition.REQUEST_OFF_LIMIT
+                else "SAFETY_STOP" if decision.disposition is FinishDisposition.REQUEST_OFF_SAFETY
+                else "DATA_INVALID")
+        # A typed observation cannot stand in for what this session actually
+        # measured. Disagreement invalidates the transition, not just HMI.
+        if (observation.voltage_v != float(voltage_v)
+                or observation.current_a != float(current_a)):
+            raise RecipeStepStop("DATA_INVALID")
+        step=session.state.step
+        if step is None or not 0 <= step.step_index < len(session.recipe.steps):
+            raise RecipeStepStop("SAFETY_STOP")
+        if step.step_index != 0:
+            # At OFF/WAIT the ordinary existing recipe owner handles new
+            # R18 verification and final state. Do not request second ON.
+            return None
+        if self.endpoint_off_requested:
+            raise RecipeStepStop("SAFETY_STOP")
+        if decision.disposition is FinishDisposition.OBSERVE:
+            return False
+        if not (native_cv and observation.free_cv_qualified and
+                observation.current_a <= program.endpoint_current_upper_a and
+                observation.voltage_v >= program.endpoint_voltage_lower_v):
+            raise RecipeStepStop("DATA_INVALID")
+        self.endpoint_off_requested = True
+        return True
+
+
+def make_reviewed_finish_recipe(review: ManufacturerFinishReview, *,
+                                battery, recipe_id: str, version: int,
+                                max_voltage_v: float,
+                                max_current_a: float) -> Recipe:
+    """Use exactly the existing immutable recipe and conditional timeout DSL.
+
+    The timeout is bounded by the manufacturer's reviewed wall-clock ceiling,
+    but the normal recipe predicate alone is NOT sufficient for FINISH. A
+    FinishExistingOwner must separately approve its endpoint on every tick.
+    """
+    if (not isinstance(review, ManufacturerFinishReview)
+            or not review.for_battery(battery)
+            or review.requirement is not FinishRequirement.SEPARATE_FINISH_REQUIRED
+            or not isinstance(review.program, FinishProgram)
+            or review.program.endpoint_voltage_lower_v is None):
+        raise ValueError("exact_model_review_with_endpoint_required")
+    p=review.program
+    if (p.voltage_setpoint_v > max_voltage_v
+            or p.current_setpoint_a > max_current_a):
+        raise ValueError("finish_outside_active_chemical_envelope")
+    recipe = parse_recipe({
+        "id": recipe_id, "version": version,
+        "steps": [
+            {"action": "set",
+             "params": {"voltage_v": p.voltage_setpoint_v,
+                        "current_a": p.current_setpoint_a},
+             "until": {"current_lte": p.endpoint_current_upper_a},
+             "timeout_seconds": p.max_wall_s},
+            {"action": "off", "params": {}, "until": {"after_seconds": 1.0}},
+        ],
+    }, max_voltage_v=max_voltage_v, max_current_a=max_current_a)
+    return recipe
+
+
+__all__ = ["FinishExistingOwner", "make_reviewed_finish_recipe"]

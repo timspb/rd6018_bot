@@ -565,6 +565,47 @@ class V2StartupTests(unittest.IsolatedAsyncioTestCase):
         self.assertAlmostEqual(app.hass.enable_kwargs["current_a"], 0.7)
         self.assertIn("PREP_REQUIRED", app.events[-1][-1])
 
+    async def test_reviewed_finish_recipe_is_held_before_any_physical_start(self):
+        from runtime.charge.programs.recipe_library import RecipeLibrary
+        from runtime.charge.programs.recipe_catalog import RecipeCatalog
+        from tests.test_d08_manufacturer_finish_review import review
+        from tests.test_d08_manufacturer_finish_program import program
+        from runtime.charge.evidence.manufacturer_finish_review import FinishRequirement
+        from application.manufacturer_finish_existing_owner import make_reviewed_finish_recipe
+        from pb_domain import BatteryIdentity,BatteryChemistry
+        from dataclasses import replace
+        app=FakeApp(EnableResult(enabled=True))
+        catalog=RecipeCatalog(RecipeLibrary(
+            Path(self._temporary.name)/"checked_finish",
+            max_voltage_v=15.5,max_current_a=7.2))
+        exact=replace(review(FinishRequirement.SEPARATE_FINISH_REQUIRED),
+                      program=program())
+        battery=BatteryIdentity(
+            "synthetic:finish",BatteryChemistry.CA_CA,72.,
+            "Synthetic Maker","Model-77")
+        procedure=make_reviewed_finish_recipe(
+            exact,battery=battery,recipe_id="finish_synthetic",version=1,
+            max_voltage_v=15.5,max_current_a=7.2)
+        catalog.library.save({"id":procedure.recipe_id,"version":1,
+                              "steps":list(procedure.steps)})
+        app._user_recipe_catalog=catalog
+        pending=types.SimpleNamespace(
+            profile="Ca/Ca",capacity_ah=72.,battery_id=battery.battery_id,
+            intent=ChargeIntent.NORMAL,condition=BatteryCondition.UNKNOWN,
+            recipe_id="finish_synthetic",recipe_version=1,
+            native_recipe_name=None,native_recipe_version=None)
+        message=FakeMessage()
+        outcome=await start_profile_transactional_result(app,message,pending)
+        self.assertFalse(outcome.started)
+        self.assertEqual(outcome.persistence_status.value,"NOT_ATTEMPTED")
+        self.assertEqual(outcome.reason,"manufacturer_finish_physical_hold")
+        self.assertFalse(app.charge_controller.started)
+        self.assertIsNone(app.hass.enable_kwargs)
+        self.assertEqual(app.charge_controller.start_calls,0)
+        self.assertEqual(app.execution_port.off_calls,0)
+        self.assertFalse(self.session_path.exists())
+        self.assertIn("FINISH",message.answers[-1][0])
+
     async def test_success_uses_recipe_aware_safe_enable(self):
         app = FakeApp(EnableResult(enabled=True))
         message = FakeMessage()

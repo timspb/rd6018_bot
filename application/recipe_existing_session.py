@@ -30,6 +30,9 @@ class ExistingRecipeBinding:
     # Existing owner cursor, process-local. A restored recipe is inactive;
     # this cursor never licenses an auto-resume after restart.
     pause_native_cursor: tuple[int, float] | None = None
+    # Reviewed FINISH uses the SAME recipe owner, not a second controller.
+    # No production start producer exists before physical FINISH qualification.
+    manufacturer_finish_owner: Any = None
 
 
 def prepare_existing_recipe_binding(*, catalog, recipe_id: str, version: int,
@@ -72,7 +75,7 @@ async def advance_in_existing_session(
     safety_context: SafetyContext, voltage_ceiling_v: float,
     state_path: str | Path, journal_path: str | Path | None = None,
     measurement_path: str | Path | None = None,
-    reviewed_budget=None,
+    reviewed_budget=None, strict_off_proof: bool = False,
 ):
     """Use production V/I caps for SET, with caller's actual recipe envelope.
 
@@ -100,6 +103,7 @@ async def advance_in_existing_session(
         safety_context=safety_context, recipe_voltage_ceiling_v=float(voltage_ceiling_v),
         state_path=state_path, journal_path=journal_path,
         measurement_path=measurement_path,reviewed_budget=reviewed_budget,
+        strict_off_proof=strict_off_proof,
     )
 
 

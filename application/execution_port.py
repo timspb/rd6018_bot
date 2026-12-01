@@ -939,14 +939,24 @@ class ExecutionPort:
         )
 
     async def disable(self, intent: ExecutionIntent, *, identity: Any = None, reason: str = "requested_disable",
-                      on_verified_off_observed: Optional[Callable[[Any],None]] = None) -> ExecutionPortResult:
+                      on_verified_off_observed: Optional[Callable[[Any],None]] = None,
+                      strict_native_proof: bool = False) -> ExecutionPortResult:
         # Verified OFF remains available for legacy/containment paths without
         # inventing a lifecycle identity. The audit explicitly records that gap.
         from runtime.output.command_receipt_observation import begin_observation, reset_observation
         observation,token=begin_observation() if on_verified_off_observed is not None else (None,None)
         started=_time.monotonic()
         try:
-            accepted = await self.request_verified_off()
+            if strict_native_proof is True:
+                # Reviewed FINISH requires a NEW post-command Native R18.
+                # Do not silently downgrade to a generic OFF ACK/readback.
+                from application.operator_recovery_clearance import VerifiedOffEvidence
+                evidence = await self.request_verified_off_evidence()
+                accepted = isinstance(evidence, VerifiedOffEvidence)
+            elif strict_native_proof is False:
+                accepted = await self.request_verified_off()
+            else:
+                raise ValueError("strict_native_proof_must_be_boolean")
             live = await self._execution_owner.get_all_live()
             output_off = self._output_is_off(live)
             verified = accepted and output_off

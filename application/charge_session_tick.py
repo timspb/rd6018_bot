@@ -130,6 +130,27 @@ async def run_charge_session_tick(
                                    now_s=time.time(),now_monotonic=time.monotonic(),
                                    interrupted=main_sample_transition)
         try:
+            # FINISH is an exact-model extension of this SAME existing stage
+            # owner. An unqualified observation never advances the physical
+            # current-tail transition. There is NO production evidence grant.
+            finish_owner=getattr(recipe_binding,"manufacturer_finish_owner",None)
+            if finish_owner is not None:
+                from application.manufacturer_finish_existing_owner import FinishExistingOwner
+                from runtime.charge.programs.recipe_engine import RecipeStepStop
+                if not isinstance(finish_owner,FinishExistingOwner):
+                    raise RecipeStepStop("SAFETY_STOP")
+                active_step=recipe_binding.session.state.step
+                if active_step is None or active_step.step_index==0:
+                    finish_progress=finish_owner.decide(
+                        session=recipe_binding.session,
+                        voltage_v=voltage,current_a=current,
+                        native_live=native_live,now_monotonic=time.monotonic())
+                    if finish_progress is False:
+                        # Real observed electrical parameters are preserved;
+                        # we do NOT falsify the current to trick the recipe
+                        # engine into withholding an early FINISH endpoint.
+                        host.last_update_time=time.time()
+                        return {}
             # OFF/WAIT is a diagnostic observation, not a historical receipt.
             # The production caller already has the Native report; do not poll
             # or introduce another owner. Missing/stale R18 cannot advance.
@@ -158,6 +179,7 @@ async def run_charge_session_tick(
                 journal_path=recipe_binding.journal_path,
                 measurement_path=recipe_binding.measurement_path,
                 reviewed_budget=recipe_binding.reviewed_budget,
+                strict_off_proof=finish_owner is not None,
             )
         except Exception as exc:
             from runtime.charge.programs.recipe_engine import RecipeStepStop
@@ -171,18 +193,33 @@ async def run_charge_session_tick(
         if receipt is not None or updated.state.step != recipe_binding.session.state.step:
             invalidate_recipe_observation(host,after_monotonic=time.monotonic())
         recipe_binding.session = updated
+        if finish_owner is not None and receipt is not None:
+            if (updated.state.step is not None
+                    and updated.state.step.step_index==1
+                    and finish_owner.endpoint_off_requested):
+                finish_owner.endpoint_off_verified=(
+                    receipt.verified and receipt.output_off)
         if receipt is not None and updated.state.pending is not None:
             host._recipe_tick_fault = "unverified_recipe_receipt"
             host.last_update_time = time.time()
             return {"turn_off": True, "log_event": "RECIPE_STOP | SAFETY_STOP",
                     "notify": "Команда не подтверждена. Запрошен OFF."}
+        completed_actions={}
         if updated.state.completed:
+            if finish_owner is not None:
+                if not finish_owner.endpoint_off_verified:
+                    raise RuntimeError("finish_terminal_off_not_proven")
+                completed_actions["log_event"]="FINISH_ELECTRICAL_ENDPOINT_OFF_CONFIRMED"
+                completed_actions["notify"]=(
+                    "Reviewed manufacturer FINISH electrical endpoint reached "
+                    "and Output OFF verified. Battery function/chemistry and "
+                    "manufacturer finish completion remain independent reviews.")
             # Terminal OFF has been acknowledged by the existing execution port.
             # Retire the controller through its normal session lifecycle.
             host.stop(clear_session=True)
             host._existing_recipe_execution_binding = None
         host.last_update_time = time.time()
-        return {}
+        return completed_actions
     production_cooling = hasattr(host, "_v2_cooling_pause")
     if production_cooling and host.is_active and host.battery_type != host.PROFILE_CUSTOM:
         host._last_hourly_report = time.time()

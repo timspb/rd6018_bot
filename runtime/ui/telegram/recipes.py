@@ -35,6 +35,8 @@ def format_catalog(catalog: RecipeCatalog) -> str:
                 "/recipe_quick voltage_V current_A minutes")
     rows.append("Repeated charge / OFF / diagnostic REST: "
                 "/recipe_cycle voltage_V current_A charge_min rest_min repeats")
+    rows.append("Exact-model reviewed FINISH software procedure: "
+                "/recipe_finish (select the battery first; hardware HOLD)")
     return "\n".join(rows)
 
 
@@ -183,6 +185,64 @@ def install_recipe_catalog_commands(app: Any, *, catalog: RecipeCatalog,
                                  parse_mode=app.ParseMode.HTML)
             return
         await message.answer(f"Рецепт {html.escape(parts[1])} архивирован; версии сохранены.")
+
+    @app.router.message(Command("recipe_finish"))
+    async def _finish_recipe(message: Any) -> None:
+        """Select CURRENT reviewed exact-model FINISH without typed IDs or numbers.
+
+        This saves a shared immutable *software-only* procedure. START is held
+        before physical enable until an independent FINISH proof owner exists.
+        No generic chemistry recipe and no hidden voltage defaults.
+        """
+        if not await _allowed(message):
+            return
+        from runtime.ui.telegram.battery_selection import selected_battery_for_user
+        from pb_domain import ChargeIntent
+        from battery_registry import latest_service_review
+        from uuid import uuid4
+        user_id=message.from_user.id if message.from_user else 0
+        selected=selected_battery_for_user(user_id)
+        if selected is None:
+            await message.answer("Select a registered battery before FINISH.",
+                                 parse_mode=None)
+            return
+        try:
+            record=await latest_service_review(selected.identity.battery_id)
+            if (record is None or record.current is not True
+                    or record.identity != selected.identity
+                    or record.intent is not ChargeIntent.NORMAL
+                    or record.recipe_scope != "default"
+                    or record.evidence.dangerous_defect is not False):
+                raise ValueError("current_safe_exact_model_finish_review_required")
+            review=record.evidence.manufacturer_finish_review
+            from application.manufacturer_finish_existing_owner import make_reviewed_finish_recipe
+            name="finish_"+uuid4().hex[:12]
+            recipe=make_reviewed_finish_recipe(
+                review,battery=record.identity,recipe_id=name,version=1,
+                max_voltage_v=catalog.library.max_voltage_v,
+                max_current_a=catalog.library.max_current_a)
+            from runtime.charge.programs.recipe_studio_import import inspect_step_document
+            doc={"id":recipe.recipe_id,"version":1,"steps":list(recipe.steps)}
+            if not inspect_step_document(
+                    doc,max_voltage_v=catalog.library.max_voltage_v,
+                    max_current_a=catalog.library.max_current_a).start_eligible:
+                raise ValueError("finish_recipe_schema_rejected")
+            saved=catalog.library.save(doc)
+        except (ValueError,TypeError,AttributeError,OSError) as exc:
+            await message.answer("FINISH not prepared: "+str(exc)[:180],
+                                 parse_mode=None)
+            return
+        await message.answer(
+            f"Reviewed FINISH procedure for {record.identity.manufacturer} "
+            f"{record.identity.model}: {saved.recipe_id} v1. "
+            f"Uset={review.program.voltage_setpoint_v:g} V, "
+            f"Iset={review.program.current_setpoint_a:g} A; "
+            f"reviewed CV tail <= {review.program.endpoint_current_upper_a:g} A "
+            f"with independent hold >= {review.program.endpoint_hold_s:g} s. "
+            "Same immutable procedure in PC Studio and Telegram. "
+            "PHYSICAL START: HOLD until FINISH containment and Native "
+            "clock proof are accepted. This command neither energizes "
+            "the output nor claims battery function restored.",parse_mode=None)
 
     @app.router.message(Command("recipe_quick"))
     async def _quick_recipe(message: Any) -> None:

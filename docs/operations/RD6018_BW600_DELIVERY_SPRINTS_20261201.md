@@ -54,3 +54,6 @@ Next sprint closure, 2026-12-01: actual shared PC Studio and Telegram cyclic cha
 
 
 D18/S5 user completion checkpoint 2026-12-01: measured paired CAPACITY result now visible on actual selected-battery Telegram screen via `/battery_capacity`, using current existing SQLite service revision, uncertainty+comparable method, existing post-treatment guidance, no internal IDs. Native cyclic REST guard now rejects repeated but still age-fresh callbacks and values preceding last physical receipt; real production owner and emulator share rule. Functional tests 224/105 PASS. Source only, no physical deploy; model FINISH and experimental DESULF execution still not integrated.
+
+
+2026-12-01 D08 FINISH functional sprint: existing stage owner now executes exact-model reviewed FINISH software procedure on VirtualESP, using same durable step runner, typed finite manufacturer's hold/limits and strict new Native R18 after both OFFs. Current safety-cleared selected-battery Telegram `/recipe_finish` authors identical immutable PC recipe without JSON/settings. Generic physical START of FINISH remains HOLD and owner-supplied physical clock bounds absent, so no real FINISH actuation or MAIN->FINISH automatic continuation. 202 PASS/139 subtests, docs `RD6018_D08_FINISH_EXISTING_OWNER_EMULATOR_20261201.md`.

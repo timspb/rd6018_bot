@@ -39,6 +39,7 @@ async def advance_recipe_session(
     persist_state: Callable[[RunnerState], None] | None = None,
     reviewed_budget: ReviewedRecipeBudget | None = None,
     budget_state_path: str | Path | None = None,
+    strict_off_proof: bool = False,
 ) -> tuple[RecipeSession, ActionReceipt | None]:
     """Advance one step through canonical port; never perform START."""
     if session.restored_inactive:
@@ -78,7 +79,7 @@ async def advance_recipe_session(
     receipt = await execute_recipe_action(
         port=port, pending=result.command, identity=session.identity,
         safety_context=safety_context, recipe_voltage_ceiling_v=recipe_voltage_ceiling_v,
-        **options,
+        strict_off_proof=strict_off_proof, **options,
     )
     if reviewed_budget is not None and result.command.operation=="off":
         await reviewed_budget.after_off(replace(session,state=result.state),receipt,
@@ -105,6 +106,7 @@ async def advance_durable_recipe_session(
     state_path: str | Path, journal_path: str | Path | None = None,
     measurement_path: str | Path | None = None,
     reviewed_budget: ReviewedRecipeBudget | None = None,
+    strict_off_proof: bool = False,
 ) -> tuple[RecipeSession, ActionReceipt | None]:
     """Use the concrete fsynced runner store, not an unverified callback."""
     path = Path(state_path)
@@ -146,6 +148,7 @@ async def advance_durable_recipe_session(
             safety_context=safety_context, recipe_voltage_ceiling_v=recipe_voltage_ceiling_v,
             persist_state=persist,
             reviewed_budget=reviewed_budget,budget_state_path=path,
+            strict_off_proof=strict_off_proof,
         )
     except Exception as exc:
         if journal_path is not None and path.exists():
