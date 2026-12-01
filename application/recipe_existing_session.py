@@ -27,6 +27,9 @@ class ExistingRecipeBinding:
     journal_path: str | Path | None = None
     measurement_path: str | Path | None = None
     reviewed_budget: Any = None
+    # Existing owner cursor, process-local. A restored recipe is inactive;
+    # this cursor never licenses an auto-resume after restart.
+    pause_native_cursor: tuple[int, float] | None = None
 
 
 def prepare_existing_recipe_binding(*, catalog, recipe_id: str, version: int,
@@ -101,7 +104,9 @@ async def advance_in_existing_session(
 
 
 def verify_recipe_pause(live: Mapping[str, Any], output_is_on: Any, *,
-                        now_monotonic: float) -> None:
+                        now_monotonic: float,
+                        previous: tuple[int,float] | None = None,
+                        after_monotonic: float | None = None) -> tuple[int,float]:
     """An OFF/WAIT phase requires current Native R18 evidence on every tick."""
     from rd6018_telemetry import DEFAULT_CRITICAL_MAX_AGE_S, finite_float
     from runtime.charge.evidence.trace_context import normalize_output_on
@@ -123,3 +128,14 @@ def verify_recipe_pause(live: Mapping[str, Any], output_is_on: Any, *,
         raise RecipeStepStop("DATA_INVALID")
     if code != 0. or normalize_output_on(output_is_on) is not False:
         raise RecipeStepStop("SAFETY_STOP")
+    # Freshness window alone is insufficient: a frozen Native callback
+    # remains younger than MAX_AGE_S and could authorise the next SET.
+    # Also require an OFF witness produced AFTER the prior execution receipt.
+    cursor=(item["connection_generation"],stamp)
+    if (previous is not None and (not isinstance(previous,tuple)
+            or len(previous)!=2 or previous[0]!=cursor[0]
+            or stamp<=previous[1])):
+        raise RecipeStepStop("DATA_INVALID")
+    if after_monotonic is not None and stamp<=after_monotonic:
+        raise RecipeStepStop("DATA_INVALID")
+    return cursor

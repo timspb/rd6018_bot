@@ -123,6 +123,7 @@ class RealRecipeCallbackChainTests(unittest.IsolatedAsyncioTestCase):
             self.assertIs(production_bot_ui.selected_battery_for_user(user_id), record)
             self.assertEqual(len(call.acks), 1)
             self.assertIn("EFB", call.message.sent[0][0])
+            self.assertIn("/battery_capacity", call.message.sent[0][0])
 
             repeated = _Call(f"v2_battery_{callback}", user_id)
             await callbacks["battery_select_handler"](repeated)

@@ -142,8 +142,13 @@ async def run_charge_session_tick(
                     # No Native report is DATA_INVALID, not an exemption from
                     # the OFF/REST prerequisite. Otherwise a disconnected
                     # observer can advance WAIT and issue the next SET/ON.
-                    verify_recipe_pause(native_live or {}, output_is_on,
-                                        now_monotonic=time.monotonic())
+                    recipe_binding.pause_native_cursor = verify_recipe_pause(
+                        native_live or {}, output_is_on,
+                        now_monotonic=time.monotonic(),
+                        previous=recipe_binding.pause_native_cursor,
+                        after_monotonic=getattr(host,
+                            "_recipe_analysis_after_monotonic",None),
+                    )
             updated, receipt = await advance_in_existing_session(
                 recipe_binding.session, host=host, port=recipe_binding.port,
                 now_s=time.time(), measurements=values,

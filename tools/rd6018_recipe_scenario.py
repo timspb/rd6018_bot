@@ -57,6 +57,7 @@ async def simulate_recipe(recipe: Recipe, *, horizon_s: int = 60,
     port = VirtualRecipePort(rd)
     session = RecipeSession(recipe, RecipeExecutionIdentity("synthetic-session", "synthetic-trace"))
     host = SimpleNamespace(OVP_OFFSET=0.1, OCP_OFFSET=0.1, _cap_current=lambda current: current)
+    pause_native_cursor = None
     schedule: dict[float, list[str]] = {}
     for item in faults:
         schedule.setdefault(item.at_s, []).append(item.kind)
@@ -122,8 +123,9 @@ async def simulate_recipe(recipe: Recipe, *, horizon_s: int = 60,
                                 "subscription_timestamp_monotonic": native["timestamp_s"],
                             }},
                         }
-                        verify_recipe_pause(observed, rd.output_on,
-                                            now_monotonic=clock.seconds)
+                        pause_native_cursor = verify_recipe_pause(
+                            observed, rd.output_on, now_monotonic=clock.seconds,
+                            previous=pause_native_cursor)
                 session, receipt = await advance_in_existing_session(
                     session, host=host, port=port, now_s=clock.seconds,
                     measurements={"voltage": readings["voltage"], "current": readings["current"],

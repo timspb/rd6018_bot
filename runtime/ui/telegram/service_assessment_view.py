@@ -15,6 +15,59 @@ _LABELS = {
 }
 
 
+def render_capacity_pair_summary(review) -> str:
+    """Existing battery card: actual registered Qout before/after, not a SOH claim.
+
+    This is the same current append-only service review that the D18 pair
+    writer commits. No new measurement source, thresholds or UI state.
+    """
+    from runtime.charge.evidence.functional_comparison import (
+        FunctionalMetric, ReviewedFunctionalComparison,
+        assess_functional_comparison,
+    )
+    if review is None or getattr(review,"current",False) is not True:
+        return "No current reviewed capacity pair."
+    pair=getattr(getattr(review,"evidence",None),"functional_comparison",None)
+    if not isinstance(pair,ReviewedFunctionalComparison):
+        return "No current reviewed capacity pair."
+    result=assess_functional_comparison(pair)
+    if (not result.comparable
+            or pair.before.metric is not FunctionalMetric.AVAILABLE_CAPACITY_AH
+            or pair.before.battery_id != review.identity.battery_id):
+        return "No comparable independently reviewed capacity pair."
+    lines=[
+        "<b>Measured available capacity (Qout), same discharge protocol</b>",
+        f"Before: {pair.before.value:.3f} +/- {pair.before.uncertainty:.3f} Ah",
+        f"After: {pair.after.value:.3f} +/- {pair.after.uncertainty:.3f} Ah",
+        f"Possible gain interval: [{result.gain_lower:.3f}; "
+        f"{result.gain_upper:.3f}] Ah",
+        "Observed change: " + escape(result.functional.effect.value),
+        "Functional adequacy: " + escape(result.functional.function.value),
+        "Matched method: " + escape(pair.before.method_reference),
+        "Preparation: " + escape(pair.before.preparation_protocol_reference),
+    ]
+    from runtime.charge.evidence.post_service_recommendation import recommend_after_service
+    from runtime.ui.telegram.post_service_guidance import format_post_service_guidance
+    recommendation=recommend_after_service(result)
+    lines.append("<b>Next service decision:</b> " +
+                 format_post_service_guidance(recommendation.next_action.value))
+    danger=review.evidence.dangerous_defect
+    if danger is True:
+        lines.insert(1,"DANGEROUS DEFECT DOCUMENTED: charge and recovery are not authorised.")
+    elif danger is None:
+        lines.insert(1,"Dangerous-defect assessment: UNKNOWN; capacity gain is not safety clearance.")
+    if review.evidence.ordinary_charge_needed is False:
+        lines.append("Independent ordinary charge need: NOT ESTABLISHED (reviewed no-need).")
+    if pair.required_usable_value is None:
+        lines.append("Usable-capacity threshold: not independently reviewed")
+    else:
+        lines.append(f"Reviewed usable threshold: {pair.required_usable_value:.3f} Ah")
+    lines.append("A Qout comparison is not C20/SOH/CCA unless independently "
+                 "qualified; improvement is not chemical or causal proof. "
+                 "This report does not authorize START or recovery.")
+    return "\n".join(lines)
+
+
 def render_initial_service_summary(result: ServiceAssessment) -> str:
     return escape(_LABELS[result.strategy])
 

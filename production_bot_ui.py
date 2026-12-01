@@ -383,6 +383,9 @@ def install_ui_support(
                                + render_initial_service_summary(initial_review))
         except Exception:
             assessment_text = "<b>Первичная оценка:</b> UNKNOWN"
+        # Operator can read actual current Qout without entering IDs, JSON,
+        # manual uncertainty fields or opening the scientific worksheet.
+        assessment_text += "\nCapacity before/after: /battery_capacity"
         optional = getattr(app, "_optional_modules", None)
         if optional is not None and optional.installed("service_assessment"):
             assessment_text += (

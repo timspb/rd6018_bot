@@ -116,6 +116,57 @@ class VerifiedStartToTerminalTickTests(unittest.IsolatedAsyncioTestCase):
             stop.assert_called_once_with(clear_session=True)
             self.assertIsNone(host._existing_recipe_execution_binding)
 
+    async def test_frozen_native_off_callback_latches_stop_before_next_enable(self):
+        import time
+        recipe=parse_recipe({"id":"frozen_pause","version":1,"steps":[
+            {"action":"set","params":{"voltage_v":14.2,"current_a":1.1},
+             "until":{"after_seconds":2}},
+            {"action":"off","params":{},"until":{"after_seconds":2}},
+            {"action":"wait","params":{},"until":{"after_seconds":2}},
+            {"action":"set","params":{"voltage_v":14.2,"current_a":1.1},
+             "until":{"after_seconds":2}},
+        ]},max_voltage_v=15.5,max_current_a=7.2)
+        port=FakePort()
+        stop=Mock()
+        initial=RunnerState(step=StepState(recipe.digest,0,100.))
+        with tempfile.TemporaryDirectory() as root:
+            state=Path(root)/"runner.json"
+            save_runner(state,recipe,initial)
+            binding=ExistingRecipeBinding(
+                RecipeSession(recipe,RecipeExecutionIdentity("freeze","trace"),initial),
+                port,SafetyContext(),15.5,state)
+            host=SimpleNamespace(is_active=True,
+                _existing_recipe_execution_binding=binding,
+                _cap_current=lambda value:value,stop=stop)
+            async def cycle(at,live=None):
+                with patch("application.charge_session_tick.time.time",return_value=at):
+                    return await run_charge_session_tick(
+                        host,14.2,.1,25.,True,0.,output_is_on=port.output,
+                        native_live=live)
+            self.assertEqual(await cycle(102.),{})
+            self.assertEqual([x[0] for x in port.actions],["off"])
+            native={"switch":False,"output_state_code_v2":0,
+                    "_meta":{"output_state_code_v2":{
+                        "source":"esp_native_api",
+                        "source_key":"output_state_code_v2",
+                        "native_type":"SensorState", "status":"ok",
+                        "connection_generation":1,
+                        "subscription_timestamp_monotonic":time.monotonic(),
+                    }}}
+            self.assertEqual(await cycle(104.,native),{})
+            # Same SensorState is still under a 20s freshness threshold,
+            # but absolutely cannot justify transitioning WAIT -> SET.
+            rejected=await cycle(106.,native)
+            self.assertTrue(rejected["turn_off"])
+            self.assertIn("DATA_INVALID",rejected["log_event"])
+            self.assertEqual([x[0] for x in port.actions],["off"])
+            self.assertEqual(load_runner(state,recipe).step.step_index,2)
+            self.assertFalse(load_runner(state,recipe).completed)
+            repeated=await cycle(108.,native)
+            self.assertTrue(repeated["turn_off"])
+            self.assertEqual([x[0] for x in port.actions],["off"])
+            stop.assert_not_called()
+
     async def test_real_recipe_stage_owner_refuses_wait_without_fresh_native_r18(self):
         import time
         recipe = parse_recipe({

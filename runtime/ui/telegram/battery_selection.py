@@ -138,6 +138,28 @@ def install_battery_add_route(
     from runtime.ui.telegram.p11_review_route import install_p11_review_route
     install_p11_review_route(app)
 
+    @app.router.message(Command("battery_capacity"))
+    async def battery_capacity_handler(message: Any) -> None:
+        """The selected real battery's current D18 capacity before/after card."""
+        if not await app._check_chat_and_respond(message):
+            return
+        user_id=message.from_user.id if message.from_user else 0
+        record=selected_battery_for_user(user_id)
+        if record is None:
+            await message.answer(
+                "Select a registered battery first. No battery ID is required.",
+                parse_mode=None)
+            return
+        try:
+            stored=await latest_service_review(record.identity.battery_id)
+            from runtime.ui.telegram.service_assessment_view import render_capacity_pair_summary
+            text=render_capacity_pair_summary(stored)
+            await message.answer(text,parse_mode=ParseMode.HTML)
+        except Exception:
+            await message.answer("Current capacity review unavailable; no "
+                                 "measurement or START authorization inferred.",
+                                 parse_mode=None)
+
     @app.router.message(Command("recovery_review"))
     async def recovery_review_handler(message: Any) -> None:
         if not await app._check_chat_and_respond(message):
