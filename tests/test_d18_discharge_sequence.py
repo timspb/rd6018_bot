@@ -189,6 +189,42 @@ class DischargeSequenceTests(unittest.TestCase):
         self.assertEqual(finish.status,SequenceStatus.FINISHED)
         self.assertFalse(finish.may_actuate)
 
+    def test_diagnosis_before_bw_attachment_and_charge_off_boundaries(self):
+        p=program(DischargeProgram.CAPACITY)
+        workflow=SequencePlan(p.battery_id,"synthetic:diagnostic-first",
+            (SequenceStep(SequenceStepKind.INITIAL_DIAGNOSTICS,"diagnosis"),
+             SequenceStep(SequenceStepKind.CHARGE_REVIEW,"charge"),
+             SequenceStep(SequenceStepKind.REST_REVIEW,"rest"),
+             SequenceStep(SequenceStepKind.DISCHARGE,"capacity",p),
+             SequenceStep(SequenceStepKind.CHARGE_REVIEW,"final-charge")),1)
+        def reviewed(cursor,**extra):
+            return complete_reviewed_step(
+                cursor,step_reference=cursor.plan.steps[cursor.position].reference,
+                independent_rd_off=extra.pop("independent_rd_off",None),
+                independent_bw_off=None,physical_load_off=None,
+                exposure_bounded_until_off=None,independent_review_accepted=True,
+                **extra)
+        # Read-only diagnosis must not require BW600 or an invented FX witness.
+        diagnosed=reviewed(SequenceCursor(workflow),diagnostics_accepted=True,
+                           diagnostic_decision_reference="synthetic:diagnostic")
+        self.assertEqual(diagnosed.cursor.position,1)
+        self.assertFalse(diagnosed.may_actuate)
+        # A purported charge completion, unlike diagnosis, still requires RD OFF.
+        denied=reviewed(diagnosed.cursor,charge_method_completed=True)
+        self.assertEqual(denied.status,SequenceStatus.AWAIT_PHYSICAL_OFF)
+        charged=reviewed(diagnosed.cursor,independent_rd_off=True,
+                         charge_method_completed=True)
+        self.assertEqual(charged.cursor.position,2)
+        resting=reviewed(charged.cursor,independent_rd_off=True,
+                         rest_comparable=True)
+        self.assertEqual(resting.cursor.position,3)
+        # No BW600/FX proof may promote a load to completed CAPACITY.
+        unproven=reviewed(resting.cursor,independent_rd_off=True,
+                          discharge_result=Result.FULL,
+                          discharge_decision=CAPACITY_END,
+                          discharge_tick=CAPACITY_TICK)
+        self.assertEqual(unproven.status,SequenceStatus.AWAIT_PHYSICAL_OFF)
+
     def test_capacity_plan_denies_unknown_soc_and_missing_post_discharge_charge(self):
         p=program(DischargeProgram.CAPACITY)
         with self.assertRaisesRegex(ValueError,"begin_with_independent_diagnosis"):

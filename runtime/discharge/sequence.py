@@ -206,10 +206,19 @@ def complete_reviewed_step(
             else SequenceStatus.STOP_AND_REVIEW,reason,None)
     if step_reference != step.reference:
         return halt("sequence_step_identity_mismatch")
-    if any(v is not True for v in (
-        independent_rd_off, independent_bw_off, physical_load_off,
-        exposure_bounded_until_off)):
-        return halt("dual_physical_off_or_exposure_unproven",True)
+    # Pure diagnostic/decision steps do not consume a load witness. In
+    # particular, first inspection must work before a BW600 is connected.
+    # A completed charging step still requires RD independently OFF. Every
+    # discharge retains the stricter dual-OFF and exposure fence.
+    if step.kind is SequenceStepKind.DISCHARGE:
+        if any(v is not True for v in (
+                independent_rd_off, independent_bw_off, physical_load_off,
+                exposure_bounded_until_off)):
+            return halt("dual_physical_off_or_exposure_unproven",True)
+    elif step.kind in (SequenceStepKind.CHARGE_REVIEW,
+                       SequenceStepKind.REST_REVIEW):
+        if independent_rd_off is not True:
+            return halt("charge_or_rest_rd_physical_off_unproven",True)
     if independent_review_accepted is not True:
         return halt("independent_next_step_review_missing")
     if step.kind is SequenceStepKind.INITIAL_DIAGNOSTICS:
