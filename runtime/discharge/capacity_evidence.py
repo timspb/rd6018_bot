@@ -124,6 +124,20 @@ def reviewed_discharge_capacity(
             or profile.method_reference != review.method_reference):
         return reject(CapacityEvidenceStatus.EVIDENCE_INVALID,
                       "capacity_review_exact_session_or_method_mismatch")
+    # When a session has the real pre-ON reviewed charge/REST binding, the
+    # final Qout measurement must preserve that same pairing and chronology.
+    # Older independent manual measurement imports remain separate; this
+    # does not infer a physical session for a missing legacy record.
+    if attempt.prepared_start_at_s is not None:
+        if (attempt.preparation_charge_session_reference !=
+                review.charge_preparation_reference
+                or attempt.preparation_rest_observation_reference !=
+                review.preparation_rest_reference
+                or review.preparation_completed_at_s is None
+                or not review.preparation_completed_at_s <
+                    attempt.prepared_start_at_s < review.completed_at_s):
+            return reject(CapacityEvidenceStatus.INCOMPLETE,
+                          "capacity_discharge_prestart_witness_disagrees_with_review")
     if (review.full_charge_preparation_reviewed is not True
             or review.post_charge_rest_reviewed is not True
             or type(review.preparation_completed_at_s) not in (int,float)

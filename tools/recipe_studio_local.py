@@ -36,6 +36,7 @@ ASSETS = {
     "/recipe_studio_native_editor.js": ("recipe_studio_native_editor.js", "application/javascript"),
     "/recipe_studio_save.js": ("recipe_studio_save.js", "application/javascript"),
     "/recipe_studio_history.js": ("recipe_studio_history.js", "application/javascript"),
+    "/recipe_studio_service_goals.js": ("recipe_studio_service_goals.js", "application/javascript"),
 }
 MAX_BYTES = 256 * 1024
 
@@ -163,6 +164,9 @@ class StudioHandler(BaseHTTPRequestHandler):
         if not self._host_ok():
             return self._json(403, {"error": "invalid host"})
         path = urlparse(self.path).path
+        if path == "/api/service-goals":
+            from application.service_program_preview import service_goal_catalog
+            return self._json(200,service_goal_catalog())
         if path == "/studio-config.js":
             # A foreign web page can otherwise include this URL via <script> and
             # read the capability despite CORS. Require a same-origin script fetch.

@@ -75,6 +75,31 @@ class CapacityEvidenceTests(TestCase):
         self.assertNotIn("soc",outcome.metadata())
         self.assertNotIn("soh",outcome.metadata())
 
+    def test_live_prestart_binding_survives_into_capacity_measurement(self):
+        tick=terminal()
+        matched=review(tick)
+        start=matched.preparation_completed_at_s+1.
+        bound=replace(tick,attempt=replace(
+            tick.attempt,prepared_start_at_s=start,
+            preparation_charge_session_reference=matched.charge_preparation_reference,
+            preparation_rest_observation_reference=matched.preparation_rest_reference))
+        accepted=reviewed_discharge_capacity(bound,matched)
+        self.assertIs(accepted.status,CapacityEvidenceStatus.QUALIFIED)
+        for changed_review in (
+            dict(charge_preparation_reference="synthetic:other-charge"),
+            dict(preparation_rest_reference="synthetic:other-rest"),
+            dict(preparation_completed_at_s=start+1.),
+            dict(completed_at_s=start),
+        ):
+            with self.subTest(changed_review=changed_review):
+                current=review(bound,**changed_review)
+                rejected=reviewed_discharge_capacity(bound,current)
+                self.assertIsNot(rejected.status,CapacityEvidenceStatus.QUALIFIED)
+        unbound=replace(bound,attempt=replace(
+            bound.attempt,preparation_charge_session_reference="wrong"))
+        self.assertIs(reviewed_discharge_capacity(
+            unbound,matched).status,CapacityEvidenceStatus.INCOMPLETE)
+
     def test_absence_of_any_independent_proof_abstains(self):
         tick=terminal()
         for field in (

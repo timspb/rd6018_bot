@@ -12,6 +12,7 @@ from enum import Enum
 
 from runtime.discharge.program import ReviewedProgram, DischargeProgram
 from runtime.discharge.charge_preparation import ReviewedFullChargePreparation
+from runtime.discharge.postcharge_rest import ReviewedPostChargeRest
 from runtime.discharge.stop_policy import Result, Reason, Decision, finalize
 
 
@@ -121,6 +122,7 @@ class SequenceCursor:
     diagnostic_decision_reference: str | None = None
     # Evidence is attached to the existing cursor, never a new service owner.
     pending_capacity_charge: object | None = None
+    pending_capacity_rest: object | None = None
 
     def __post_init__(self):
         if (not isinstance(self.plan, SequencePlan)
@@ -145,9 +147,17 @@ class SequenceCursor:
                     and self.diagnostic_decision_reference is not None)
                 or (self.pending_capacity_charge is not None
                     and (self.position >= len(self.plan.steps)
-                         or self.plan.steps[self.position].kind is not SequenceStepKind.REST_REVIEW
+                         or self.plan.steps[self.position].kind not in (
+                             SequenceStepKind.REST_REVIEW, SequenceStepKind.DISCHARGE)
                          or not isinstance(self.pending_capacity_charge,ReviewedFullChargePreparation)
-                         or not self.pending_capacity_charge.valid_for(self.plan.battery_id)))):
+                         or not self.pending_capacity_charge.valid_for(self.plan.battery_id)))
+                or (self.pending_capacity_rest is not None
+                    and (self.position >= len(self.plan.steps)
+                         or self.plan.steps[self.position].kind is not SequenceStepKind.DISCHARGE
+                         or self.pending_capacity_charge is None
+                         or not isinstance(self.pending_capacity_rest, ReviewedPostChargeRest)
+                         or not self.pending_capacity_rest.valid_for(
+                             self.pending_capacity_charge)))):
             raise ValueError("sequence_cursor_invalid")
 
 
@@ -244,6 +254,7 @@ def complete_reviewed_step(
     if independent_review_accepted is not True:
         return halt("independent_next_step_review_missing")
     pending_charge = None
+    pending_rest = None
     if step.kind is SequenceStepKind.INITIAL_DIAGNOSTICS:
         if (diagnostics_accepted is not True
                 or not isinstance(diagnostic_decision_reference,str)
@@ -283,6 +294,16 @@ def complete_reviewed_step(
                 or discharge_tick.attempt.last_sample is None
                 or discharge_tick.attempt.qualified_coverage is not True):
             return halt("discharge_exact_program_terminal_monitor_missing")
+        if cursor.pending_capacity_rest is not None:
+            # The exact preparation checked before physical load ON must
+            # survive on the same reducer attempt until its terminal report.
+            a=discharge_tick.attempt
+            if (a.prepared_start_at_s is None
+                    or a.preparation_charge_session_reference !=
+                       cursor.pending_capacity_charge.charge_session_reference
+                    or a.preparation_rest_observation_reference !=
+                       cursor.pending_capacity_rest.rest_observation_reference):
+                return halt("capacity_discharge_prestart_binding_missing")
         if (finalize_observed_discharge(
                 discharge_tick,
                 independent_physical_load_off=physical_load_off,
@@ -338,11 +359,14 @@ def complete_reviewed_step(
             if (not isinstance(postcharge_rest_review, ReviewedPostChargeRest)
                     or not postcharge_rest_review.valid_for(cursor.pending_capacity_charge)):
                 return halt("capacity_requires_matched_independent_rest_review")
+            pending_charge = cursor.pending_capacity_charge
+            pending_rest = postcharge_rest_review
     else:
         return halt("unreviewed_sequence_step_kind")
     advanced=replace(cursor,position=cursor.position+1,
                      completed=(*cursor.completed,step.reference),
                      pending_capacity_charge=pending_charge,
+                     pending_capacity_rest=pending_rest,
                      diagnostic_decision_reference=(
                          diagnostic_decision_reference
                          if step.kind is SequenceStepKind.INITIAL_DIAGNOSTICS

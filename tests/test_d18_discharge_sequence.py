@@ -182,8 +182,19 @@ class DischargeSequenceTests(unittest.TestCase):
         self.assertEqual(reused.status,SequenceStatus.STOP_AND_REVIEW)
         self.assertEqual(reused.reason,
                          "discharge_exact_program_terminal_monitor_missing")
+        from runtime.discharge.capacity_start import bind_prepared_capacity_start
+        rest_review=rest.cursor.pending_capacity_rest
+        bound=bind_prepared_capacity_start(
+            rest.cursor,
+            replace(CAPACITY_TICK.attempt,session_id="offline:independent-after",
+                    last_sample=None,sample_count=0,stop=None),
+            started_at_s=rest_review.completed_at_s+10.,
+            last_state_change_at_s=rest_review.started_at_s)
         after_tick=replace(CAPACITY_TICK,attempt=replace(
-            CAPACITY_TICK.attempt,session_id="offline:independent-after"))
+            CAPACITY_TICK.attempt,session_id="offline:independent-after",
+            prepared_start_at_s=bound.prepared_start_at_s,
+            preparation_charge_session_reference=bound.preparation_charge_session_reference,
+            preparation_rest_observation_reference=bound.preparation_rest_observation_reference))
         accepted=take(rest.cursor,discharge_result=Result.FULL,
                       discharge_decision=CAPACITY_END,discharge_tick=after_tick)
         self.assertEqual(accepted.cursor.position,9)
@@ -371,7 +382,9 @@ class DischargeSequenceTests(unittest.TestCase):
         finished=advance_cursor(charged,rest_comparable=True,
                                postcharge_rest_review=accepted_rest)
         self.assertEqual(finished.cursor.position,3)
-        self.assertIsNone(finished.cursor.pending_capacity_charge)
+        # Prepared-charge and REST identity must survive into CAPACITY.
+        self.assertEqual(finished.cursor.pending_capacity_charge,charge)
+        self.assertEqual(finished.cursor.pending_capacity_rest,accepted_rest)
         self.assertFalse(finished.may_actuate)
 
     def test_capacity_plan_denies_unknown_soc_and_missing_post_discharge_charge(self):

@@ -262,9 +262,10 @@ class FunctionalPairRegistryTests(unittest.IsolatedAsyncioTestCase):
             hass=SimpleNamespace(writes=[]),
         )
         install(app)
-        self.assertEqual(len(app.router.handlers),4)
+        self.assertEqual(len(app.router.handlers),5)
+        self.assertIn('battery_program',app.router.handlers)
         install(app)
-        self.assertEqual(len(app.router.handlers),4)
+        self.assertEqual(len(app.router.handlers),5)
         handler=app.router.handlers["_record_functional_pair"]
         response=AsyncMock()
         msg=SimpleNamespace(text="/battery_pair "+INPUT, answer=response)

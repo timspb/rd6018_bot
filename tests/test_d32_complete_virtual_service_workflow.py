@@ -25,6 +25,7 @@ from runtime.discharge.bw600_candidate_reader import CandidateTransport
 from tests.test_d19_bw600_paired_virtual_execution import FakePairedRig
 from tests.test_d18_discharge_offline import begin, sample, program
 from runtime.discharge.offline_monitor import observe_discharge
+from runtime.discharge.capacity_start import bind_prepared_capacity_start
 from runtime.discharge.stop_policy import Reason, Result
 from runtime.discharge.sequence import (
     SequenceCursor, SequenceStatus, complete_reviewed_step,
@@ -137,6 +138,15 @@ class CompleteVirtualBatteryServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.cursor.position,3)
 
     async def enter_discharge(self):
+        # Before any possible physical LOAD ON, bind the reviewed charging
+        # and REST evidence to this exact synthetic discharge session.
+        rest=self.cursor.pending_capacity_rest
+        session=("synthetic:after" if self.cursor.completed_discharge_sessions
+                 else "synthetic:before")
+        self.prepared_discharge_attempt=bind_prepared_capacity_start(
+            self.cursor,replace(begin(self.program),session_id=session),
+            started_at_s=rest.completed_at_s+10.,
+            last_state_change_at_s=rest.started_at_s)
         # Real existing serialized RD owner, synthetic XH path/FX controls.
         if self.rig.path.value=="OPEN" and self.rig.revision==0:
             self.assertTrue(await self.rig.fake_mode_change())
@@ -154,7 +164,8 @@ class CompleteVirtualBatteryServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(self.rig.bw,OutputState.ON)
         # Exact D18 policy: external metrology samples at actual (synthetic)
         # load start, continuous 10 s intervals, canonical voltage endpoint.
-        attempt=replace(begin(self.program),session_id=session_id)
+        attempt=self.prepared_discharge_attempt
+        self.assertEqual(attempt.session_id,session_id)
         tick=None
         samples=((0.,12.6),(10.,12.0),(20.,11.6),(30.,10.8)) if post_treatment else (
             (0.,12.6),(10.,12.0),(20.,10.8))
@@ -174,10 +185,16 @@ class CompleteVirtualBatteryServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.rig.esp.rd.fc03(18)[0],0)
         # In this bench, dual OFF and post-stop exposure are synthetic
         # model observations, NOT real independent FX/XH certification.
-        reviewed=review(tick,completed_at_s=3000. if post_treatment else 1000.,
-                        observation_reference=(
-                            "SYNTHETIC:after-independent-load-off" if post_treatment
-                            else "SYNTHETIC:before-independent-load-off"))
+        charge=self.cursor.pending_capacity_charge
+        rest=self.cursor.pending_capacity_rest
+        reviewed=review(
+            tick,completed_at_s=3000. if post_treatment else 1120.,
+            observation_reference=(
+                "SYNTHETIC:after-independent-load-off" if post_treatment
+                else "SYNTHETIC:before-independent-load-off"),
+            charge_preparation_reference=charge.charge_session_reference,
+            preparation_rest_reference=rest.rest_observation_reference,
+            preparation_completed_at_s=rest.completed_at_s)
         return tick,reviewed
 
     def advance(self,**kwargs):
@@ -204,6 +221,37 @@ class CompleteVirtualBatteryServiceTests(unittest.IsolatedAsyncioTestCase):
                           return_value=True):
             await self.handlers["battery_capacity_handler"](message)
         return message.sent[0][0]
+
+    async def test_preload_preparation_freshness_and_intervening_events(self):
+        await self.prepare_baseline()
+        rest=self.cursor.pending_capacity_rest
+        self.assertIs(self.rig.bw,OutputState.OFF)
+        attempt=replace(begin(self.program),session_id="synthetic:before")
+        for changed in (
+            dict(started_at_s=rest.completed_at_s),
+            dict(started_at_s=rest.completed_at_s+301.),
+            dict(last_state_change_at_s=rest.started_at_s+1.),
+            dict(last_state_change_at_s=float("nan")),
+        ):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                bind_prepared_capacity_start(self.cursor,attempt,**(
+                    dict(started_at_s=rest.completed_at_s+10.,
+                         last_state_change_at_s=rest.started_at_s)|changed))
+            self.assertIs(self.rig.bw,OutputState.OFF)
+        with self.assertRaises(ValueError):
+            bind_prepared_capacity_start(
+                self.cursor,replace(attempt,program=replace(
+                    self.program,max_preparation_age_s=None)),
+                started_at_s=rest.completed_at_s+10.,
+                last_state_change_at_s=rest.started_at_s)
+        self.assertIs(self.rig.bw,OutputState.OFF)
+        await self.enter_discharge()
+        bound=self.prepared_discharge_attempt
+        self.assertEqual(bound.preparation_charge_session_reference,
+                         self.cursor.pending_capacity_charge.charge_session_reference)
+        self.assertEqual(bound.preparation_rest_observation_reference,
+                         self.cursor.pending_capacity_rest.rest_observation_reference)
+        self.assertIs(self.rig.bw,OutputState.ON)
 
     async def test_real_virtual_owner_through_dual_off_qout_to_human_decision(self):
         # Diagnosis -> appropriate full charge -> independently reviewed REST

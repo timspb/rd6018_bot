@@ -49,6 +49,12 @@ class ReviewedProgram:
     limits: Limits
     target_observed_ah: float | None = None
     target_active_s: float | None = None
+    # Method-specific measured CC deviation; never silently use a generic
+    # accuracy number or assume that a setpoint readback proves load current.
+    cc_current_tolerance_a: float | None = None
+    # Maximum elapsed time from qualified REST to load start must come from
+    # the exact scientific method, not an arbitrary global time window.
+    max_preparation_age_s: float | None = None
 
     def __post_init__(self) -> None:
         if (not isinstance(self.battery_id, str) or not self.battery_id.strip()
@@ -69,10 +75,20 @@ class ReviewedProgram:
         if self.mode in (DischargeProgram.CAPACITY,DischargeProgram.RESIDUAL_CHARGE) and self.regulation is not DischargeRegulation.CC:
             raise ValueError("capacity_requires_constant_current_no_CP_CR_CV")
 
+        if self.max_preparation_age_s is not None and not _positive(
+                self.max_preparation_age_s):
+            raise ValueError("reviewed_preparation_age_invalid")
+        if self.regulation is DischargeRegulation.CC:
+            if (self.cc_current_tolerance_a is not None
+                    and (not _positive(self.cc_current_tolerance_a)
+                         or self.cc_current_tolerance_a >= self.target_setpoint)):
+                raise ValueError("reviewed_cc_current_tolerance_invalid")
+        elif self.cc_current_tolerance_a is not None:
+            raise ValueError("cc_current_tolerance_not_applicable")
         # Paper envelope only. Actual settings and protective limits must be
         # measured and qualified on the exact FX hardware before actuation.
         if self.regulation is DischargeRegulation.CC:
-            worst_i = self.target_setpoint
+            worst_i = self.target_setpoint + (self.cc_current_tolerance_a or 0.)
             worst_p = self.upper_v * worst_i
         elif self.regulation is DischargeRegulation.CP:
             worst_i = self.target_setpoint / self.cutoff_v

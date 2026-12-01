@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 from runtime.discharge.stop_policy import (
     Exposure, Facts, Decision, Reason, Result, decide, finalize,
 )
-from runtime.discharge.program import ReviewedProgram, DischargeProgram
+from runtime.discharge.program import ReviewedProgram, DischargeProgram, DischargeRegulation
 from runtime.discharge.samples import (
     QualifiedLoadSample, finite_number, sample_proven, integrate_qualified_interval,
 )
@@ -31,6 +31,9 @@ class DischargeAttempt:
     sample_count: int = 0
     stop: Decision | None = None
     qualified_coverage: bool = True
+    prepared_start_at_s: float | None = None
+    preparation_charge_session_reference: str | None = None
+    preparation_rest_observation_reference: str | None = None
 
     def __post_init__(self) -> None:
         if (not isinstance(self.session_id, str) or not self.session_id.strip()
@@ -146,8 +149,21 @@ def observe_discharge(
     observed_q = attempt.observed_ah
     observed_wh = attempt.observed_wh
     delta_q = delta_wh = 0.
+    # Every independently measured CC endpoint must agree with the exact
+    # reviewed method after allowing its *own* current/measurement error.
+    # This applies to the first physical-load sample and every subsequent
+    # observation, including the endpoint; no readback bit can replace it.
+    # Dynamic excursions outside the validated band invalidate coverage and
+    # request OFF instead of retrospectively averaging them away.
+    cc_mismatch = (
+        attempt.program.regulation is DischargeRegulation.CC
+        and (attempt.program.cc_current_tolerance_a is None
+             or abs(sample.current_a - attempt.program.target_setpoint)
+                > attempt.program.cc_current_tolerance_a)
+    )
     protocol_mismatch = (
-        sample.regulation is not attempt.program.regulation
+        cc_mismatch
+        or sample.regulation is not attempt.program.regulation
         or sample.setting_clipped is True
         or sample.sustained_current_mismatch is True
         or protocol_valid is not True

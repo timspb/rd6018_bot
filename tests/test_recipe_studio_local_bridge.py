@@ -147,6 +147,25 @@ class TestStudioBridge(unittest.TestCase):
         self.assertIn("No program stages: add reviewed steps", source)
         self.assertIn("a standalone unknown-soc discharge", source.lower())
 
+    def test_service_goal_catalog_shared_with_telegram_without_start(self):
+        from application.service_program_preview import service_goal_catalog, GOALS
+        status, data=self.request("GET","/api/service-goals")
+        self.assertEqual(status,200)
+        self.assertEqual(data,service_goal_catalog())
+        self.assertEqual(tuple(x["id"] for x in data["goals"]), GOALS)
+        self.assertEqual(data["native_recipes"]["efb"]["normal"],
+                         "native_efb_normal")
+        self.assertEqual(data["capacity_physical_status"],"BW600_XH_HOLD")
+        self.assertFalse(data["physical_start_authorized"])
+        status, page=self.request("GET","/studio")
+        self.assertEqual(status,200)
+        self.assertIn(b'id="serviceGoal"',page)
+        self.assertIn(b"recipe_studio_service_goals.js",page)
+        status, script=self.request("GET","/recipe_studio_service_goals.js")
+        self.assertEqual(status,200)
+        self.assertIn(b"/api/service-goals",script)
+        self.assertNotIn(b"/api/start",script)
+
     def test_no_production_endpoint(self):
         for path in ("/api/start", "/api/output", "/api/stop", "/api/firmware"):
             status, _ = self.request("POST", path, {"kind": "step", "recipe": STEP})

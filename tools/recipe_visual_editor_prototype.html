@@ -15,6 +15,15 @@ svg{width:100%;height:auto;display:block;border:1px solid #e2ece5;border-radius:
 </style></head><body>
 <div class="head"><div><h1>RD6018 · Конструктор зарядных рецептов</h1><small>Прототип визуального редактора · без подключения к оборудованию</small></div><div class="status">Только проектирование · START/OFF недоступны</div></div>
 <div class="panel"><div class="toolbar"><label style="width:220px">Название черновика<input id="name" value="Мой зарядный цикл"></label><label style="width:160px">ID рецепта (ASCII)<input id="recipeId" value="my_recipe"></label><label style="width:155px">АКБ<select id="chem"><option>Ca/Ca</option><option>EFB</option><option>AGM</option></select></label><label style="width:120px">Ёмкость, А·ч<input id="cap" type="number" min="1" max="500" value="72"></label><label style="width:145px">Повторения<input id="repeats" type="number" min="0" max="100" value="0"></label><label style="width:125px">U max, В<input id="ceilingV" type="number" min="0.1" step="0.1" value="15.5"></label><label style="width:125px">I max, А<input id="ceilingI" type="number" min="0.1" step="0.1" value="7.2"></label><label style="width:100px">Версия<input id="version" type="number" min="1" step="1" value="1"></label><button id="add">+ Добавить этап</button><button id="export">Экспорт черновика</button><button id="exportCanonical">Экспорт SET/OFF/WAIT</button><button id="stepCheck">Проверить в библиотеке</button><button id="stepSave">Сохранить новую версию</button><button id="importBtn">Импорт JSON</button><input id="importFile" type="file" accept=".json,application/json" hidden></div></div>
+<div class="panel" id="serviceGoals">
+<h2>Программа обслуживания АКБ</h2>
+<div class="toolbar">
+<label style="width:220px">Цель обслуживания<select id="serviceGoal"></select></label>
+<button id="serviceOpenNative">Открыть применимый RD6018-рецепт</button>
+</div>
+<p class="note" id="serviceGoalStatus" role="status" aria-live="polite">Загрузка общего каталога программ…</p>
+<p class="note">Здесь используется тот же каталог целей, что в Telegram /battery_program. Тип АКБ выбирается в верхней панели. Диагностика обязательна; MIX/DESULF назначаются по её результатам. Для привязки зарегистрированной АКБ и её истории используйте Telegram. BW600/XH остаётся в аппаратном HOLD, RD6018-only программы доступны через существующего владельца.</p>
+</div>
 <div class="panel" id="cycleBuilder">
 <h2>Charge / OFF / diagnostic REST: timed cyclic program</h2>
 <p class="note">All numeric values are operator-supplied. Expands to ordinary canonical SET/OFF/WAIT steps in the same versioned library. No discharge, no physical START or manufacturer FINISH authorization.</p>
@@ -64,6 +73,7 @@ svg{width:100%;height:auto;display:block;border:1px solid #e2ece5;border-radius:
 <script src="recipe_studio_save.js"></script>
 <script src="recipe_studio_native_catalog.js"></script>
 <script src="recipe_studio_native_editor.js"></script>
+<script src="recipe_studio_service_goals.js"></script>
 <script>
 "use strict";
 // The editor must never prescribe a recovery intervention on first open.

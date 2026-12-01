@@ -34,12 +34,17 @@ def program(mode=DischargeProgram.CAPACITY, **changes):
         upper_v=15., max_sample_gap_s=12.,
         battery_temperature_upper_c=45.,
         load_temperature_upper_c=80., limits=limits(),
+        cc_current_tolerance_a=.1,  # Only the synthetic reviewed CC method
+        max_preparation_age_s=300.,  # Synthetic test protocol ONLY
     )
     if mode is DischargeProgram.PARTIAL:
         opts["target_observed_ah"] = .012
     if mode is DischargeProgram.LOAD_TEST:
         opts["target_active_s"] = 15.
-    return ReviewedProgram(**(opts | changes))
+    opts.update(changes)
+    if opts["regulation"] is not DischargeRegulation.CC:
+        opts["cc_current_tolerance_a"] = None
+    return ReviewedProgram(**opts)
 
 
 def sample(t=0., v=12.6, i=3., *, seq=None, **changes):
@@ -213,7 +218,9 @@ class ResidualUnknownSocTests(unittest.TestCase):
 
 class DischargeSampleMonitorTests(unittest.TestCase):
     def test_capacity_cc_trapezoid_ah_and_exact_linear_power_integral(self):
-        p = program()
+        # Deliberately broad SYNTHETIC reviewed mathematical tolerance;
+        # never a real battery or BW600 metrology specification.
+        p = program(cc_current_tolerance_a=1.1)
         t0 = observe_discharge(begin(p), sample(0, 12, 2))
         self.assertIs(t0.decision.reason, Reason.CONTINUE)
         t1 = observe_discharge(t0.attempt, sample(10, 14, 4))
@@ -223,6 +230,38 @@ class DischargeSampleMonitorTests(unittest.TestCase):
         self.assertIs(t1.decision.reason, Reason.CONTINUE)
         self.assertFalse(t1.metadata()["off_proven"])
         self.assertFalse(t1.metadata()["actuator_authority"])
+
+    def test_measured_cc_setpoint_deviation_stops_before_capacity_integration(self):
+        for changed in (
+            dict(cc_current_tolerance_a=None),
+            dict(cc_current_tolerance_a=0.),
+            dict(cc_current_tolerance_a=3.),
+        ):
+            with self.subTest(changed=changed):
+                if changed["cc_current_tolerance_a"] is None:
+                    p=program(**changed)
+                    stop=observe_discharge(begin(p),sample())
+                    self.assertIs(stop.decision.reason,Reason.INVALID)
+                else:
+                    with self.assertRaises(ValueError):
+                        program(**changed)
+        # Readback and upstream boolean all claim OK, but actual current
+        # disagrees with the reviewed method at load start.
+        rejected=observe_discharge(begin(),sample(0,12.6,2.7))
+        self.assertIs(rejected.decision.reason,Reason.INVALID)
+        self.assertEqual(rejected.attempt.sample_count,0)
+        self.assertEqual(rejected.attempt.observed_ah,0.)
+        # Transient excursions after a qualified start are also invalid;
+        # averaging +/- deviations would hide an incorrect CC regime.
+        first=observe_discharge(begin(),sample(0,12.6,3.04))
+        self.assertIs(first.decision.reason,Reason.CONTINUE)
+        second=observe_discharge(first.attempt,sample(10,12.2,2.94))
+        self.assertIs(second.decision.reason,Reason.CONTINUE)
+        self.assertGreater(second.attempt.observed_ah,0.)
+        excursion=observe_discharge(second.attempt,sample(20,12.,3.2))
+        self.assertIs(excursion.decision.reason,Reason.INVALID)
+        self.assertEqual(excursion.attempt.observed_ah,second.attempt.observed_ah)
+        self.assertFalse(excursion.attempt.qualified_coverage)
 
     def test_approved_cutoff_is_candidate_and_requires_independent_physical_off(self):
         t = advance(begin(), sample(0), sample(10, 12.2), sample(20, 10.8))
