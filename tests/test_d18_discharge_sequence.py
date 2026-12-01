@@ -4,6 +4,7 @@ import unittest
 
 from runtime.discharge.program import DischargeProgram
 from runtime.discharge.charge_preparation import ReviewedFullChargePreparation
+from runtime.discharge.postcharge_rest import ReviewedPostChargeRest
 from runtime.discharge.sequence import (
     SequenceStep, SequenceStepKind, SequencePlan, SequenceCursor,
     SequenceStatus, inspect_sequence, complete_reviewed_step,
@@ -25,6 +26,20 @@ def plan():
          SequenceStep(SequenceStepKind.DISCHARGE, "partial-check", second),
          SequenceStep(SequenceStepKind.CHARGE_REVIEW, "final-charge")),
         max_discharge_attempts=2)
+
+
+def synthetic_rest(charge):
+    return ReviewedPostChargeRest(
+        battery_id=charge.battery_id,
+        charge_session_reference=charge.charge_session_reference,
+        rest_observation_reference=charge.charge_session_reference+":rest",
+        independent_review_reference=charge.independent_review_reference+":rest",
+        started_at_s=charge.completed_at_s,
+        completed_at_s=charge.completed_at_s+60.,
+        model_rest_method_reference="synthetic:model-rest-protocol",
+        rest_method_qualified=True,
+        comparable_starting_conditions_reviewed=True,
+        physical_output_off_throughout_reviewed=True)
 
 
 def prepared():
@@ -158,7 +173,9 @@ class DischargeSequenceTests(unittest.TestCase):
                         model_profile_applicability_reviewed=True,
                         model_charge_endpoint_reviewed=True,
                         physical_off_independently_reviewed=True))
-        rest=take(charge.cursor,rest_comparable=True)
+        rest=take(charge.cursor,rest_comparable=True,
+                  postcharge_rest_review=synthetic_rest(
+                      charge.cursor.pending_capacity_charge))
         self.assertEqual(rest.cursor.position,8)
         reused=take(rest.cursor,discharge_result=Result.FULL,
                     discharge_decision=CAPACITY_END,discharge_tick=CAPACITY_TICK)
@@ -293,7 +310,9 @@ class DischargeSequenceTests(unittest.TestCase):
                             physical_off_independently_reviewed=True))
         self.assertEqual(charged.cursor.position,2)
         resting=reviewed(charged.cursor,independent_rd_off=True,
-                         rest_comparable=True)
+                         rest_comparable=True,
+                         postcharge_rest_review=synthetic_rest(
+                             charged.cursor.pending_capacity_charge))
         self.assertEqual(resting.cursor.position,3)
         # No BW600/FX proof may promote a load to completed CAPACITY.
         unproven=reviewed(resting.cursor,independent_rd_off=True,
@@ -301,6 +320,59 @@ class DischargeSequenceTests(unittest.TestCase):
                           discharge_decision=CAPACITY_END,
                           discharge_tick=CAPACITY_TICK)
         self.assertEqual(unproven.status,SequenceStatus.AWAIT_PHYSICAL_OFF)
+
+    def test_capacity_rest_must_match_exact_preceding_charge_and_chronology(self):
+        p=program(DischargeProgram.CAPACITY)
+        workflow=SequencePlan(p.battery_id,"synthetic:rest-binding",
+            (SequenceStep(SequenceStepKind.INITIAL_DIAGNOSTICS,"diagnosis"),
+             SequenceStep(SequenceStepKind.CHARGE_REVIEW,"charge"),
+             SequenceStep(SequenceStepKind.REST_REVIEW,"rest"),
+             SequenceStep(SequenceStepKind.DISCHARGE,"capacity",p),
+             SequenceStep(SequenceStepKind.CHARGE_REVIEW,"final")),1)
+        def advance_cursor(cursor, **kwargs):
+            return complete_reviewed_step(
+                cursor,step_reference=cursor.plan.steps[cursor.position].reference,
+                independent_rd_off=True, independent_bw_off=None,
+                physical_load_off=None, exposure_bounded_until_off=None,
+                independent_review_accepted=True, **kwargs)
+        diagnosed=advance_cursor(SequenceCursor(workflow),
+            diagnostics_accepted=True,
+            diagnostic_decision_reference="synthetic:diagnostic").cursor
+        charge=ReviewedFullChargePreparation(
+            battery_id=p.battery_id,
+            model_profile_reference="synthetic:model",
+            charge_session_reference="synthetic:charge",
+            physical_off_reference="execution-port-off:synthetic:charge",
+            independent_review_reference="synthetic:charge-review",
+            completed_at_s=1000.,
+            model_profile_applicability_reviewed=True,
+            model_charge_endpoint_reviewed=True,
+            physical_off_independently_reviewed=True)
+        charged=advance_cursor(diagnosed,charge_method_completed=True,
+                               full_charge_preparation=charge).cursor
+        self.assertEqual(charged.position,2)
+        accepted_rest=synthetic_rest(charge)
+        for candidate in (
+            None,
+            replace(accepted_rest,charge_session_reference="synthetic:other"),
+            replace(accepted_rest,started_at_s=999.),
+            replace(accepted_rest,completed_at_s=1000.),
+            replace(accepted_rest,rest_method_qualified=False),
+            replace(accepted_rest,comparable_starting_conditions_reviewed=False),
+            replace(accepted_rest,physical_output_off_throughout_reviewed=False),
+            replace(accepted_rest,rest_observation_reference=charge.physical_off_reference),
+        ):
+            with self.subTest(candidate=candidate):
+                result=advance_cursor(charged,rest_comparable=True,
+                    postcharge_rest_review=candidate)
+                self.assertEqual(result.status,SequenceStatus.STOP_AND_REVIEW)
+                self.assertEqual(result.reason,
+                                 "capacity_requires_matched_independent_rest_review")
+        finished=advance_cursor(charged,rest_comparable=True,
+                               postcharge_rest_review=accepted_rest)
+        self.assertEqual(finished.cursor.position,3)
+        self.assertIsNone(finished.cursor.pending_capacity_charge)
+        self.assertFalse(finished.may_actuate)
 
     def test_capacity_plan_denies_unknown_soc_and_missing_post_discharge_charge(self):
         p=program(DischargeProgram.CAPACITY)

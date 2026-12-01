@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 from enum import Enum
 
 from runtime.discharge.program import ReviewedProgram, DischargeProgram
+from runtime.discharge.charge_preparation import ReviewedFullChargePreparation
 from runtime.discharge.stop_policy import Result, Reason, Decision, finalize
 
 
@@ -118,6 +119,8 @@ class SequenceCursor:
     # otherwise one qualified endpoint can be replayed as multiple Q tests.
     completed_discharge_sessions: tuple[str, ...] = ()
     diagnostic_decision_reference: str | None = None
+    # Evidence is attached to the existing cursor, never a new service owner.
+    pending_capacity_charge: object | None = None
 
     def __post_init__(self):
         if (not isinstance(self.plan, SequencePlan)
@@ -139,7 +142,12 @@ class SequenceCursor:
                     isinstance(self.diagnostic_decision_reference,str)
                     and self.diagnostic_decision_reference.strip()))
                 or (self.position == 0
-                    and self.diagnostic_decision_reference is not None)):
+                    and self.diagnostic_decision_reference is not None)
+                or (self.pending_capacity_charge is not None
+                    and (self.position >= len(self.plan.steps)
+                         or self.plan.steps[self.position].kind is not SequenceStepKind.REST_REVIEW
+                         or not isinstance(self.pending_capacity_charge,ReviewedFullChargePreparation)
+                         or not self.pending_capacity_charge.valid_for(self.plan.battery_id)))):
             raise ValueError("sequence_cursor_invalid")
 
 
@@ -190,6 +198,7 @@ def complete_reviewed_step(
     charge_method_completed: bool | None = None,
     full_charge_preparation: object | None = None,
     rest_comparable: bool | None = None,
+    postcharge_rest_review: object | None = None,
     diagnostics_accepted: bool | None = None,
     treatment_reviewed: bool | None = None,
     treatment_completed: bool | None = None,
@@ -234,6 +243,7 @@ def complete_reviewed_step(
             return halt("charge_rest_or_treatment_rd_physical_off_unproven",True)
     if independent_review_accepted is not True:
         return halt("independent_next_step_review_missing")
+    pending_charge = None
     if step.kind is SequenceStepKind.INITIAL_DIAGNOSTICS:
         if (diagnostics_accepted is not True
                 or not isinstance(diagnostic_decision_reference,str)
@@ -314,13 +324,25 @@ def complete_reviewed_step(
             if (not isinstance(full_charge_preparation, ReviewedFullChargePreparation)
                     or not full_charge_preparation.valid_for(cursor.plan.battery_id)):
                 return halt("capacity_requires_independently_reviewed_full_model_charge")
+            pending_charge = full_charge_preparation
     elif step.kind is SequenceStepKind.REST_REVIEW:
         if rest_comparable is not True:
             return halt("independently_comparable_rest_unproven")
+        followed_by_capacity = (
+            cursor.position + 1 < len(cursor.plan.steps)
+            and cursor.plan.steps[cursor.position+1].kind is SequenceStepKind.DISCHARGE
+            and cursor.plan.steps[cursor.position+1].program.mode is DischargeProgram.CAPACITY
+        )
+        if followed_by_capacity:
+            from runtime.discharge.postcharge_rest import ReviewedPostChargeRest
+            if (not isinstance(postcharge_rest_review, ReviewedPostChargeRest)
+                    or not postcharge_rest_review.valid_for(cursor.pending_capacity_charge)):
+                return halt("capacity_requires_matched_independent_rest_review")
     else:
         return halt("unreviewed_sequence_step_kind")
     advanced=replace(cursor,position=cursor.position+1,
                      completed=(*cursor.completed,step.reference),
+                     pending_capacity_charge=pending_charge,
                      diagnostic_decision_reference=(
                          diagnostic_decision_reference
                          if step.kind is SequenceStepKind.INITIAL_DIAGNOSTICS
