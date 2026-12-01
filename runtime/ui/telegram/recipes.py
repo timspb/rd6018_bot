@@ -29,6 +29,8 @@ def format_catalog(catalog: RecipeCatalog) -> str:
         state = "активен" if name in active else "архив"
         rows.append(f"• <code>{html.escape(name)}</code> — v{max(versions)} ({state})")
     rows.append("Эти рецепты пока не запускаются через Telegram.")
+    rows.append("Create a timed SET/OFF recipe without JSON or IDs: "
+                "/recipe_quick voltage_V current_A minutes")
     return "\n".join(rows)
 
 
@@ -178,6 +180,67 @@ def install_recipe_catalog_commands(app: Any, *, catalog: RecipeCatalog,
             return
         await message.answer(f"Рецепт {html.escape(parts[1])} архивирован; версии сохранены.")
 
+    @app.router.message(Command("recipe_quick"))
+    async def _quick_recipe(message: Any) -> None:
+        """Save an operator-specified, timed SET -> OFF recipe in shared catalog.
+
+        No invented manufacturer method, physical START, extra schema or writer.
+        """
+        if not await _allowed(message):
+            return
+        pieces = str(message.text or "").split()
+        if len(pieces) not in (4,5):
+            await message.answer(
+                "Формат: /recipe_quick напряжение_В ток_А минуты. Не требуются JSON и внутренний ID; необязательное имя можно поставить после команды.", parse_mode=None)
+            return
+        try:
+            from math import isfinite
+            # No internal ID required: an optional human-supplied ASCII name
+            # is supported for convenience; otherwise we allocate the label.
+            from uuid import uuid4
+            name = pieces[1] if len(pieces)==5 else "quick_"+uuid4().hex[:10]
+            numbers = pieces[-3:]
+            voltage = float(numbers[0].replace(",", "."))
+            current = float(numbers[1].replace(",", "."))
+            minutes = float(numbers[2].replace(",", "."))
+            if not (all(isfinite(v) and v > 0 for v in
+                        (voltage, current, minutes)) and minutes <= 7 * 24 * 60):
+                raise ValueError("finite positive U/I/minutes and <=7 days required")
+            if catalog.library.versions(name):
+                raise ValueError("recipe_name_already_exists")
+            document = {
+                "id": name, "version": 1,
+                "steps": [
+                    {"action": "set",
+                     "params": {"voltage_v": voltage, "current_a": current},
+                     "until": {"after_seconds": minutes * 60.0}},
+                    {"action": "off", "params": {},
+                     "until": {"after_seconds": 1.0}},
+                ],
+            }
+            from runtime.charge.programs.recipe_studio_import import inspect_step_document
+            admission = inspect_step_document(
+                document, max_voltage_v=catalog.library.max_voltage_v,
+                max_current_a=catalog.library.max_current_a)
+            if not admission.start_eligible:
+                raise ValueError("quick_recipe_not_start_eligible")
+            result = catalog.library.save(document)
+        except (FileExistsError, OSError):
+            await message.answer(
+                "Recipe not saved: name may already exist or storage is unavailable.",
+                parse_mode=None)
+            return
+        except (ValueError, TypeError) as exc:
+            await message.answer(
+                "\u0420\u0435\u0446\u0435\u043f\u0442 \u043d\u0435 \u0441\u043e\u0445\u0440\u0430\u043d\u0451\u043d: " + str(exc)[:180], parse_mode=None)
+            return
+        await message.answer(
+            f"\u0420\u0435\u0446\u0435\u043f\u0442 {result.recipe_id} v{result.version} \u0441\u043e\u0445\u0440\u0430\u043d\u0451\u043d. "
+            f"SET {voltage:g} \u0412 / {current:g} \u0410 \u043d\u0430 {minutes:g} \u043c\u0438\u043d \u2192 OFF. "
+            "\u0414\u043e\u0441\u0442\u0443\u043f\u0435\u043d \u0432 \u043e\u0431\u0449\u0435\u043c \u043a\u0430\u0442\u0430\u043b\u043e\u0433\u0435 Telegram \u0438 PC Recipe Studio. "
+            "\u041a\u043e\u043c\u0430\u043d\u0434\u0430 \u043d\u0435 \u0432\u043a\u043b\u044e\u0447\u0430\u0435\u0442 \u0432\u044b\u0445\u043e\u0434 \u0438 \u043d\u0435 \u0437\u0430\u043c\u0435\u043d\u044f\u0435\u0442 \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0443 START.",
+            parse_mode=None)
+
     @app.router.message(Command("recipe_new"))
     async def _new(message: Any) -> None:
         if not await _allowed(message):
@@ -225,13 +288,13 @@ def install_recipe_catalog_commands(app: Any, *, catalog: RecipeCatalog,
             await message.answer(f"Просмотр отклонён: {html.escape(str(exc))}",
                                  parse_mode=app.ParseMode.HTML)
             return
-        lines = [f"<b>{html.escape(recipe.recipe_id)} v{recipe.version}</b>"]
-        for index, step in enumerate(recipe.steps, 1):
-            details = json.dumps(step, ensure_ascii=False, sort_keys=True)
-            lines.append(f"{index}. <code>{html.escape(details)}</code>")
-        text = "\n".join(lines)
-        if len(text) > 3800:
-            await message.answer("Рецепт слишком длинный для одного сообщения.")
+        from runtime.ui.telegram.recipe_menu_view import step_summary
+        versions=catalog.library.versions(recipe.recipe_id)
+        archived=(catalog.library.root / recipe.recipe_id / ".archived").exists()
+        text=step_summary(recipe,archived=archived,latest=versions[-1])
+        if len(text)>3800:
+            await message.answer("Recipe too long for one Telegram message.",
+                                 parse_mode=None)
             return
         await message.answer(text, parse_mode=app.ParseMode.HTML)
 

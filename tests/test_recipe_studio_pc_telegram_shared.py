@@ -40,6 +40,93 @@ class SharedLibraryPCAndTelegramTests(TestStudioBridge):
         asyncio.run(self.callbacks[handler_name](call))
         return call
 
+    def test_telegram_quick_recipe_is_immediately_usable_in_pc_studio_and_virtual_runner(self):
+        import asyncio
+        from test_recipe_real_callback_chain import _Message
+        from tools.rd6018_recipe_scenario import simulate_recipe
+        handlers = {item.callback.__name__:item.callback
+                    for item in self.app.router.message.handlers}
+        self.assertIn("_quick_recipe",handlers)
+        msg=_Message()
+        msg.text="/recipe_quick field_charge 14,6 1,5 0,1"
+        asyncio.run(handlers["_quick_recipe"](msg))
+        self.assertIn("field_charge",msg.sent[-1][0])
+        messages={item.callback.__name__:item.callback
+                  for item in self.app.router.message.handlers}
+        display=_Message()
+        display.text="/recipes"
+        asyncio.run(messages["_recipes"](display))
+        self.assertIn("/recipe_quick",display.sent[-1][0])
+        show=_Message()
+        show.text="/recipe_show field_charge 1"
+        asyncio.run(messages["_show"](show))
+        self.assertIn("SET",show.sent[-1][0])
+        self.assertIn("14.6",show.sent[-1][0])
+        self.assertIn("OFF",show.sent[-1][0])
+        self.assertNotIn("\"action\"",show.sent[-1][0])
+        self.assertIn("OFF",msg.sent[-1][0])
+        recipe=self.catalog.library.load("field_charge",1)
+        self.assertEqual(recipe.steps[0]["params"],
+                         {"voltage_v":14.6,"current_a":1.5})
+        self.assertEqual(recipe.steps[0]["until"],{"after_seconds":6.0})
+        self.assertEqual(recipe.steps[1]["action"],"off")
+        code,output=self.request("POST","/api/load",{
+            "kind":"step","id":"field_charge","version":1})
+        self.assertEqual(code,200,output)
+        self.assertEqual(output["recipe"]["steps"],list(recipe.steps))
+        self.assertFalse(output["physical_start_authorized"])
+        callback=self.call("show_recipe","recipes:view:field_charge:1")
+        self.assertTrue(callback.message.sent)
+        self.assertIn("field_charge",callback.message.sent[-1][0])
+        report=asyncio.run(simulate_recipe(recipe,horizon_s=16,tick_s=2))
+        self.assertTrue(report["completed"],report["reason"])
+        self.assertFalse(report["physical_actuation"])
+        self.assertIn("off",[x["event"] for x in report["events"]])
+        # Creation is not a START request, and the same immutable name cannot
+        # silently overwrite the operator's physical limits.
+        duplicate=_Message()
+        duplicate.text=msg.text
+        asyncio.run(handlers["_quick_recipe"](duplicate))
+        self.assertEqual(self.catalog.library.versions("field_charge"),(1,))
+        self.assertIn("recipe_name_already_exists",duplicate.sent[-1][0])
+
+    def test_quick_recipe_without_any_internal_id_still_appears_in_pc_catalog(self):
+        import asyncio
+        from test_recipe_real_callback_chain import _Message
+        handler=next(item.callback for item in self.app.router.message.handlers
+                     if item.callback.__name__=="_quick_recipe")
+        msg=_Message()
+        msg.text="/recipe_quick 14.3 1.2 0.1"
+        asyncio.run(handler(msg))
+        names=self.catalog.list_recipes()
+        self.assertEqual(len(names),1)
+        self.assertTrue(names[0].startswith("quick_"))
+        self.assertEqual(self.catalog.library.load(names[0],1).steps[0]["params"],
+                         {"voltage_v":14.3,"current_a":1.2})
+        status,data=self.request("POST","/api/list",{"kind":"step"})
+        self.assertEqual(status,200)
+        self.assertEqual(data["items"][0]["id"],names[0])
+
+    def test_telegram_quick_recipe_rejects_unsupported_limits_without_partial_files(self):
+        import asyncio
+        from test_recipe_real_callback_chain import _Message
+        handler=next(item.callback for item in self.app.router.message.handlers
+                     if item.callback.__name__=="_quick_recipe")
+        for text in (
+            "/recipe_quick bad1 99 1 5",
+            "/recipe_quick bad2 14.5 inf 5",
+            "/recipe_quick bad3 14.5 2 0",
+            "/recipe_quick bad4 14.5 2 15000",
+            "/recipe_quick ../bad5 14.5 2 5",
+            "/recipe_quick bad6 14.5 2",
+        ):
+            with self.subTest(text=text):
+                msg=_Message()
+                msg.text=text
+                asyncio.run(handler(msg))
+                self.assertEqual(self.catalog.list_recipes(),())
+                self.assertTrue(msg.sent)
+
     def test_pc_step_save_telegram_history_and_archive_are_same_files(self):
         status, saved = self.request("POST", "/api/save",
                                      {"kind": "step", "recipe": STEP})

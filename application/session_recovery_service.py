@@ -183,6 +183,50 @@ class SessionRecoveryService:
                    ("; Output OFF confirmed" if confirmed else "; Output OFF unconfirmed"))
             return True
 
+        async def settle_terminal_done_on():
+            nonlocal output_on
+            if (controller.current_stage == controller.STAGE_DONE
+                    and observation.output_on
+                    and not (getattr(controller, "_done_outcome_authoritative", False) is True
+                             and getattr(controller, "_done_completion_kind", None) == "storage"
+                             and getattr(controller, "_done_output_intent", None) == "on")):
+                # A terminal DONE document is an OFF *intent*, never proof that
+                # the command survived a crash after the stage save. Production's
+                # normal tick will not run for DONE, so recover this exact
+                # unsafe retained-ON case via the original Native OFF owner.
+                from .operator_recovery_clearance import VerifiedOffEvidence
+                evidence = None
+                try:
+                    evidence = await execution_port_getter().request_verified_off_evidence()
+                except (RuntimeError, OSError, ValueError, TypeError, AttributeError, TimeoutError):
+                    pass
+                if isinstance(evidence, VerifiedOffEvidence):
+                    output_on = False
+                    set_last_known_output_on(controller, False)
+                    effect(
+                        "event", "TERMINAL_DONE_RESTORED_OUTPUT_OFF_CONFIRMED | witness="
+                        + evidence.transaction_id,
+                        event_stage=controller.current_stage,
+                        event_voltage_v=observation.battery_voltage_v,
+                        event_current_a=observation.current_a,
+                        event_temperature_c=observation.temperature_c,
+                        event_ah=observation.amp_hours,
+                    )
+                    effect("notify", "Terminal DONE: retained Output ON was turned OFF "
+                           "and confirmed through fresh Native R18.", critical=True)
+                else:
+                    recovery_guard.quarantine("terminal_done_restored_output_on_off_unproven")
+                    effect("notify", "Terminal DONE requested OFF, but retained Output ON "
+                           "could not be physically confirmed OFF; quarantine active.",
+                           critical=True)
+                return SessionRecoveryCycleResult(route, tuple(effects), output_on)
+
+            return None
+
+        terminal_result = await settle_terminal_done_on()
+        if terminal_result is not None:
+            return terminal_result
+
         if recovery_guard.quarantined:
             effect(
                 "warning",
@@ -329,6 +373,9 @@ class SessionRecoveryService:
                 is_cc=observation.is_cc,
             )
             if ok and msg:
+                terminal_result = await settle_terminal_done_on()
+                if terminal_result is not None:
+                    return terminal_result
                 if await review_denial():
                     return SessionRecoveryCycleResult(route, tuple(effects), output_on)
                 correct_restore_times()

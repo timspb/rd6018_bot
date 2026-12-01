@@ -324,6 +324,30 @@ window.RD6018_NATIVE_CATALOG = {
           "editable": true,
           "owner": "runtime.charge.strategy.safe_wait",
           "change_effect": "restart_required"
+        },
+        {
+          "key": "charge.desulfation.cc_boundary_v",
+          "description": "Reviewed measured CC voltage boundary for one lower-current alternative; zero disables.",
+          "unit": "V",
+          "default": 0.0,
+          "type": "float",
+          "minimum": 0.0,
+          "maximum": 17.5,
+          "editable": true,
+          "owner": "runtime.charge.strategy.desulfation",
+          "change_effect": "restart_required"
+        },
+        {
+          "key": "charge.desulfation.lower_current_c_rate",
+          "description": "Reviewed one-way lower-current alternative, never a new voltage or current increase.",
+          "unit": "C",
+          "default": 0.0,
+          "type": "float",
+          "minimum": 0.0,
+          "maximum": 0.1,
+          "editable": true,
+          "owner": "runtime.charge.strategy.desulfation",
+          "change_effect": "restart_required"
         }
       ]
     },
@@ -486,6 +510,30 @@ window.RD6018_NATIVE_CATALOG = {
           "maximum": 3.0,
           "editable": true,
           "owner": "runtime.charge.strategy.safe_wait",
+          "change_effect": "restart_required"
+        },
+        {
+          "key": "charge.desulfation.cc_boundary_v",
+          "description": "Reviewed measured CC voltage boundary for one lower-current alternative; zero disables.",
+          "unit": "V",
+          "default": 0.0,
+          "type": "float",
+          "minimum": 0.0,
+          "maximum": 17.5,
+          "editable": true,
+          "owner": "runtime.charge.strategy.desulfation",
+          "change_effect": "restart_required"
+        },
+        {
+          "key": "charge.desulfation.lower_current_c_rate",
+          "description": "Reviewed one-way lower-current alternative, never a new voltage or current increase.",
+          "unit": "C",
+          "default": 0.0,
+          "type": "float",
+          "minimum": 0.0,
+          "maximum": 0.1,
+          "editable": true,
+          "owner": "runtime.charge.strategy.desulfation",
           "change_effect": "restart_required"
         }
       ]
@@ -882,6 +930,30 @@ window.RD6018_NATIVE_CATALOG = {
           "change_effect": "restart_required"
         },
         {
+          "key": "charge.desulfation.cc_boundary_v",
+          "description": "Reviewed measured CC voltage boundary for one lower-current alternative; zero disables.",
+          "unit": "V",
+          "default": 0.0,
+          "type": "float",
+          "minimum": 0.0,
+          "maximum": 17.5,
+          "editable": true,
+          "owner": "runtime.charge.strategy.desulfation",
+          "change_effect": "restart_required"
+        },
+        {
+          "key": "charge.desulfation.lower_current_c_rate",
+          "description": "Reviewed one-way lower-current alternative, never a new voltage or current increase.",
+          "unit": "C",
+          "default": 0.0,
+          "type": "float",
+          "minimum": 0.0,
+          "maximum": 0.1,
+          "editable": true,
+          "owner": "runtime.charge.strategy.desulfation",
+          "change_effect": "restart_required"
+        },
+        {
           "key": "charge.recovery_plateau.enabled",
           "description": "Opt-in adaptive plateau decisions in existing EFB Recovery MAIN owner.",
           "unit": "0/1",
@@ -1114,6 +1186,30 @@ window.RD6018_NATIVE_CATALOG = {
           "maximum": 3.0,
           "editable": true,
           "owner": "runtime.charge.strategy.safe_wait",
+          "change_effect": "restart_required"
+        },
+        {
+          "key": "charge.desulfation.cc_boundary_v",
+          "description": "Reviewed measured CC voltage boundary for one lower-current alternative; zero disables.",
+          "unit": "V",
+          "default": 0.0,
+          "type": "float",
+          "minimum": 0.0,
+          "maximum": 17.5,
+          "editable": true,
+          "owner": "runtime.charge.strategy.desulfation",
+          "change_effect": "restart_required"
+        },
+        {
+          "key": "charge.desulfation.lower_current_c_rate",
+          "description": "Reviewed one-way lower-current alternative, never a new voltage or current increase.",
+          "unit": "C",
+          "default": 0.0,
+          "type": "float",
+          "minimum": 0.0,
+          "maximum": 0.1,
+          "editable": true,
+          "owner": "runtime.charge.strategy.desulfation",
           "change_effect": "restart_required"
         },
         {
