@@ -90,22 +90,42 @@ def preview_service_program(
     recipe_id="native_"+profile.lower().replace("/","_")+"_"+goal
     recipe=get_native_recipe(recipe_id)
     if goal == "normal":
+        if assessment.strategy is not ServiceStrategy.ORDINARY_CHARGE:
+            return ServiceProgramPreview(
+                battery_id,goal,None,
+                tuple(s.kind.value for s in compose_service_plan(
+                    ServiceModules(**plan_options)).steps),
+                "CHARGE_NEED_REVIEW_REQUIRED",
+                "No current independently reviewed need for ordinary charge "
+                "in the service assessment. Open /battery_assess; the "
+                "original RD6018 preflight remains authoritative.")
         plan_options["ordinary_charge_reference"]=recipe.recipe_id
         plan=compose_service_plan(ServiceModules(**plan_options))
         stages=tuple(s.kind.value for s in plan.steps)
     else:
-        # The operator's declared recovery objective is NOT evidence that a
-        # treatment was diagnostically indicated, selected or completed.
+        # This plan may reference an ACTUAL reviewed method, but never
+        # marks selection or treatment as physically complete. Diagnosis
+        # from a selected objective alone cannot create a recovery stage.
+        method=assessment.recovery_method_reference
+        if assessment.strategy is not ServiceStrategy.RECOVERY_REVIEW or not method:
+            return ServiceProgramPreview(
+                battery_id,goal,None,
+                tuple(s.kind.value for s in compose_service_plan(
+                    ServiceModules(**plan_options)).steps),
+                "RECOVERY_METHOD_REVIEW_REQUIRED",
+                "No currently qualified bounded recovery method and "
+                "independent diagnostic basis were found. Review the "
+                "registered battery and method in /battery_assess.")
+        plan_options["treatment_reference"]=method
         plan=compose_service_plan(ServiceModules(**plan_options))
-        stages=tuple(s.kind.value for s in plan.steps)+(
-            "DIAGNOSIS_DRIVEN_METHOD_REVIEW",)
+        stages=tuple(s.kind.value for s in plan.steps)
     return ServiceProgramPreview(
         battery_id,goal,recipe.recipe_id,stages,
         "METHOD_REVIEW_REQUIRED",
         "Existing native RD6018 recipe available in /recipes. "
         "Review model applicability and diagnostic admission before START; "
-        "manufacturer FINISH, DESULF and MIX are governed by their existing "
-        "stage owners, not by this preview.")
+        "treatment completion remains independent of selection. "
+        "Manufacturer FINISH, DESULF and MIX keep their existing owners.")
 
 
 __all__=["GOALS","GOAL_LABELS","service_goal_catalog",

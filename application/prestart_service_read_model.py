@@ -13,7 +13,7 @@ from typing import Any
 from pb_domain import BatteryIdentity, ChargeIntent
 from runtime.charge.evidence.service_assessment import (
     FunctionalAssessment, RecoveryReview, ServiceObservation, ServiceAssessment,
-    assess_initial_service,
+    ServiceStrategy, assess_initial_service,
 )
 
 logger = logging.getLogger(__name__)
@@ -59,6 +59,7 @@ async def load_initial_service_assessment(*, battery: BatteryIdentity,
     )
     recovery_review = RecoveryReview.NOT_REQUESTED
     recovery_review_admitted = False
+    recovery_method_reference = ""
     if (review is not None and review.current
             and review.identity == battery):
         evidence = review.evidence
@@ -75,6 +76,8 @@ async def load_initial_service_assessment(*, battery: BatteryIdentity,
             recovery_review_admitted = (
                 recovery_review is RecoveryReview.CANDIDATE_REVIEWED
             )
+            if recovery_review_admitted:
+                recovery_method_reference = evidence.method_reference
         function = evidence.function
         function_reference = evidence.function_reference
         dangerous_defect = evidence.dangerous_defect
@@ -150,6 +153,9 @@ async def load_initial_service_assessment(*, battery: BatteryIdentity,
     # A stored STOP is an advisory assessment only. Independent physical
     # protections and the existing START authority remain unchanged.
     return replace(result, facts=facts, reasons=reasons,
+                   recovery_method_reference=(
+                       recovery_method_reference
+                       if result.strategy is ServiceStrategy.RECOVERY_REVIEW else ""),
                    charge_need_reference=charge_need_reference,
                    comparison_effect=comparison_effect,
                    comparison_reason=comparison_reason,

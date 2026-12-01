@@ -89,6 +89,9 @@ class ServiceAssessment:
     comparison_gain_interval: tuple[float, float] | None = None
     post_service_next_action: str = ""
     post_service_reason: str = ""
+    # Existing reviewed, source-backed treatment method. Advice only:
+    # never confers physical START/HV authority or a model workpoint.
+    recovery_method_reference: str = ""
 
 
 def assess_initial_service(*, battery: BatteryIdentity, observation: ServiceObservation,

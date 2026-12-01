@@ -63,6 +63,17 @@ class ServiceProgramTelegramTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("MODEL_FULL_CHARGE",capacity.stage_names)
         self.assertIsNone(capacity.recipe_id)
         self.assertEqual(capacity.status,"PHYSICAL_BW_METHOD_HOLD")
+        for goal in ("recovery","conditioning"):
+            blocked=preview_service_program(self.identity,self.assessment,goal)
+            self.assertIsNone(blocked.recipe_id)
+            self.assertEqual(blocked.status,"RECOVERY_METHOD_REVIEW_REQUIRED")
+            self.assertEqual(blocked.stage_names,("INITIAL_DIAGNOSTICS",))
+        unknown=ServiceAssessment(
+            ServiceStrategy.OBSERVE,(),(),AssessmentConfidence.LOW,(),
+            self.assessment.observation)
+        blocked=preview_service_program(self.identity,unknown,"normal")
+        self.assertIsNone(blocked.recipe_id)
+        self.assertEqual(blocked.status,"CHARGE_NEED_REVIEW_REQUIRED")
 
     def test_danger_does_not_propose_native_start(self):
         danger=ServiceAssessment(
@@ -73,6 +84,19 @@ class ServiceProgramTelegramTests(unittest.IsolatedAsyncioTestCase):
                 plan=preview_service_program(self.identity,danger,goal)
                 self.assertIsNone(plan.recipe_id)
                 self.assertEqual(plan.status,"SAFETY_REVIEW")
+
+    def test_service_card_has_real_lines_not_literal_escape_characters(self):
+        from runtime.ui.telegram.service_program_view import (
+            format_service_program_preview,
+        )
+        report=format_service_program_preview(
+            preview_service_program(self.identity,self.assessment,"normal"),
+            self.assessment)
+        self.assertIn(chr(10),report)
+        self.assertNotIn(chr(92)+"n",report)
+        self.assertNotIn("INITIAL_DIAGNOSTICS",report)
+        self.assertNotIn("METHOD_REVIEW_REQUIRED",report)
+        self.assertIn("native_efb_normal",report)
 
     def test_only_diagnostically_supported_goal_continues_to_existing_wizard(self):
         from runtime.ui.telegram.service_program_route import service_goal_markup
@@ -113,7 +137,7 @@ class ServiceProgramTelegramTests(unittest.IsolatedAsyncioTestCase):
             msg.text="/battery_program normal"
             await self.app.router.handlers["battery_program"](msg)
             self.assertIn("native_efb_normal",msg.answer.await_args.args[0])
-            self.assertIn("INITIAL_DIAGNOSTICS",msg.answer.await_args.args[0])
+            self.assertIn("Первичная диагностика",msg.answer.await_args.args[0])
             actual=msg.answer.await_args.kwargs["reply_markup"]
             callbacks=[b.callback_data for row in actual.inline_keyboard for b in row]
             self.assertIn("v2_bat_intent_normal",callbacks)
@@ -123,7 +147,7 @@ class ServiceProgramTelegramTests(unittest.IsolatedAsyncioTestCase):
                 message=SimpleNamespace(answer=AsyncMock()))
             await self.app.router.callbacks["battery_program_choice"](cb)
             cb.answer.assert_awaited_once()
-            self.assertIn("PHYSICAL_BW_METHOD_HOLD",
+            self.assertIn("Разрядное оборудование ещё не допущено",
                           cb.message.answer.await_args.args[0])
             self.assertNotIn("START authorized",cb.message.answer.await_args.args[0])
 

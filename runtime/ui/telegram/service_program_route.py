@@ -58,17 +58,8 @@ async def _selected_goal_view(app: Any, user_id: int, goal: str) -> tuple[str,st
     assessment=await query_initial_service_for_operator(
         app=app,battery_id=record.identity.battery_id)
     choice=preview_service_program(record.identity,assessment,goal)
-    stages=" → ".join(choice.stage_names)
-    return ((
-        f"<b>{escape(_TITLES[goal])}</b> · {escape(choice.battery_id)}\n"
-        f"Диагностика: {escape(assessment.strategy.value)}; "
-        f"достоверность: {escape(assessment.confidence.value)}\n"
-        f"Программа: {escape(stages)}\n"
-        f"Native-рецепт: {escape(choice.recipe_id or 'не выбран')}\n"
-        f"Состояние: {escape(choice.status)}\n"
-        f"{escape(choice.next_action)}\n"
-        "Выбор цели не запускает оборудование."
-    ), assessment.strategy.value)
+    from runtime.ui.telegram.service_program_view import format_service_program_preview
+    return format_service_program_preview(choice, assessment), assessment.strategy.value
 
 
 async def render_selected_service_goal(app: Any, user_id: int, goal: str) -> str:

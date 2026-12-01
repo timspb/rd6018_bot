@@ -76,12 +76,15 @@ class RegistryAssessmentTests(unittest.IsolatedAsyncioTestCase):
             battery=self.battery,observation=self.observation,
             registry=self.registry(review=current))
         self.assertEqual(result.strategy,ServiceStrategy.RECOVERY_REVIEW)
+        self.assertEqual(result.recovery_method_reference,evidence.method_reference)
         self.assertIn("reviewed_recovery_basis_and_existing_admission",result.reasons)
         from application.service_program_preview import preview_service_program
         from runtime.ui.telegram.service_program_route import service_goal_markup
         selected=preview_service_program(self.battery,result,"recovery")
         self.assertEqual(selected.recipe_id,"native_agm_recovery")
         self.assertFalse(selected.physical_start_authorized)
+        self.assertEqual(selected.stage_names,(
+            "INITIAL_DIAGNOSTICS","TREATMENT_REVIEW","TREATMENT_COMPLETION"))
         actions=[button.callback_data
                  for row in service_goal_markup(
                      chosen_goal="recovery",assessment_strategy=result.strategy.value
@@ -106,6 +109,10 @@ class RegistryAssessmentTests(unittest.IsolatedAsyncioTestCase):
                     battery=self.battery,observation=self.observation,
                     registry=self.registry(review=invalid))
                 self.assertIsNot(candidate.strategy,ServiceStrategy.RECOVERY_REVIEW)
+                self.assertFalse(candidate.recovery_method_reference)
+                blocked=preview_service_program(self.battery,candidate,"recovery")
+                self.assertIsNone(blocked.recipe_id)
+                self.assertEqual(blocked.status,"RECOVERY_METHOD_REVIEW_REQUIRED")
         # Stale/invalid live sensor cannot suggest a recovery transition.
         stale=await load_initial_service_assessment(
             battery=self.battery,
