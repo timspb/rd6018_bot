@@ -55,6 +55,7 @@ from runtime.charge.controller_state import (
 from runtime.charge.strategy.main_guard_shadow import MainGuardShadow
 from application.main_guard_runtime import run_main_guard_cycle
 from application.charge_session_tick import run_charge_session_tick
+from application.charge_action_dispatch_gate import requires_charge_action_dispatch
 from runtime.safety.variables import (
     HIGH_V_FAST_TIMEOUT_S,
     HIGH_V_THRESHOLD_V,
@@ -1007,7 +1008,11 @@ async def data_logger() -> None:
                         if actions.get("full_reset"):
                             charge_controller.full_reset()
                         # иначе контроллер уже сделал stop(clear_session=False) — сессия сохранена для restore при возврате связи
-                    elif charge_controller.is_active:
+                    elif requires_charge_action_dispatch(
+                            controller_active=charge_controller.is_active,
+                            actions=actions):
+                        # NORMAL sets DONE (is_active=False) before requesting
+                        # physical OFF. Never discard the terminal Native proof.
                         await _apply_controller_output_actions(
                             actions,
                             live,

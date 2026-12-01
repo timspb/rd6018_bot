@@ -59,6 +59,68 @@ class NormalTerminalOffReceiptTests(unittest.IsolatedAsyncioTestCase):
             if task is not None:
                 await task
 
+    async def test_main_to_done_reaches_the_actual_production_dispatch_gate(self):
+        from runtime.charge.runtime.normal_completion import complete_normal_charge
+        from application.charge_action_dispatch_gate import requires_charge_action_dispatch
+        from charge_controller import ManagedChargeController
+        host=ManagedChargeController(object())
+        host.current_stage=host.STAGE_MAIN
+        host.stage_start_time=100.
+        host._stage_start_ah=0.
+        host._save_session=lambda *args,**kwargs:None
+        self.assertTrue(host.is_active)
+        actions={}
+        complete_normal_charge(
+            host,actions=actions,now=200.,voltage=14.6,
+            current=.2,temp=25.,ah=1.,reason="fake:qualified-tail")
+        self.assertEqual(host.current_stage,host.STAGE_DONE)
+        self.assertFalse(host.is_active)
+        self.assertTrue(requires_charge_action_dispatch(
+            controller_active=host.is_active,actions=actions))
+        self.controller=host
+        result=await self.execute(actions)
+        self.assertIsNone(result)
+        self.assertEqual(self.esp.rd.writes,[(18,0)])
+        self.assertEqual(len(self.logs),1)
+        self.assertIn("TERMINAL_OFF_CONFIRMED",self.logs[0][-1])
+
+    async def test_gate_never_revives_idle_or_unmarked_done(self):
+        from application.charge_action_dispatch_gate import requires_charge_action_dispatch
+        for stage in (False,True):
+            with self.subTest(stage=stage):
+                self.assertEqual(requires_charge_action_dispatch(
+                    controller_active=stage,actions={}),stage)
+        self.assertFalse(requires_charge_action_dispatch(
+            controller_active=False,actions={"turn_off":True}))
+        self.assertTrue(requires_charge_action_dispatch(
+            controller_active=False,
+            actions={"normal_completion_off_proof_required":False}))
+        with self.assertRaises(ValueError):
+            requires_charge_action_dispatch(controller_active=1,actions={})
+
+    async def test_real_production_logger_uses_the_same_dispatch_gate(self):
+        # Guard against a tempting future simplification back to
+        # 'elif charge_controller.is_active' which silently skips DONE OFF.
+        import ast
+        from pathlib import Path
+        path=Path(__file__).resolve().parents[1]/"runtime"/"production_runtime.py"
+        tree=ast.parse(path.read_text(encoding="utf-8"))
+        logger=next(node for node in tree.body if isinstance(
+            node,ast.AsyncFunctionDef) and node.name=="data_logger")
+        matches=[node for node in ast.walk(logger)
+                 if isinstance(node,ast.If)
+                 and isinstance(node.test,ast.Call)
+                 and isinstance(node.test.func,ast.Name)
+                 and node.test.func.id=="requires_charge_action_dispatch"]
+        self.assertEqual(len(matches),1)
+        names={keyword.arg for keyword in matches[0].test.keywords}
+        self.assertEqual(names,{"controller_active","actions"})
+        self.assertTrue(any(
+            isinstance(node,ast.Await) and isinstance(node.value,ast.Call)
+            and isinstance(node.value.func,ast.Name)
+            and node.value.func.id=="_apply_controller_output_actions"
+            for statement in matches[0].body for node in ast.walk(statement)))
+
     async def test_real_native_off_receipt_is_logged_only_after_callback(self):
         result=await self.execute()
         self.assertIsNone(result)

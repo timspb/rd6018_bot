@@ -42,3 +42,6 @@ S4/S5 checkpoint 2026-12-01: D18 *paired* fully qualified physical-off capacity 
 
 
 S3 checkpoint 2026-12-01: реализована настоящая связка NORMAL electrical MAIN endpoint -> существующий ExecutionPort Native post-OFF proof -> окончательный журнал `NORMAL_CHARGE_COMPLETE`, с карантином при отсутствии подтверждения и проверкой смешанных команд. Это программная реализация, проверенная Python/VirtualESP (222 tests/227 subtests). Прошивка ESP8266 на реальном node104 и аппаратный upper OFF latency остаются без приёмки. `RD6018_S3_NORMAL_TERMINAL_NATIVE_OFF_20261201.md`.
+
+
+S3 critical correction 2026-12-01: isolated native terminal OFF proof `af4fb5ea` was not integrated into real production `data_logger` because DONE makes `is_active=False`; new modular action gate now dispatches terminal OFF in inactive DONE under original owner lock, and genuine ManagedChargeController MAIN→DONE plus Python ExecutionPort/VirtualESP test proves path. 227 PASS /229 subtests; `RD6018_S3_DONE_TERMINAL_DISPATCH_FIX_20261201.md`. Physical node104/ESP remains unverified.
