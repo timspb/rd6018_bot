@@ -19,23 +19,47 @@ from application.initial_service_assessment_query import query_initial_service_f
 from runtime.ui.telegram.battery_selection import selected_battery_for_user
 
 
-def service_goal_markup():
-    return InlineKeyboardMarkup(inline_keyboard=[
+def service_goal_markup(*, chosen_goal: str | None = None,
+                        assessment_strategy: str | None = None):
+    """Reuse the already installed registered-battery START wizard.
+
+    The button only opens pending preflight: it is not START, does not enable
+    hardware, and cannot bypass the existing confirmation or physical gates.
+    """
+    rows = [
         [InlineKeyboardButton(text=_TITLES[goal],
                               callback_data="battery_service:"+goal)]
         for goal in GOALS
-    ])
+    ]
+    reviewed_next = (
+        chosen_goal == "normal" and assessment_strategy == "ORDINARY_CHARGE"
+        or chosen_goal in ("recovery","conditioning")
+        and assessment_strategy == "RECOVERY_REVIEW"
+    )
+    if reviewed_next:
+        rows.append([InlineKeyboardButton(
+            text="К штатному мастеру START (проверка и подтверждение)",
+            callback_data="v2_bat_intent_"+chosen_goal)])
+    if chosen_goal == "diagnostic":
+        rows.append([InlineKeyboardButton(
+            text="Измерения и первичная диагностика",
+            callback_data="battery_service:inspect")])
+    elif chosen_goal == "capacity":
+        rows.append([InlineKeyboardButton(
+            text="Текущая проверенная пара ёмкости Qout",
+            callback_data="battery_service:history")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-async def render_selected_service_goal(app: Any, user_id: int, goal: str) -> str:
+async def _selected_goal_view(app: Any, user_id: int, goal: str) -> tuple[str,str]:
     record=selected_battery_for_user(user_id)
     if record is None:
-        return "Сначала выберите АКБ в существующем списке аккумуляторов."
+        return "Сначала выберите АКБ в существующем списке аккумуляторов.", "UNKNOWN"
     assessment=await query_initial_service_for_operator(
         app=app,battery_id=record.identity.battery_id)
     choice=preview_service_program(record.identity,assessment,goal)
     stages=" → ".join(choice.stage_names)
-    return (
+    return ((
         f"<b>{escape(_TITLES[goal])}</b> · {escape(choice.battery_id)}\n"
         f"Диагностика: {escape(assessment.strategy.value)}; "
         f"достоверность: {escape(assessment.confidence.value)}\n"
@@ -44,7 +68,12 @@ async def render_selected_service_goal(app: Any, user_id: int, goal: str) -> str
         f"Состояние: {escape(choice.status)}\n"
         f"{escape(choice.next_action)}\n"
         "Выбор цели не запускает оборудование."
-    )
+    ), assessment.strategy.value)
+
+
+async def render_selected_service_goal(app: Any, user_id: int, goal: str) -> str:
+    text, _ = await _selected_goal_view(app, user_id, goal)
+    return text
 
 
 def install_service_program_route(app: Any):
@@ -75,11 +104,12 @@ def install_service_program_route(app: Any):
                 reply_markup=service_goal_markup(),parse_mode=None)
             return
         try:
-            rendered=await render_selected_service_goal(app,uid,arg)
+            rendered,strategy=await _selected_goal_view(app,uid,arg)
         except (ValueError, KeyError, OSError):
-            rendered="Данные методики недоступны; программа не выбрана."
+            rendered,strategy="Данные методики недоступны; программа не выбрана.","UNKNOWN"
         await message.answer(rendered,parse_mode="HTML",
-                             reply_markup=service_goal_markup())
+                             reply_markup=service_goal_markup(
+                                 chosen_goal=arg,assessment_strategy=strategy))
 
     # Small source-only test routers expose message() but not callback_query().
     # Production aiogram has both, and retains the same single router owner.
@@ -93,14 +123,45 @@ def install_service_program_route(app: Any):
             answer=getattr(call,"answer",None)
             if callable(answer):
                 await answer()
+            uid=getattr(getattr(call,"from_user",None),"id",0) or 0
+            if goal in ("inspect","history"):
+                record=selected_battery_for_user(uid)
+                if record is None:
+                    await call.message.answer(
+                        "Сначала выберите АКБ в существующем списке аккумуляторов.",
+                        parse_mode=None)
+                    return
+                try:
+                    if goal == "inspect":
+                        from runtime.ui.telegram.service_assessment_view import (
+                            render_initial_service_assessment,
+                        )
+                        assessment=await query_initial_service_for_operator(
+                            app=app,battery_id=record.identity.battery_id)
+                        rendered=render_initial_service_assessment(
+                            record.identity.battery_id,assessment)
+                    else:
+                        from battery_registry import latest_service_review
+                        from runtime.ui.telegram.service_assessment_view import (
+                            render_capacity_pair_summary,
+                        )
+                        reviewed=await latest_service_review(record.identity.battery_id)
+                        rendered=render_capacity_pair_summary(reviewed)
+                except (ValueError, KeyError, OSError):
+                    rendered="Проверенные данные недоступны; измерение не создавалось."
+                await call.message.answer(rendered,parse_mode="HTML",
+                                          reply_markup=service_goal_markup(
+                                              chosen_goal="diagnostic" if goal=="inspect"
+                                              else "capacity"))
+                return
             if goal not in GOALS:
                 return
-            uid=getattr(getattr(call,"from_user",None),"id",0) or 0
             try:
-                rendered=await render_selected_service_goal(app,uid,goal)
+                rendered,strategy=await _selected_goal_view(app,uid,goal)
             except (ValueError, KeyError, OSError):
-                rendered="Данные методики недоступны; программа не выбрана."
+                rendered,strategy="Данные методики недоступны; программа не выбрана.","UNKNOWN"
             await call.message.answer(rendered,parse_mode="HTML",
-                                      reply_markup=service_goal_markup())
+                                      reply_markup=service_goal_markup(
+                                          chosen_goal=goal,assessment_strategy=strategy))
 
     app._service_program_route_installed=True

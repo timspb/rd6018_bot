@@ -24,7 +24,7 @@ from runtime.ui.telegram.service_assessment_view import (
     render_capacity_pair_summary,
 )
 from runtime.ui.telegram import battery_selection
-from test_recipe_real_callback_chain import _Message
+from test_recipe_real_callback_chain import _Message, _Call
 from runtime import production_runtime
 
 
@@ -109,6 +109,32 @@ class ActualCapacityTelegramCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("not independently reviewed",message)
         self.assertNotIn("fake:independent:before",message)
         self.assertEqual(kwargs["parse_mode"].value, "HTML")
+
+    async def test_service_goal_capacity_button_uses_same_actual_registry_pair(self):
+        await self.persist_pair()
+        battery_selection._selected_battery[self.id] = await get_battery(
+            self.identity.battery_id)
+        handler=next(h.callback for h in
+            production_runtime.router.observers["callback_query"].handlers
+            if h.callback.__name__ == "battery_program_choice")
+        call=_Call("battery_service:history",self.id)
+        with patch.object(production_runtime,"_check_chat_and_respond",
+                          return_value=True):
+            await handler(call)
+        self.assertEqual(len(call.acks),1)
+        self.assertEqual(len(call.message.sent),1)
+        content,options=call.message.sent[0]
+        self.assertIn("Measured available capacity (Qout)",content)
+        self.assertIn("Before:",content)
+        self.assertIn("After:",content)
+        self.assertIn("Next service decision",content)
+        self.assertIn("not C20/SOH/CCA",content)
+        self.assertNotIn("fake:independent:before",content)
+        callbacks=[b.callback_data
+                   for row in options["reply_markup"].inline_keyboard
+                   for b in row]
+        self.assertIn("battery_service:history",callbacks)
+        self.assertNotIn("v2_bat_intent_capacity",callbacks)
 
     async def test_missing_review_and_missing_selection_are_not_fabricated(self):
         battery_selection._selected_battery[self.id] = await get_battery(

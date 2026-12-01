@@ -74,6 +74,32 @@ class ServiceProgramTelegramTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIsNone(plan.recipe_id)
                 self.assertEqual(plan.status,"SAFETY_REVIEW")
 
+    def test_only_diagnostically_supported_goal_continues_to_existing_wizard(self):
+        from runtime.ui.telegram.service_program_route import service_goal_markup
+        for goal,strategy,expected in (
+            ("normal","ORDINARY_CHARGE","v2_bat_intent_normal"),
+            ("normal","OBSERVE",None),
+            ("normal","STOP",None),
+            ("recovery","RECOVERY_REVIEW","v2_bat_intent_recovery"),
+            ("recovery","ORDINARY_CHARGE",None),
+            ("conditioning","RECOVERY_REVIEW","v2_bat_intent_conditioning"),
+            ("capacity","RECOVERY_REVIEW",None),
+            ("diagnostic","DIAGNOSTIC",None),
+        ):
+            with self.subTest(goal=goal,strategy=strategy):
+                markup=service_goal_markup(chosen_goal=goal,
+                                           assessment_strategy=strategy)
+                callbacks=[button.callback_data
+                    for row in markup.inline_keyboard for button in row]
+                # All five goals remain available for selecting an objective.
+                self.assertEqual(callbacks[:len(GOALS)],
+                                 ["battery_service:"+g for g in GOALS])
+                self.assertEqual(
+                    [c for c in callbacks if c.startswith("v2_bat_intent_")],
+                    [expected] if expected else [])
+                self.assertNotIn("v2_battery_start",callbacks)
+                self.assertNotIn("v2_quick_start",callbacks)
+
     async def test_real_command_and_button_use_selection_without_identifiers(self):
         msg=SimpleNamespace(text="/battery_program",
             from_user=SimpleNamespace(id=32954),answer=AsyncMock())
@@ -88,6 +114,10 @@ class ServiceProgramTelegramTests(unittest.IsolatedAsyncioTestCase):
             await self.app.router.handlers["battery_program"](msg)
             self.assertIn("native_efb_normal",msg.answer.await_args.args[0])
             self.assertIn("INITIAL_DIAGNOSTICS",msg.answer.await_args.args[0])
+            actual=msg.answer.await_args.kwargs["reply_markup"]
+            callbacks=[b.callback_data for row in actual.inline_keyboard for b in row]
+            self.assertIn("v2_bat_intent_normal",callbacks)
+            self.assertNotIn("v2_battery_start",callbacks)
             cb=SimpleNamespace(data="battery_service:capacity",
                 from_user=SimpleNamespace(id=32954),answer=AsyncMock(),
                 message=SimpleNamespace(answer=AsyncMock()))
@@ -96,6 +126,40 @@ class ServiceProgramTelegramTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("PHYSICAL_BW_METHOD_HOLD",
                           cb.message.answer.await_args.args[0])
             self.assertNotIn("START authorized",cb.message.answer.await_args.args[0])
+
+    async def test_goal_buttons_read_real_diagnostic_and_existing_capacity_card(self):
+        with patch("runtime.ui.telegram.service_program_route.query_initial_service_for_operator",
+                   new=AsyncMock(return_value=self.assessment)):
+            inspect=SimpleNamespace(
+                data="battery_service:inspect",
+                from_user=SimpleNamespace(id=32954),answer=AsyncMock(),
+                message=SimpleNamespace(answer=AsyncMock()))
+            await self.app.router.callbacks["battery_program_choice"](inspect)
+            text=inspect.message.answer.await_args.args[0]
+            self.assertIn(self.identity.battery_id,text)
+            inspect.answer.assert_awaited_once()
+            controls=[b.callback_data
+                      for row in inspect.message.answer.await_args.kwargs[
+                          "reply_markup"].inline_keyboard for b in row]
+            self.assertIn("battery_service:inspect",controls)
+            self.assertNotIn("v2_bat_intent_diagnostic",controls)
+        with patch("battery_registry.latest_service_review",
+                   new=AsyncMock(return_value=None)):
+            history=SimpleNamespace(
+                data="battery_service:history",
+                from_user=SimpleNamespace(id=32954),answer=AsyncMock(),
+                message=SimpleNamespace(answer=AsyncMock()))
+            await self.app.router.callbacks["battery_program_choice"](history)
+            self.assertIn("No current reviewed capacity pair",
+                          history.message.answer.await_args.args[0])
+            self.assertIn("battery_service:history",
+                [b.callback_data
+                 for row in history.message.answer.await_args.kwargs[
+                     "reply_markup"].inline_keyboard for b in row])
+            self.assertNotIn("v2_bat_intent_capacity",
+                [b.callback_data
+                 for row in history.message.answer.await_args.kwargs[
+                     "reply_markup"].inline_keyboard for b in row])
 
     async def test_no_selected_battery_does_not_request_raw_ids(self):
         msg=SimpleNamespace(text="/battery_program normal",

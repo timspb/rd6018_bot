@@ -88,6 +88,62 @@ class RealRecipeCallbackChainTests(unittest.IsolatedAsyncioTestCase):
             "pick_native_recipe_handler", "_battery_start_route",
         }.issubset(callbacks))
 
+    async def test_service_goal_buttons_reach_existing_battery_wizard_without_start(self):
+        from unittest.mock import AsyncMock, patch
+        from runtime.charge.evidence.service_assessment import (
+            ServiceAssessment, ServiceStrategy, AssessmentConfidence,
+            ServiceObservation,
+        )
+        callbacks=self._registered_production_callbacks()
+        self.assertIn("battery_program_choice",callbacks)
+        self.assertIn("battery_intent_handler",callbacks)
+        user_id=710069
+        missing=object()
+        old_selected=production_bot_ui._selected_battery.get(user_id,missing)
+        old_pending=production_bot_ui._pending_start.get(user_id,missing)
+        old_acl=production_runtime._check_chat_and_respond
+        record=self._efb_record()
+        review=ServiceAssessment(
+            ServiceStrategy.ORDINARY_CHARGE,("voltage_observed",),(),
+            AssessmentConfidence.MEDIUM,("ordinary_charge_needed",),
+            ServiceObservation(12.4,0.,25.,"test-native","test:telemetry",True))
+        try:
+            production_runtime._check_chat_and_respond=AsyncMock(return_value=True)
+            production_bot_ui._selected_battery[user_id]=record
+            production_bot_ui._pending_start.pop(user_id,None)
+            with patch("runtime.ui.telegram.service_program_route.query_initial_service_for_operator",
+                       new=AsyncMock(return_value=review)):
+                choice=_Call("battery_service:normal",user_id)
+                await callbacks["battery_program_choice"](choice)
+            self.assertEqual(len(choice.acks),1)
+            buttons=[button.callback_data
+                     for row in choice.message.sent[0][1]["reply_markup"].inline_keyboard
+                     for button in row]
+            self.assertIn("v2_bat_intent_normal",buttons)
+            self.assertNotIn("v2_battery_start",buttons)
+            # Original production callback owns pending START transaction.
+            wizard=_Call("v2_bat_intent_normal",user_id)
+            await callbacks["battery_intent_handler"](wizard)
+            self.assertEqual(production_bot_ui._pending_start[user_id].battery_id,
+                             record.identity.battery_id)
+            self.assertEqual(production_bot_ui._pending_start[user_id].intent,
+                             ChargeIntent.NORMAL)
+            next_buttons=[button.callback_data
+                          for row in wizard.message.sent[0][1]["reply_markup"].inline_keyboard
+                          for button in row]
+            self.assertIn("v2_battery_start",next_buttons)
+            # No START submitted or Output ON by either selection callback.
+        finally:
+            production_runtime._check_chat_and_respond=old_acl
+            if old_selected is missing:
+                production_bot_ui._selected_battery.pop(user_id,None)
+            else:
+                production_bot_ui._selected_battery[user_id]=old_selected
+            if old_pending is missing:
+                production_bot_ui._pending_start.pop(user_id,None)
+            else:
+                production_bot_ui._pending_start[user_id]=old_pending
+
     async def test_registered_battery_callback_uses_shared_selection_owner_state(self):
         callbacks = self._registered_production_callbacks()
         self.assertIn("battery_select_handler", callbacks)

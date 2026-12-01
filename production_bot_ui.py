@@ -391,6 +391,7 @@ def install_ui_support(
             assessment_text += (
                 "\nПолное заключение: /battery_assess "
                 + html.escape(record.identity.battery_id))
+            assessment_text += "\nПрограммы обслуживания: /battery_program"
         await answer(
             call,
             f"{format_battery_card(record)}\n{assessment_text}\n<b>Цель заряда</b>\n⚡ Обычный — заряд, восстановление при необходимости.\n🛠 Восстановление — восстановительные этапы.\n🔄 Обслуживание — профилактический цикл.\n🔬 Диагностика — без автоматического повышения напряжения.",
