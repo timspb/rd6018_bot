@@ -147,6 +147,9 @@ class NativeDesulfAttemptInventoryTests(unittest.IsolatedAsyncioTestCase):
                          ["test-p09-a","test-p11-off"])
         pending=await self.read(replace(
             self.fixture.ledger,entries=(self.ledger_entry(),)))
+        self.assertEqual(pending["status"],"HOLD")
+        self.assertEqual(pending["disposition"],"REASSESS_OFF")
+        self.assertTrue(pending["pending_exposure"])
         self.assertEqual(pending["desulf_attempt_inventory"]["status"],"HOLD")
         self.assertEqual(pending["desulf_attempt_inventory"]["pending_operation_ids"],
                          ["test-p09-a"])

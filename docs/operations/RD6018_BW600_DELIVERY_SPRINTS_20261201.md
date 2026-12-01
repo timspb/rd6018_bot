@@ -33,3 +33,6 @@ S1: улучшена реальная научная FINISH-стратегия: 
 
 
 S2 checkpoint 2026-12-01: реализована сверка экспертно рассмотренных P09/P11 операций с единственным текущим SQLite Native-журналом. Владелец исполнения и протокол физического OFF не менялись; потреблённые попытки, pending, повтор/чужая фаза инвентаризируются строго с HOLD, после settled требуется REST reassessment без автоматического нового ON. 276 PASS /320 subtests. `RD6018_S2_PERSISTED_DESULF_ATTEMPT_RECONCILIATION_20261201.md`. Остаётся привязка полноценного практического RECOVERY к квалифицированному metrology/physical OFF источнику, без неё S2 не объявляется физически готовым.
+
+
+S2 continuation 2026-12-01: actual Native last execution boundary fixed P11 mixed-ON/setpoint bypass; pure terminal P11 OFF preserved. Persisted DESULF journal pending now status HOLD. Combined 287 PASS /283 subtests. See `RD6018_S2_P11_LAST_BOUNDARY_HOLD_FIX_20261201.md`. S2 physical execution remains blocked pending external through-OFF and isolated REST witness, not another CI layer.

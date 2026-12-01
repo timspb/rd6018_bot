@@ -147,6 +147,47 @@ class NativeBudgetRuntimeInterlockTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.esp.rd.writes,[(18,0)])
         self.assertEqual(self.esp.commands,["OFF"])
 
+    async def test_p11_off_marker_cannot_hide_energizing_action_in_same_batch(self):
+        p11={"action":"TERMINAL_OFF_REVIEW",
+             "reason":"desulfation_p11_diagnostic_off_review",
+             "automatic_resume":False,"physical_off_proven":False}
+        for extra in ({"set_voltage":16.}, {"set_current":2.},
+                      {"turn_on":True},
+                      {"desulf_verified_current_reduction":{"x":1}},
+                      {"verified_enable_transition":{"kind":"recovery_safe_wait_to_main"}}):
+            with self.subTest(extra=extra):
+                # Reinitialize only the virtual actuator and the current
+                # quarantine fence between independent batches.
+                from tools.rd6018_full_stack_dryrun import VirtualESP,build_port
+                self.esp=VirtualESP()
+                self.assertTrue(self.esp.arm_managed())
+                self.assertTrue(await self.esp.turn_on())
+                self.esp.commands.clear()
+                self.esp.rd.writes.clear()
+                self.port=build_port(self.esp,quarantine=False)
+                reason=await self.dispatch({
+                    "p11_diagnostic_pause":p11,"turn_off":True,**extra})
+                self.assertIn("Native reviewed recovery blocked",reason)
+                self.assertTrue(self.port.session_recovery_guard.quarantined)
+                self.assertEqual(self.esp.commands,["OFF"])
+                self.assertEqual(self.esp.rd.writes,[(18,0)])
+
+    async def test_valid_p11_off_only_may_reach_existing_terminal_off_path(self):
+        from application.native_budget_runtime_interlock import enforce_native_runtime_interlock
+        from application import execution_port as port_module
+        p11={"action":"TERMINAL_OFF_REVIEW",
+             "reason":"desulfation_p11_diagnostic_off_review",
+             "automatic_resume":False,"physical_off_proven":False}
+        with patch("battery_registry.latest_service_review",new=AsyncMock(
+                side_effect=OSError("registry unavailable"))) as review:
+            await enforce_native_runtime_interlock(
+                controller=self.controller,
+                actions={"p11_diagnostic_pause":p11,"turn_off":True},
+                live=await self.esp.get_all_live(),execution_port=self.port)
+        review.assert_not_awaited()
+        self.assertEqual(self.esp.commands,[])
+        self.assertFalse(self.port.session_recovery_guard.quarantined)
+
     async def test_unadmitted_numeric_setpoint_contained_no_v_i_or_on(self):
         reason=await self.dispatch({"set_voltage":16.,"set_current":2.,"turn_on":True})
         self.assertIn("physical OFF verified",reason)

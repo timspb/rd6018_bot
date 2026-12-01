@@ -109,10 +109,11 @@ async def inspect_current_desulf_review(host: Any) -> dict | None:
             domain=evidence.desulfation_domain,
             p11_reference=evidence.p11_diagnostic_off_reference,
         )
-        if inventory.status == "HOLD" and not inventory.pending_ids:
+        if inventory.status == "HOLD":
             return _result(
                 "desulf_inventory_" + inventory.reason,
                 review_id=binding.review_id,revision=revision,
+                pending=bool(inventory.pending_ids),
                 reviewed_ids=inventory.reviewed_ids,
                 spent_ids=inventory.spent_ids,
                 inventory=inventory)

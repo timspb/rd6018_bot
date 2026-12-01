@@ -143,7 +143,9 @@ async def enforce_native_runtime_interlock(*, controller: Any, actions: Mapping[
         "verified_enable_transition", "desulf_verified_current_reduction",
     ))
     if (not _bound_native_recovery(controller)
-            or actions.get("p11_diagnostic_pause") is not None
+            or (actions.get("p11_diagnostic_pause") is not None
+                and actions.get("turn_off") is True
+                and not could_energize)
             or (actions.get("turn_off") is True and not could_energize)
             or (actions.get("emergency_stop") is True and not could_energize)
             or not requires_native_runtime_check(actions,live)):
