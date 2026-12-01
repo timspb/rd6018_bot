@@ -48,6 +48,11 @@ async def inspect_main_manufacturer_finish(host: Any, *,
             current.evidence.manufacturer_finish_review,
             current.identity,
             electrical_profile_complete=electrical_profile_complete)
+        if result.get("reviewed_numeric_program_present") is True:
+            # Even a complete finite numeric review is NOT a physical grant.
+            result["numeric_program_source"] = (
+                current.evidence.manufacturer_finish_review.program.source_reference)
+            result["numeric_program_authorized"] = False
         return {**result,"review_id":current.review_id,
                 "source":"CURRENT_BATTERY_SERVICE_REVIEW",
                 "battery_id":current.identity.battery_id,

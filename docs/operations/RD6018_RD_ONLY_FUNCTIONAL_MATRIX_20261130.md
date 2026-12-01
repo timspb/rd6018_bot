@@ -119,3 +119,8 @@ Review now supports an optional exact manufacturer/model/chemistry/manual revisi
 
 
 2026-12-01 live receipt correction: an exact current manufacturer MAIN_ONLY review, combined with an independently accepted MAIN electrical endpoint, now replaces generic MODEL_PROFILE_REQUIRED in original NORMAL completion service_followup with REVIEWED_MAIN_ONLY_COMPLETE. Separate manufacturer FINISH still remains required/not executed, missing/stale evidence stays unknown, and original OFF/persistence is unchanged. Actual Python charge_session_tick tests validate both alternatives and no new ON/U setpoint. Combined D08/D18/START/Native/VirtualESP regression 226 passed/178 subtests passed.
+
+
+### 2026-12-01 — model-specific bounded FINISH policy, actual finish stage not yet admitted
+
+Confirmed defect in MAIN_ONLY completion semantics: MAIN electrical endpoint is an OFF **request**, not proof of actual physical OFF. Changed to `REVIEWED_MAIN_ONLY_ENDPOINT_OFF_PENDING`, flags physical_off_proven/finish_complete False in original live receipt. Added module for manufacturer-reviewed finite FINISH with independent U/I/T/time/Ah/Wh ceilings, method-specific current-hold endpoint, conservative exposure including through-OFF bound and safe STOP priorities; may_actuate false, no default values/no extra executor. Exact typed optional numeric review persisted with existing SQLite and same source. Full D08/D18/VirtualESP subset 243 PASS/217 subtests, `git diff --check` PASS. Source-only numeric strategy, real physical FINISH not yet implemented/admitted; see `docs/operations/RD6018_D08_BOUNDED_MODEL_FINISH_SOURCE_20261201.md`.

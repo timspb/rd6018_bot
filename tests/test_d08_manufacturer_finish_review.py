@@ -85,9 +85,10 @@ class ManufacturerFinishTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(pending["manufacturer_finish_complete"])
         finished=await inspect_main_manufacturer_finish(self.host,
                                                          electrical_profile_complete=True)
-        self.assertEqual(finished["status"],"REVIEWED_MAIN_ONLY_COMPLETE")
+        self.assertEqual(finished["status"],"REVIEWED_MAIN_ONLY_ENDPOINT_OFF_PENDING")
         self.assertEqual(finished["review_id"],id1)
-        self.assertTrue(finished["manufacturer_finish_complete"])
+        self.assertFalse(finished["manufacturer_finish_complete"])
+        self.assertFalse(finished["physical_off_proven"])
         self.assertFalse(finished["may_actuate"])
         self.assertFalse(finished["current_active_exposure_proven"])
 
@@ -233,7 +234,7 @@ class ManufacturerFinishTests(unittest.IsolatedAsyncioTestCase):
                 "manufacturer_finish":"MODEL_PROFILE_REQUIRED"}
             kwargs["actions"]["turn_off"]=True
             return AuthorityDecision(AuthorityAction.COMPLETE_NORMAL,"test")
-        method={"status":"REVIEWED_MAIN_ONLY_COMPLETE",
+        method={"status":"REVIEWED_MAIN_ONLY_ENDPOINT_OFF_PENDING",
                 "manufacturer_finish_complete":True,"may_actuate":False}
         with patch("application.charge_session_tick.time.time",return_value=14000),patch(
              "application.charge_session_tick.time.monotonic",return_value=131),patch(
@@ -247,7 +248,7 @@ class ManufacturerFinishTests(unittest.IsolatedAsyncioTestCase):
             actions=await run_charge_session_tick(host,14.7,.2,25.,True,1.,True,
                 is_cc=False,native_live=live(130,iset=.2))
         self.assertEqual(actions["service_followup"]["manufacturer_finish"],
-                         "REVIEWED_MAIN_ONLY_COMPLETE")
+                         "REVIEWED_MAIN_ONLY_ENDPOINT_OFF_PENDING")
         self.assertTrue(actions["turn_off"])
         self.assertNotIn("turn_on",actions)
         self.assertNotIn("set_voltage",actions)
