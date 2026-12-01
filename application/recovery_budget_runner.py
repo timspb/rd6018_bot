@@ -93,6 +93,38 @@ class ReviewedRecipeBudget:
         # commit, immediately before returning to the existing dispatcher.
         await self.check_tick(session)
 
+    async def retire_if_completed(self, session, action_receipt) -> None:
+        """Existing durable recipe owner retires an independently OFF-settled plan.
+
+        A completed recipe is NOT physical retirement until all configured SET
+        phases are recorded with valid independent OFF settlements. No new
+        hardware permission or refund is created.
+        """
+        from runtime.charge.strategy.recovery_budget_ledger import ProgramRetirement
+        from application.recovery_budget_store import read_budget, retire_budget
+        if (session.restored_inactive or not session.state.completed
+                or session.state.pending is not None
+                or session.identity.session_id != self.identity.session_id
+                or session.recipe.digest != self.identity.recipe_digest
+                or not action_receipt.verified or not action_receipt.output_off):
+            raise ValueError("budget_terminal_off_or_session_unqualified")
+        rev,ledger=await read_budget(self.identity)
+        phases=sum(step["action"]=="set" for step in session.recipe.steps)
+        if (ledger.reviewed is not True or ledger.retirement is not None
+                or ledger.pending is not None or ledger.halt is not None
+                or ledger.invalid_reason is not None or len(ledger.entries)!=phases
+                or not ledger.entries
+                or any(item.settlement is None
+                       or item.settlement.verified_off is not True
+                       or not item.settlement.receipt_key
+                       for item in ledger.entries)):
+            raise ValueError("budget_unsettled_or_phase_coverage_incomplete")
+        last=ledger.entries[-1].settlement
+        assert last is not None
+        await retire_budget(self.identity,rev,ProgramRetirement(
+            "recipe_completed_verified_terminal_off",True,
+            last.evidence_reference))
+
     async def after_off(self, session, action_receipt, *, captured=None):
         from application.recovery_budget_store import read_budget
         from application.recovery_budget_off_evidence import record_budget_off

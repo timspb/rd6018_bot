@@ -179,7 +179,8 @@ async def run_charge_session_tick(
                 journal_path=recipe_binding.journal_path,
                 measurement_path=recipe_binding.measurement_path,
                 reviewed_budget=recipe_binding.reviewed_budget,
-                strict_off_proof=finish_owner is not None,
+                strict_off_proof=(finish_owner is not None
+                                  or recipe_binding.reviewed_budget is not None),
             )
         except Exception as exc:
             from runtime.charge.programs.recipe_engine import RecipeStepStop

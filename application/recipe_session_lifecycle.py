@@ -86,6 +86,9 @@ async def advance_recipe_session(
                                         captured=captured[0] if len(captured)==1 else None)
     next_state = confirm(result.state, receipt, confirmed_at_s=now_s)
     persist_state(next_state)
+    if reviewed_budget is not None and next_state.completed:
+        await reviewed_budget.retire_if_completed(
+            replace(session,state=next_state),receipt)
     return RecipeSession(session.recipe, session.identity, next_state,
                          session.restored_inactive), receipt
 

@@ -60,3 +60,6 @@ D18/S5 user completion checkpoint 2026-12-01: measured paired CAPACITY result no
 
 
 D08 following integration 2026-12-01: automatic recipe stage errors now produce durable idempotent STOP_REQUESTED and optional existing Native budget HALT via original execution owner AFTER strict fresh Native R18 OFF request. Actual stage tick->production dispatcher->VirtualESP->fsynced journal software acceptance; pending remains unresolved. 187 tests / 100 subtests PASS; `RD6018_D08_RECIPE_STOP_DURABLE_NATIVE_20261201.md`. Physical experimental execution remains blocked; not a RESERVE/SETTLE/RETIRE acceptance.
+
+
+D08 Native/step budget terminal integration 2026-12-01: actual existing durable recipe runner now calls `ReviewedRecipeBudget.retire_if_completed` after verified final Output OFF, with strict current review/phase coverage, unique independent OFF settlements. Real SQLite BEGIN/RESERVE/SETTLE/RETIRE two-phase charge+REST virtual application test accepted, early missing bounds/changed review/unknown OFF/restart fail closed. 136 tests+74 subtests PASS. Only software/virtual: real Native DESULF P09/P11 adaptive follow-up, physical through-OFF bound and HW START remain HOLD. `RD6018_D08_BUDGET_FULL_VIRTUAL_RECIPE_20261201.md`.
