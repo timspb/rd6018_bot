@@ -141,6 +141,7 @@ async def configure_commands(runtime: TelegramRuntime) -> None:
         commands.extend((
             BotCommand(command="battery_assess", description="Оценка выбранной АКБ"),
             BotCommand(command="battery_need", description="Нужен заряд: да/нет/неизвестно"),
+            BotCommand(command="battery_program", description="Программа обслуживания выбранной АКБ"),
         ))
     await runtime.bot.set_my_commands(commands)
 

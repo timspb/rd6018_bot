@@ -45,6 +45,8 @@ APP_ATTRS_WRITTEN = frozenset(
         # one named installer and never owns charge/physical execution.
         "_functional_pair_route_installed",
         "_initial_service_assessment_route_installed",
+        "_service_program_route_installed",  # service goal UI, no actuator
+        "_p11_review_route_installed",  # already existing P11 operator review
         "bw600_candidate_reader",
         "handle_battery_add_input",
         "_build_and_send_dashboard",
@@ -171,6 +173,8 @@ INSTALL_ATTRS_WRITTEN = frozenset(
         # one named installer and never owns charge/physical execution.
         "_functional_pair_route_installed",
         "_initial_service_assessment_route_installed",
+        "_service_program_route_installed",  # service goal UI, no actuator
+        "_p11_review_route_installed",  # already existing P11 operator review
         "bw600_candidate_reader",
         "handle_battery_add_input",
         "_build_and_send_dashboard",
