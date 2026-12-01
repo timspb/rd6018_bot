@@ -88,7 +88,7 @@ def decide(l,e,f,latched=None):
     if e.observed_ah>e.possibly_on_s*l.i_upper/3600+1e-9 or e.observed_wh>e.possibly_on_s*l.p_upper/3600+1e-9:
         return stop(Reason.DATA,Result.INVALID)
     if f.early_protect: return stop(Reason.EARLY)
-    if f.mode not in ("CAPACITY","PARTIAL","LOAD_TEST"): return stop(Reason.INVALID,Result.INVALID)
+    if f.mode not in ("CAPACITY","RESIDUAL_CHARGE","PARTIAL","LOAD_TEST"): return stop(Reason.INVALID,Result.INVALID)
     if f.cancel: return stop(Reason.CANCEL)
     actual_limit=budget_reached(l,e,reserve=0)
     if f.endpoint:

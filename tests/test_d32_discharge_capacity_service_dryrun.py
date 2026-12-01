@@ -41,7 +41,17 @@ class PairedDischargeCapacityDryRun(IsolatedAsyncioTestCase):
         for transport in CandidateTransport:
             with self.subTest(transport=transport):
                 rig=FakePairedRig(transport)
+                # Full Qout requires an independently completed standard
+                # charging preparation *before* CC load: not unknown SOC.
                 self.assertTrue(await rig.fake_mode_change())
+                self.assertEqual(await rig.step("CHARGE"),Request.CLOSE_PATH)
+                rig.observe_path()
+                self.assertEqual(await rig.step("CHARGE"),Request.RD_ON)
+                self.assertEqual(rig.esp.rd.fc03(18)[0],1)
+                self.assertEqual(await rig.step("DISCHARGE"),Request.RD_OFF)
+                self.assertEqual(rig.esp.rd.fc03(18)[0],0)
+                # Independently qualified synthetic postcharge REST is
+                # represented by the typed D18 review, not inferred from OFF.
                 self.assertEqual(await rig.step("DISCHARGE"),Request.OPEN_PATH)
                 rig.observe_path()
                 self.assertEqual(await rig.step("DISCHARGE"),Request.BW_ON)
@@ -86,6 +96,21 @@ class PairedDischargeCapacityDryRun(IsolatedAsyncioTestCase):
                                        tick.attempt.observed_ah)
                 self.assertFalse(outcome.metadata()["physical_output_authority"])
                 self.assertNotIn("set_voltage",outcome.metadata())
+
+    async def test_unknown_initial_soc_load_is_residual_charge_not_capacity(self):
+        from runtime.discharge.program import DischargeProgram
+        from tests.test_d18_discharge_offline import sample
+        from runtime.discharge.stop_policy import Result
+        p=program(DischargeProgram.RESIDUAL_CHARGE)
+        attempt=DischargeAttempt("synthetic:unknown-soc",p,0.)
+        tick=None
+        for t,v in ((0.,12.6),(10.,12.0),(20.,10.8)):
+            tick=observe_discharge(attempt,sample(t,v,3.))
+            attempt=tick.attempt
+        self.assertIs(tick.decision.reason,Reason.ENDPOINT)
+        self.assertIs(tick.decision.result,Result.PARTIAL)
+        self.assertIs(reviewed_discharge_capacity(tick,review(tick)).status,
+                      CapacityEvidenceStatus.NOT_CAPACITY)
 
     async def test_lost_external_adc_or_protocol_switch_never_exports_capacity(self):
         for transport in CandidateTransport:

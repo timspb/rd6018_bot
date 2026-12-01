@@ -7,6 +7,10 @@ No BW600/XH hardware is accepted; no I/O, state store, timer or own runner.
 Paper envelopes are candidate DK limits, NOT proven BW600-FX capabilities.
 Real hardware bounds, actual local cutoff and dual-OFF review are independent
 A1-A7 gates and are never inferred from these declared numeric fields.
+Nor does an exported load_cc step qualify full-capacity Qout: an independent
+complete model-specific charge and postcharge rest are required beforehand,
+otherwise the observed Ah are at most remaining charge from unknown SOC.
+A diagnostic load draft must never be treated as a treatment decision.
 """
 from __future__ import annotations
 

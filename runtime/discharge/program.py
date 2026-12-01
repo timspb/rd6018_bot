@@ -16,6 +16,9 @@ from runtime.discharge.stop_policy import Limits
 
 class DischargeProgram(str, Enum):
     CAPACITY = "CAPACITY"
+    # Diagnostic Ah available from current (possibly UNKNOWN) SOC to the
+    # reviewed cutoff. It is NOT the battery's prepared available capacity.
+    RESIDUAL_CHARGE = "RESIDUAL_CHARGE"
     PARTIAL = "PARTIAL"
     LOAD_TEST = "LOAD_TEST"
 
@@ -63,7 +66,7 @@ class ReviewedProgram:
         if not all(_positive(x) for x in values) or not self.cutoff_v < self.upper_v:
             raise ValueError("reviewed_program_physical_bounds_invalid")
 
-        if self.mode is DischargeProgram.CAPACITY and self.regulation is not DischargeRegulation.CC:
+        if self.mode in (DischargeProgram.CAPACITY,DischargeProgram.RESIDUAL_CHARGE) and self.regulation is not DischargeRegulation.CC:
             raise ValueError("capacity_requires_constant_current_no_CP_CR_CV")
 
         # Paper envelope only. Actual settings and protective limits must be
@@ -83,9 +86,9 @@ class ReviewedProgram:
         for value in (self.target_observed_ah, self.target_active_s):
             if value is not None and not _positive(value):
                 raise ValueError("reviewed_dose_target_invalid")
-        if self.mode is DischargeProgram.CAPACITY and (
+        if self.mode in (DischargeProgram.CAPACITY,DischargeProgram.RESIDUAL_CHARGE) and (
                 self.target_observed_ah is not None or self.target_active_s is not None):
             raise ValueError("C20_capacity_is_fixed_CC_to_reviewed_cutoff")
-        if self.mode is not DischargeProgram.CAPACITY and (
+        if self.mode not in (DischargeProgram.CAPACITY,DischargeProgram.RESIDUAL_CHARGE) and (
                 self.target_observed_ah is None and self.target_active_s is None):
             raise ValueError("partial_or_load_test_needs_reviewed_dose_target")

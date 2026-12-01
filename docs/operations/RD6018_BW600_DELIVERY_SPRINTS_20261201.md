@@ -72,3 +72,8 @@ D08 MIX software integration 2026-12-01: actual existing MAIN->MIX->delta finish
 
 
 2026-12-01 D32 full virtual service functional acceptance: existing one-owner RD/VirtualESP + synthetic BW/XH + D18 actual sample reducer + sequence + independent before/after Qout SQLite writer + installed Telegram result/next decision route. Negative synthetic BW OFF, ESP producer reconnect and incomparable REST prevent continuation or results. Fixed sequence's transferable `Decision`/`Result` pair: now exact latched DischargeTick with reviewed program, source coverage, repeated session exclusion. 117 PASS+161 subtests. No physical BW600/XH A1–A7, no live deployment; `RD6018_D32_COMPLETE_VIRTUAL_SERVICE_SCENARIO_20261201.md`.
+
+
+2026-12-01 D18/D27–D32 scientific correction: previous D32 baseline-from-unknown-SOC test is withdrawn scientifically. Correct virtual composition: initial diagnosis, independent qualified full charge and postcharge REST before EACH optional CC capacity test, diagnosed treatment, same program/settings, final charge or reviewed retirement. D18 unknown-SOC `RESIDUAL_CHARGE` returns PARTIAL diagnostic Ah, not Cmax. D18 typed and persisted functional evidence requires charge/rest witnesses, real chronological preparation, and matched temperature/method/current; historical missing witness remains noncomparable. D27-D31 previews/ledgers are NOT preparation proof. PC Studio and Telegram warn. Physical A1–A7/NIR HW HOLD unchanged. `RD6018_D08_D18_D27_D32_SOC_METHOD_CORRECTION_20261201.md`.
+
+Final scientific correction acceptance: 279 pytest PASS / 264 subtests PASS, diff --check PASS; existing firmware 5s fail-closed OFF retry remained unchanged (corrected test expectation). No physical BW/XH acceptance nor node104 deployment.

@@ -20,11 +20,15 @@ from tests.test_d18_discharge_offline import (
 )
 
 
-def terminal(capacity_profile=None, *, first_i=2.8, next_i=2.8):
+def terminal(capacity_profile=None, *, first_i=3., next_i=3.,
+             longer=False):
     attempt=begin(capacity_profile)
+    if longer:
+        return advance(attempt,sample(0,12.6,first_i),
+                       sample(10,12.0,next_i),sample(20,11.6,next_i),
+                       sample(30,10.8,next_i))
     return advance(attempt,sample(0,12.6,first_i),
-                         sample(10,12.0,next_i),
-                         sample(20,10.8,next_i))
+                   sample(10,12.0,next_i),sample(20,10.8,next_i))
 
 
 def review(tick, *, completed_at_s=1000., observation_reference="fake:verified:q", **changed):
@@ -42,6 +46,11 @@ def review(tick, *, completed_at_s=1000., observation_reference="fake:verified:q
         independent_physical_load_off=True,
         exposure_until_physical_off_bounded=True,
         full_protocol_coverage_verified=True,
+        full_charge_preparation_reviewed=True,
+        post_charge_rest_reviewed=True,
+        preparation_completed_at_s=completed_at_s-100.,
+        charge_preparation_reference="synthetic:completed-charge:"+observation_reference,
+        preparation_rest_reference="synthetic:rest-qualified:"+observation_reference,
     )
     fields.update(changed)
     return IndependentCapacityReview(**fields)
@@ -82,6 +91,24 @@ class CapacityEvidenceTests(TestCase):
                 self.assertIsNone(decision.measurement)
         missing=reviewed_discharge_capacity(tick,None)
         self.assertIs(missing.status,CapacityEvidenceStatus.EVIDENCE_INVALID)
+
+    def test_unknown_soc_not_qualified_as_full_capacity_without_charge_and_rest(self):
+        tick=terminal()
+        for changed in (
+            dict(full_charge_preparation_reviewed=False),
+            dict(post_charge_rest_reviewed=False),
+            dict(charge_preparation_reference=None),
+            dict(preparation_rest_reference=None),
+            dict(preparation_completed_at_s=None),
+            dict(preparation_completed_at_s=1000.),
+            dict(charge_preparation_reference="synthetic:same",
+                 preparation_rest_reference="synthetic:same"),
+        ):
+            with self.subTest(changed=changed):
+                result=reviewed_discharge_capacity(tick,review(tick,**changed))
+                self.assertIs(result.status,CapacityEvidenceStatus.INCOMPLETE)
+                self.assertIsNone(result.measurement)
+                self.assertIn("requires_independent_full_charge_and_rest",result.reason)
 
     def test_partial_or_load_test_is_not_available_capacity(self):
         for mode in (DischargeProgram.PARTIAL,DischargeProgram.LOAD_TEST):
@@ -134,8 +161,8 @@ class CapacityEvidenceTests(TestCase):
                 self.assertIs(result.status,CapacityEvidenceStatus.EVIDENCE_INVALID)
 
     def test_two_full_load_tests_feed_existing_before_after_service_comparator(self):
-        before_tick=terminal(first_i=2.5,next_i=2.5)
-        after_tick=terminal(first_i=3.,next_i=3.)
+        before_tick=terminal()
+        after_tick=terminal(longer=True)
         first=reviewed_discharge_capacity(
             before_tick,review(before_tick,completed_at_s=1000.,
                                observation_reference="fake:before"))

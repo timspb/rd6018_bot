@@ -18,6 +18,7 @@ svg{width:100%;height:auto;display:block;border:1px solid #e2ece5;border-radius:
 <div class="panel" id="cycleBuilder">
 <h2>Charge / OFF / diagnostic REST: timed cyclic program</h2>
 <p class="note">All numeric values are operator-supplied. Expands to ordinary canonical SET/OFF/WAIT steps in the same versioned library. No discharge, no physical START or manufacturer FINISH authorization.</p>
+<p class="note"><strong>Battery-service methodology:</strong> Charge/REST cycling alone is NOT diagnosis, tested initial SOC, capacity, or proof of recovery. For Qout use independent diagnosis first, a qualified complete model-specific charge plus reviewed REST before EACH optional CC capacity test, decide treatment separately from diagnosis, and recharge after testing when service is appropriate. A standalone unknown-SOC discharge is residual Ah only, not a full-capacity baseline. D27 mixed load drawings are preview-only until BW/XH physical A1-A7 acceptance.</p>
 <div class="toolbar">
 <label style="width:135px">Voltage, V<input id="cycleVoltage" type="number" min="0" step="0.01" placeholder="Required"></label>
 <label style="width:135px">Current, A<input id="cycleCurrent" type="number" min="0" step="0.01" placeholder="Required"></label>
@@ -203,7 +204,7 @@ document.querySelector("#cycleBuild").addEventListener("click",()=>{
    stages.splice(0,stages.length,...program);
    document.getElementById("repeats").value=0;
    render();
-   status.textContent="Created "+(program.length/3)+" canonical charge / OFF / REST cycles. Review and save as a version; no START is issued.";
+   status.textContent="Created "+(program.length/3)+" canonical charge / OFF / REST cycles. This is a charge-only recipe, NOT a capacity/recovery proof; complete independent diagnosis and source review remain required. No START is issued.";
  }catch(err){status.textContent="Cycle not created: "+err.message;}
 });
 

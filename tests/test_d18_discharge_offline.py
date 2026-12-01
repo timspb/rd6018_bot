@@ -181,6 +181,36 @@ class DischargeStopReferenceTests(unittest.TestCase):
         self.assertEqual(reasons, set(Reason))
 
 
+class ResidualUnknownSocTests(unittest.TestCase):
+    def test_unknown_soc_diagnostic_ah_is_not_full_capacity(self):
+        from runtime.discharge.capacity_evidence import (
+            reviewed_discharge_capacity,CapacityEvidenceStatus)
+        from tests.test_d18_capacity_functional_evidence import review
+        residual=program(DischargeProgram.RESIDUAL_CHARGE)
+        tick=advance(begin(residual),sample(0,12.6,3),
+                     sample(10,12.0,3),sample(20,10.8,3))
+        self.assertIs(tick.decision.reason,Reason.ENDPOINT)
+        self.assertIs(tick.decision.result,Result.PARTIAL)
+        self.assertIs(finalize_observed_discharge(
+            tick,independent_physical_load_off=True,
+            total_exposure_until_physical_off_bounded=True,
+            full_protocol_coverage_verified=True),Result.PARTIAL)
+        q=reviewed_discharge_capacity(tick,review(tick))
+        self.assertIs(q.status,CapacityEvidenceStatus.NOT_CAPACITY)
+        self.assertIsNone(q.measurement)
+        self.assertGreater(tick.attempt.observed_ah,0)
+
+    def test_residual_requires_reviewed_cc_no_dose_target_and_real_cutoff(self):
+        p=program(DischargeProgram.RESIDUAL_CHARGE)
+        self.assertIs(p.regulation,DischargeRegulation.CC)
+        with self.assertRaises(ValueError):
+            program(DischargeProgram.RESIDUAL_CHARGE,
+                    regulation=DischargeRegulation.CP)
+        with self.assertRaises(ValueError):
+            program(DischargeProgram.RESIDUAL_CHARGE,
+                    target_observed_ah=.3)
+
+
 class DischargeSampleMonitorTests(unittest.TestCase):
     def test_capacity_cc_trapezoid_ah_and_exact_linear_power_integral(self):
         p = program()

@@ -44,6 +44,15 @@ class IndependentCapacityReview:
     independent_physical_load_off: bool
     exposure_until_physical_off_bounded: bool
     full_protocol_coverage_verified: bool
+    # D12 scientific preparation qualification: observed Ah removed from an
+    # unknown SOC is NOT a capacity baseline. References are independent of
+    # the discharge endpoint, and the same reviewed METHOD must be used for
+    # both matched capacity tests. No numeric charging profile is invented.
+    full_charge_preparation_reviewed: bool = False
+    post_charge_rest_reviewed: bool = False
+    preparation_completed_at_s: float | None = None
+    charge_preparation_reference: str | None = None
+    preparation_rest_reference: str | None = None
 
     def valid(self) -> bool:
         strings = (
@@ -58,6 +67,8 @@ class IndependentCapacityReview:
             self.independent_physical_load_off,
             self.exposure_until_physical_off_bounded,
             self.full_protocol_coverage_verified,
+            self.full_charge_preparation_reviewed,
+            self.post_charge_rest_reviewed,
         )
         return (all(isinstance(s,str) and s.strip() and s==s.strip() for s in strings)
                 and all(type(n) in (float,int) and isfinite(n) for n in numbers)
@@ -106,13 +117,26 @@ def reviewed_discharge_capacity(
     if profile.mode is not DischargeProgram.CAPACITY or (
             profile.regulation is not DischargeRegulation.CC):
         return reject(CapacityEvidenceStatus.NOT_CAPACITY,
-                      "partial_load_test_or_non_cc_is_not_capacity")
+                      "residual_unknown_soc_partial_load_or_non_cc_is_not_prepared_capacity")
     if (attempt.session_id != review.session_id
             or profile.battery_id != review.battery_id
             or profile.program_reference != review.program_reference
             or profile.method_reference != review.method_reference):
         return reject(CapacityEvidenceStatus.EVIDENCE_INVALID,
                       "capacity_review_exact_session_or_method_mismatch")
+    if (review.full_charge_preparation_reviewed is not True
+            or review.post_charge_rest_reviewed is not True
+            or type(review.preparation_completed_at_s) not in (int,float)
+            or not isfinite(review.preparation_completed_at_s)
+            or not 0 < review.preparation_completed_at_s < review.completed_at_s
+            or any(not isinstance(ref,str) or not ref.strip()
+                   for ref in (review.charge_preparation_reference,
+                               review.preparation_rest_reference))
+            or len({review.charge_preparation_reference,
+                    review.preparation_rest_reference,
+                    review.observation_reference}) != 3):
+        return reject(CapacityEvidenceStatus.INCOMPLETE,
+                      "capacity_requires_independent_full_charge_and_rest_before_discharge")
     if (review.current_and_voltage_metrology_reviewed is not True
             or review.exact_discharge_method_reviewed is not True
             or review.full_protocol_coverage_verified is not True
@@ -158,6 +182,10 @@ def reviewed_discharge_capacity(
         preparation_protocol_reference=review.preparation_protocol_reference,
         temperature_c=review.battery_temperature_c,
         protocol_qualified=True,
+        capacity_preparation_reviewed=True,
+        charge_preparation_reference=review.charge_preparation_reference,
+        rest_preparation_reference=review.preparation_rest_reference,
+        preparation_completed_at_s=review.preparation_completed_at_s,
     )
     return CapacityEvidenceDecision(
         CapacityEvidenceStatus.QUALIFIED,

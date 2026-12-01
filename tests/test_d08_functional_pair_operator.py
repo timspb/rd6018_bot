@@ -30,8 +30,8 @@ from runtime.charge.evidence.functional_comparison import FunctionalMetric
 INPUT = (
     "functional-72 | available_capacity_ah | method:C20-complete | "
     "prep:standard | "
-    "40,1,2026-11-20T12:00:00Z,25,test:before,yes | "
-    "49,1,2026-11-25T12:00:00Z,25,test:after,yes | "
+    "40,1,2026-11-20T12:00:00Z,25,test:before,yes,synthetic:charge-before,synthetic:rest-before,2026-11-19T12:00:00Z | "
+    "49,1,2026-11-25T12:00:00Z,25,test:after,yes,synthetic:charge-after,synthetic:rest-after,2026-11-24T12:00:00Z | "
     "2026-11-22T12:00:00Z,treatment:finish | "
     "3 | 45 | 2 | reviewer:operator1"
 )
@@ -54,6 +54,13 @@ class FunctionalPairOperatorInputTests(unittest.TestCase):
         self.assertEqual(pair.minimum_meaningful_gain, 3)
         self.assertEqual(pair.required_usable_value, 45.)
 
+    def test_old_six_field_capacity_entry_is_not_a_full_charge_baseline(self):
+        old=INPUT.replace(
+            ",synthetic:charge-before,synthetic:rest-before,2026-11-19T12:00:00Z","")
+        with self.assertRaisesRegex(ValueError,
+                                    "before_capacity_requires_full_charge_rest_witnesses"):
+            parsed(old)
+
     def test_missing_timezone_rejected(self):
         with self.assertRaisesRegex(ValueError, "requires_iso8601_with_timezone"):
             parsed(INPUT.replace("2026-11-20T12:00:00Z",
@@ -68,7 +75,7 @@ class FunctionalPairOperatorInputTests(unittest.TestCase):
             parsed(INPUT.replace("test:after", "test:before"))
 
     def test_treatment_has_to_be_between_completed_tests(self):
-        with self.assertRaisesRegex(ValueError, "treatment_temporal_order_invalid"):
+        with self.assertRaisesRegex(ValueError, "capacity_preparation_treatment_chronology_invalid"):
             parsed(INPUT.replace("2026-11-22T12:00:00Z",
                                  "2026-11-18T12:00:00Z"))
 

@@ -15,12 +15,21 @@ def plan():
     first = program(DischargeProgram.CAPACITY)
     second = program(DischargeProgram.PARTIAL)
     return SequencePlan(first.battery_id, "SYNTHETIC-only reviewed cycle",
-        (SequenceStep(SequenceStepKind.DISCHARGE, "load-capacity", first),
+        (SequenceStep(SequenceStepKind.INITIAL_DIAGNOSTICS,"diagnosis"),
+         SequenceStep(SequenceStepKind.CHARGE_REVIEW,"initial-charge"),
+         SequenceStep(SequenceStepKind.REST_REVIEW,"initial-rest"),
+         SequenceStep(SequenceStepKind.DISCHARGE, "load-capacity", first),
          SequenceStep(SequenceStepKind.CHARGE_REVIEW, "external-charge"),
          SequenceStep(SequenceStepKind.REST_REVIEW, "isolated-rest"),
          SequenceStep(SequenceStepKind.DISCHARGE, "partial-check", second),
-         SequenceStep(SequenceStepKind.REST_REVIEW, "final-rest")),
+         SequenceStep(SequenceStepKind.CHARGE_REVIEW, "final-charge")),
         max_discharge_attempts=2)
+
+
+def prepared():
+    p=plan()
+    return SequenceCursor(p,3,tuple(s.reference for s in p.steps[:3]),
+                          diagnostic_decision_reference="synthetic:diagnostic")
 
 
 def complete(cursor, *, discharge_result=None, discharge_decision=None,
@@ -54,13 +63,13 @@ PARTIAL_TICK=replace(PARTIAL_TICK,attempt=replace(
 
 class DischargeSequenceTests(unittest.TestCase):
     def test_composed_sequence_never_automatically_restarts_or_enables_load(self):
-        cursor=SequenceCursor(plan())
+        cursor=prepared()
         status=inspect_sequence(cursor)
         self.assertEqual(status.status,SequenceStatus.NEXT_STEP_REVIEW)
         self.assertFalse(status.may_actuate)
         first=complete(cursor,discharge_result=Result.FULL,
                        discharge_decision=CAPACITY_END)
-        self.assertEqual(first.cursor.position,1)
+        self.assertEqual(first.cursor.position,4)
         self.assertEqual(first.next_reference,"external-charge")
         self.assertFalse(first.metadata()["may_actuate"])
         charge=complete(first.cursor,charge_method_completed=True)
@@ -69,10 +78,10 @@ class DischargeSequenceTests(unittest.TestCase):
         self.assertEqual(rest.next_reference,"partial-check")
         second=complete(rest.cursor,discharge_result=Result.PARTIAL,
                         discharge_decision=PARTIAL_END)
-        self.assertEqual(second.next_reference,"final-rest")
-        final=complete(second.cursor,rest_comparable=True)
+        self.assertEqual(second.next_reference,"final-charge")
+        final=complete(second.cursor,charge_method_completed=True)
         self.assertEqual(final.status,SequenceStatus.FINISHED)
-        self.assertEqual(final.cursor.position,5)
+        self.assertEqual(final.cursor.position,8)
         self.assertEqual(final.metadata()["completed"],
                          [s.reference for s in plan().steps])
         self.assertIs(inspect_sequence(final.cursor).status,SequenceStatus.FINISHED)
@@ -98,7 +107,7 @@ class DischargeSequenceTests(unittest.TestCase):
             replace(base,attempt=replace(base.attempt,stop=None)),
         ):
             with self.subTest(candidate=candidate):
-                decision=complete(SequenceCursor(plan()),
+                decision=complete(prepared(),
                     discharge_result=Result.FULL,
                     discharge_decision=CAPACITY_END,
                     discharge_tick=candidate)
@@ -106,54 +115,109 @@ class DischargeSequenceTests(unittest.TestCase):
                 self.assertEqual(decision.reason,
                     "discharge_exact_program_terminal_monitor_missing")
                 self.assertTrue(decision.cursor.halted)
-                self.assertEqual(decision.cursor.position,0)
+                self.assertEqual(decision.cursor.position,3)
 
     def test_same_discharge_session_cannot_claim_before_and_after(self):
         p=program(DischargeProgram.CAPACITY)
         plan_two=SequencePlan(p.battery_id,"synthetic:paired-reviewed",
-            (SequenceStep(SequenceStepKind.DISCHARGE,"before",p),
-             SequenceStep(SequenceStepKind.REST_REVIEW,"independent-rest"),
+            (SequenceStep(SequenceStepKind.INITIAL_DIAGNOSTICS,"diagnosis"),
+             SequenceStep(SequenceStepKind.CHARGE_REVIEW,"baseline-charge"),
+             SequenceStep(SequenceStepKind.REST_REVIEW,"baseline-rest"),
+             SequenceStep(SequenceStepKind.DISCHARGE,"before",p),
+             SequenceStep(SequenceStepKind.TREATMENT_REVIEW,"treatment"),
+             SequenceStep(SequenceStepKind.CHARGE_REVIEW,"after-charge"),
+             SequenceStep(SequenceStepKind.REST_REVIEW,"after-rest"),
              SequenceStep(SequenceStepKind.DISCHARGE,"after",p),
-             SequenceStep(SequenceStepKind.REST_REVIEW,"final-rest")),2)
-        cursor=SequenceCursor(plan_two)
-        first=complete_reviewed_step(cursor,
-            step_reference="before",independent_rd_off=True,
-            independent_bw_off=True,physical_load_off=True,
-            exposure_bounded_until_off=True,independent_review_accepted=True,
-            discharge_result=Result.FULL,discharge_decision=CAPACITY_END,
-            discharge_tick=CAPACITY_TICK)
+             SequenceStep(SequenceStepKind.CHARGE_REVIEW,"final-charge")),2)
+        cursor=SequenceCursor(plan_two,3,("diagnosis","baseline-charge","baseline-rest"),
+                              diagnostic_decision_reference="synthetic:diagnostic")
+        def take(cursor,**params):
+            return complete_reviewed_step(cursor,
+                step_reference=cursor.plan.steps[cursor.position].reference,
+                independent_rd_off=True, independent_bw_off=True,
+                physical_load_off=True, exposure_bounded_until_off=True,
+                independent_review_accepted=True, **params)
+        first=take(cursor,discharge_result=Result.FULL,
+                   discharge_decision=CAPACITY_END,discharge_tick=CAPACITY_TICK)
         self.assertEqual(first.cursor.completed_discharge_sessions,
                          (CAPACITY_TICK.attempt.session_id,))
-        rest=complete_reviewed_step(first.cursor,
-            step_reference="independent-rest",independent_rd_off=True,
-            independent_bw_off=True,physical_load_off=True,
-            exposure_bounded_until_off=True,independent_review_accepted=True,
-            rest_comparable=True)
-        self.assertEqual(rest.cursor.position,2)
-        reused=complete_reviewed_step(rest.cursor,
-            step_reference="after",independent_rd_off=True,
-            independent_bw_off=True,physical_load_off=True,
-            exposure_bounded_until_off=True,independent_review_accepted=True,
-            discharge_result=Result.FULL,discharge_decision=CAPACITY_END,
-            discharge_tick=CAPACITY_TICK)
+        recovery=take(first.cursor,treatment_reviewed=True,
+                      treatment_diagnosis_reference="synthetic:diagnostic")
+        charge=take(recovery.cursor,charge_method_completed=True)
+        rest=take(charge.cursor,rest_comparable=True)
+        self.assertEqual(rest.cursor.position,7)
+        reused=take(rest.cursor,discharge_result=Result.FULL,
+                    discharge_decision=CAPACITY_END,discharge_tick=CAPACITY_TICK)
         self.assertEqual(reused.status,SequenceStatus.STOP_AND_REVIEW)
         self.assertEqual(reused.reason,
                          "discharge_exact_program_terminal_monitor_missing")
-        self.assertTrue(reused.cursor.halted)
         after_tick=replace(CAPACITY_TICK,attempt=replace(
             CAPACITY_TICK.attempt,session_id="offline:independent-after"))
-        accepted=complete_reviewed_step(rest.cursor,
-            step_reference="after",independent_rd_off=True,
-            independent_bw_off=True,physical_load_off=True,
-            exposure_bounded_until_off=True,independent_review_accepted=True,
-            discharge_result=Result.FULL,discharge_decision=CAPACITY_END,
-            discharge_tick=after_tick)
-        self.assertEqual(accepted.cursor.position,3)
+        accepted=take(rest.cursor,discharge_result=Result.FULL,
+                      discharge_decision=CAPACITY_END,discharge_tick=after_tick)
+        self.assertEqual(accepted.cursor.position,8)
         self.assertEqual(accepted.cursor.completed_discharge_sessions,
             (CAPACITY_TICK.attempt.session_id,after_tick.attempt.session_id))
         with self.assertRaises(ValueError):
             replace(accepted.cursor,completed_discharge_sessions=(
                 after_tick.attempt.session_id,after_tick.attempt.session_id))
+
+    def test_unknown_soc_residual_diagnostic_is_optional_and_not_qout(self):
+        p=program(DischargeProgram.RESIDUAL_CHARGE)
+        residual=SequencePlan(p.battery_id,"synthetic:remaining-charge-only",
+            (SequenceStep(SequenceStepKind.INITIAL_DIAGNOSTICS,"diagnosis"),
+             SequenceStep(SequenceStepKind.DISCHARGE,"residual-available-charge",p),
+             SequenceStep(SequenceStepKind.SERVICE_DISPOSITION,"retirement-review")),1)
+        def take(cursor,**params):
+            return complete_reviewed_step(cursor,
+                step_reference=cursor.plan.steps[cursor.position].reference,
+                independent_rd_off=True,independent_bw_off=True,
+                physical_load_off=True,exposure_bounded_until_off=True,
+                independent_review_accepted=True,**params)
+        diag=take(SequenceCursor(residual),diagnostics_accepted=True,
+                  diagnostic_decision_reference="synthetic:residual-diagnostic")
+        residual_tick=advance(begin(p),sample(0,12.6,3),
+                              sample(10,12.,3),sample(20,10.8,3))
+        measured=take(diag.cursor,discharge_tick=residual_tick,
+                      discharge_result=Result.PARTIAL,
+                      discharge_decision=residual_tick.decision)
+        self.assertEqual(measured.status,SequenceStatus.NEXT_STEP_REVIEW)
+        self.assertEqual(measured.next_reference,"retirement-review")
+        rejected=take(measured.cursor,service_retired=False)
+        self.assertEqual(rejected.status,SequenceStatus.STOP_AND_REVIEW)
+        finish=take(measured.cursor,service_retired=True)
+        self.assertEqual(finish.status,SequenceStatus.FINISHED)
+        self.assertFalse(finish.may_actuate)
+
+    def test_capacity_plan_denies_unknown_soc_and_missing_post_discharge_charge(self):
+        p=program(DischargeProgram.CAPACITY)
+        with self.assertRaisesRegex(ValueError,"begin_with_independent_diagnosis"):
+            SequencePlan(p.battery_id,"unprepared",
+                (SequenceStep(SequenceStepKind.DISCHARGE,"first",p),
+                 SequenceStep(SequenceStepKind.SERVICE_DISPOSITION,"disposition")),1)
+        with self.assertRaisesRegex(ValueError,"requires_charge_and_rest"):
+            SequencePlan(p.battery_id,"diagnosed-but-unknown-soc",
+                (SequenceStep(SequenceStepKind.INITIAL_DIAGNOSTICS,"diagnosis"),
+                 SequenceStep(SequenceStepKind.DISCHARGE,"first",p),
+                 SequenceStep(SequenceStepKind.SERVICE_DISPOSITION,"disposition")),1)
+        with self.assertRaisesRegex(ValueError,"final_charge_or_retirement"):
+            SequencePlan(p.battery_id,"prepared-but-empty",
+                (SequenceStep(SequenceStepKind.INITIAL_DIAGNOSTICS,"diagnosis"),
+                 SequenceStep(SequenceStepKind.CHARGE_REVIEW,"charge"),
+                 SequenceStep(SequenceStepKind.REST_REVIEW,"rest"),
+                 SequenceStep(SequenceStepKind.DISCHARGE,"first",p),
+                 SequenceStep(SequenceStepKind.REST_REVIEW,"final-rest")),1)
+        # Capacity baseline is diagnostic optional: no discharge at all is
+        # valid when initial diagnostic decision stops unnecessary testing.
+        decision_only=SequencePlan(p.battery_id,"diagnose-and-monitor",
+            (SequenceStep(SequenceStepKind.INITIAL_DIAGNOSTICS,"diagnosis"),),1)
+        declined=complete_reviewed_step(SequenceCursor(decision_only),
+            step_reference="diagnosis",independent_rd_off=True,
+            independent_bw_off=True,physical_load_off=True,
+            exposure_bounded_until_off=True,independent_review_accepted=True,
+            diagnostics_accepted=False)
+        self.assertEqual(declined.status,SequenceStatus.STOP_AND_REVIEW)
+        self.assertEqual(declined.cursor.position,0)
 
     def test_missing_dual_off_or_unknown_containment_latches_no_next_step(self):
         for changed in (
@@ -163,7 +227,7 @@ class DischargeSequenceTests(unittest.TestCase):
             dict(independent_review_accepted=None),
         ):
             with self.subTest(changed=changed):
-                first=complete(SequenceCursor(plan()),
+                first=complete(prepared(),
                                discharge_result=Result.FULL,
                                discharge_decision=CAPACITY_END,**changed)
                 self.assertTrue(first.cursor.halted)
@@ -190,13 +254,13 @@ class DischargeSequenceTests(unittest.TestCase):
         )
         for result,decision in invalid:
             with self.subTest(result=result,decision=decision):
-                stopped=complete(SequenceCursor(plan()),
+                stopped=complete(prepared(),
                                  discharge_result=result,discharge_decision=decision)
                 self.assertEqual(stopped.status,SequenceStatus.STOP_AND_REVIEW)
-                self.assertEqual(stopped.cursor.position,0)
+                self.assertEqual(stopped.cursor.position,3)
 
     def test_charge_requires_external_completion_and_rest_requires_comparability(self):
-        first=complete(SequenceCursor(plan()),discharge_result=Result.FULL,
+        first=complete(prepared(),discharge_result=Result.FULL,
                        discharge_decision=CAPACITY_END)
         for claim in (None,False):
             with self.subTest(claim=claim):
@@ -209,12 +273,12 @@ class DischargeSequenceTests(unittest.TestCase):
                 self.assertEqual(denied.status,SequenceStatus.STOP_AND_REVIEW)
 
     def test_wrong_step_or_cursor_replay_never_advances(self):
-        cursor=SequenceCursor(plan())
+        cursor=prepared()
         denied=complete(cursor,discharge_result=Result.FULL,
                         discharge_decision=CAPACITY_END,
                         step_reference="another-step")
         self.assertEqual(denied.status,SequenceStatus.STOP_AND_REVIEW)
-        self.assertEqual(denied.cursor.position,0)
+        self.assertEqual(denied.cursor.position,3)
         with self.assertRaises(ValueError):
             SequenceCursor(plan(),1,())
         with self.assertRaises(ValueError):

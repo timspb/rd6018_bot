@@ -34,7 +34,10 @@ def render_capacity_pair_summary(review) -> str:
     if (not result.comparable
             or pair.before.metric is not FunctionalMetric.AVAILABLE_CAPACITY_AH
             or pair.before.battery_id != review.identity.battery_id):
-        return "No comparable independently reviewed capacity pair."
+        return ("No comparable independently reviewed capacity pair. "
+                "Older Qout records lacking independent complete-charge "
+                "and postcharge REST evidence are NOT full-capacity "
+                "baselines; unknown-SOC discharge is residual Ah only.")
     lines=[
         "<b>Measured available capacity (Qout), same discharge protocol</b>",
         f"Before: {pair.before.value:.3f} +/- {pair.before.uncertainty:.3f} Ah",

@@ -38,8 +38,8 @@ class ActualCapacityTelegramCardTests(unittest.IsolatedAsyncioTestCase):
         self.identity = BatteryIdentity("synthetic:70Ah", BatteryChemistry.EFB,
                                         70., "Synthetic Maker", "Model")
         await upsert_battery(self.identity, updated_at=100.)
-        self.before = terminal(first_i=2.5, next_i=2.5)
-        self.after = terminal(first_i=3.0, next_i=3.0)
+        self.before = terminal()
+        self.after = terminal(longer=True)
         self.after = replace(
             self.after, attempt=replace(self.after.attempt,
                                         session_id="offline:after-attempt"))

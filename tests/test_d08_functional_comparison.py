@@ -22,7 +22,11 @@ def evidence(*, pre=40., post=50., error=1., gain=3., goal=45., before_temp=25.,
             value=value, uncertainty=error, measured_at_s=at,
             evidence_reference=ref, method_reference="protocol:C20/same cutoff/current",
             preparation_protocol_reference="prep:standard-complete",
-            temperature_c=temp, protocol_qualified=True)
+            temperature_c=temp, protocol_qualified=True,
+            capacity_preparation_reviewed=True,
+            charge_preparation_reference="synthetic:completed-charge:"+ref,
+            rest_preparation_reference="synthetic:reviewed-rest:"+ref,
+            preparation_completed_at_s=at-100.)
     return ReviewedFunctionalComparison(
         before=measure(pre, 1000., before_ref, before_temp),
         after=measure(post, 3000., after_ref, after_temp),
@@ -32,6 +36,31 @@ def evidence(*, pre=40., post=50., error=1., gain=3., goal=45., before_temp=25.,
 
 
 class FunctionalComparatorTests(unittest.TestCase):
+    def test_legacy_qout_document_without_full_charge_rest_proof_is_hidden(self):
+        from dataclasses import asdict
+        from types import SimpleNamespace
+        from runtime.ui.telegram.service_assessment_view import render_capacity_pair_summary
+        raw=asdict(evidence())
+        for name in ("before","after"):
+            for field in ("capacity_preparation_reviewed",
+                          "charge_preparation_reference",
+                          "rest_preparation_reference",
+                          "preparation_completed_at_s"):
+                raw[name].pop(field)
+        historic=functional_comparison_from_document(raw)
+        self.assertFalse(historic.before.capacity_preparation_reviewed)
+        result=assess_functional_comparison(historic)
+        self.assertFalse(result.comparable)
+        self.assertEqual(result.reason,
+            "capacity_requires_reviewed_charge_and_rest_before_both_tests")
+        view=SimpleNamespace(current=True,
+            identity=SimpleNamespace(battery_id="functional-72"),
+            evidence=SimpleNamespace(functional_comparison=historic))
+        card=render_capacity_pair_summary(view)
+        self.assertNotIn("Before:",card)
+        self.assertNotIn("After:",card)
+        self.assertIn("No comparable",card)
+
     def test_c20_after_valid_service_reports_both_adequacy_and_delta_not_causality(self):
         result = assess_functional_comparison(evidence())
         self.assertTrue(result.comparable)
@@ -71,12 +100,12 @@ class FunctionalComparatorTests(unittest.TestCase):
         base = evidence()
         variants = (
             (replace(base,before=replace(base.before,battery_id="other")), "battery_identity_mismatch"),
-            (replace(base,after=replace(base.after,metric=FunctionalMetric.MATCHED_START_LOAD_VOLTAGE_V)), "functional_metric_mismatch"),
+            (replace(base,after=replace(base.after,metric=FunctionalMetric.MATCHED_START_LOAD_VOLTAGE_V,capacity_preparation_reviewed=False)), "functional_metric_mismatch"),
             (replace(base,after=replace(base.after,method_reference="another profile")), "test_protocol_mismatch"),
             (replace(base,after=replace(base.after,preparation_protocol_reference="another prep")), "preparation_protocol_mismatch"),
             (replace(base,after=replace(base.after,evidence_reference="test:before")), "independent_observations_required"),
             (replace(base,after=replace(base.after,protocol_qualified=False)), "measurement_qualification_missing"),
-            (replace(base,after=replace(base.after,measured_at_s=1500.)), "treatment_temporal_order_invalid"),
+            (replace(base,after=replace(base.after,measured_at_s=1500.,preparation_completed_at_s=1400.)), "capacity_preparation_treatment_chronology_invalid"),
             (replace(base,after=replace(base.after,temperature_c=30.)), "temperature_not_comparable"),
         )
         for case, reason in variants:

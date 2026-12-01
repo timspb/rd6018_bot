@@ -28,3 +28,8 @@ It now requires the existing **typed canonical D18 `DischargeTick`**, checks the
 - Actual node104/ESP binary matching, deployment and real hardware tests: **NOT ESTABLISHED**.
 
 No physical experimental mode, firmware flash or change of production charging limits was performed.
+
+
+## SUPERSEDED 2026-12-01 — unknown SOC baseline invalid
+
+The earlier D32 positive route documented above, starting with `before-capacity` prior to independent full charge, is scientifically **INVALID as a baseline capacity comparison**, even though its virtual hardware/software pathway passed. The implementation and tests have since been corrected in `RD6018_D08_D18_D27_D32_SOC_METHOD_CORRECTION_20261201.md`: mandatory initial independent diagnosis, model-appropriate full charge and postcharge REST before **each** independently reviewed optional CAPACITY measurement, explicit diagnosis-linked treatment, same actual CC current/method/temperature boundaries, and a final charge if serviceable. A starting-SOC-unknown discharge is a separate `RESIDUAL_CHARGE` diagnostic with PARTIAL result; it is never evidence of full Qout. Previous binary/transport/protection tests remain valid but the former scientific conclusion is withdrawn. No actual BW hardware acceptance.

@@ -37,6 +37,12 @@ def format_catalog(catalog: RecipeCatalog) -> str:
                 "/recipe_cycle voltage_V current_A charge_min rest_min repeats")
     rows.append("Exact-model reviewed FINISH software procedure: "
                 "/recipe_finish (select the battery first; hardware HOLD)")
+    rows.append("Methodology: diagnosis first; no Qout from unknown SOC. "
+                "Before each optional capacity test: independently reviewed "
+                "complete model-specific charge + REST; then matched CC "
+                "discharge. Recovery only by diagnostic decision, and "
+                "final recharge if serviceable. Charge/REST drafts alone "
+                "do not prove recovery.")
     return "\n".join(rows)
 
 

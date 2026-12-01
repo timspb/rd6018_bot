@@ -33,6 +33,12 @@ class FunctionalMeasurement:
     preparation_protocol_reference: str
     temperature_c: float
     protocol_qualified: bool
+    # Absent in pre-2026-12-01 persisted reviews: default fail-closed rather
+    # than grandfather unknown-SOC discharge into 'full Qout' reports.
+    capacity_preparation_reviewed: bool = False
+    charge_preparation_reference: str = ""
+    rest_preparation_reference: str = ""
+    preparation_completed_at_s: float | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.metric, FunctionalMetric):
@@ -48,8 +54,18 @@ class FunctionalMeasurement:
                 raise ValueError(name + "_invalid")
         if self.value < 0 or self.uncertainty < 0 or self.measured_at_s <= 0:
             raise ValueError("functional_observation_bounds_invalid")
-        if type(self.protocol_qualified) is not bool:
+        if (type(self.protocol_qualified) is not bool
+                or type(self.capacity_preparation_reviewed) is not bool):
             raise ValueError("functional_protocol_qualification_invalid")
+        if self.capacity_preparation_reviewed:
+            if (self.metric is not FunctionalMetric.AVAILABLE_CAPACITY_AH
+                    or type(self.preparation_completed_at_s) not in (int,float)
+                    or not math.isfinite(self.preparation_completed_at_s)
+                    or not 0 < self.preparation_completed_at_s < self.measured_at_s
+                    or any(not isinstance(ref,str) or not ref.strip()
+                           for ref in (self.charge_preparation_reference,
+                                       self.rest_preparation_reference))):
+                raise ValueError("capacity_preparation_charged_and_rest_witness_invalid")
 
 
 @dataclass(frozen=True)
@@ -130,6 +146,26 @@ def assess_functional_comparison(
         return FunctionalComparisonAssessment(False, "battery_identity_mismatch", blank)
     if a.metric is not b.metric:
         return FunctionalComparisonAssessment(False, "functional_metric_mismatch", blank)
+    if a.metric is FunctionalMetric.AVAILABLE_CAPACITY_AH:
+        if (a.capacity_preparation_reviewed is not True
+                or b.capacity_preparation_reviewed is not True
+                or not a.charge_preparation_reference
+                or not b.charge_preparation_reference
+                or not a.rest_preparation_reference
+                or not b.rest_preparation_reference
+                or a.preparation_completed_at_s is None
+                or b.preparation_completed_at_s is None):
+            return FunctionalComparisonAssessment(False,
+                "capacity_requires_reviewed_charge_and_rest_before_both_tests",blank)
+        if (not a.preparation_completed_at_s < a.measured_at_s
+                < reviewed.treatment_completed_at_s
+                < b.preparation_completed_at_s < b.measured_at_s):
+            return FunctionalComparisonAssessment(False,
+                "capacity_preparation_treatment_chronology_invalid",blank)
+        if (len({a.charge_preparation_reference,b.charge_preparation_reference})!=2
+                or len({a.rest_preparation_reference,b.rest_preparation_reference})!=2):
+            return FunctionalComparisonAssessment(False,
+                "capacity_requires_distinct_preparation_sessions",blank)
     if a.method_reference != b.method_reference:
         return FunctionalComparisonAssessment(False, "test_protocol_mismatch", blank)
     if a.preparation_protocol_reference != b.preparation_protocol_reference:

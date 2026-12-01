@@ -56,8 +56,18 @@ async def record_reviewed_capacity_pair(
             or first.measurement is None or second.measurement is None):
         raise ValueError("capacity_pair_requires_two_independently_finalised_full_discharge_tests")
     if (before.attempt.session_id==after.attempt.session_id
-            or before_review.observation_reference==after_review.observation_reference):
+            or before_review.observation_reference==after_review.observation_reference
+            or before_review.charge_preparation_reference==after_review.charge_preparation_reference
+            or before_review.preparation_rest_reference==after_review.preparation_rest_reference):
         raise ValueError("capacity_pair_requires_distinct_sessions_and_witnesses")
+    if before.attempt.program != after.attempt.program:
+        raise ValueError("capacity_pair_requires_exact_same_reviewed_discharge_program")
+    if not (before_review.preparation_completed_at_s
+            < before_review.completed_at_s
+            < comparison.treatment_completed_at_s
+            < after_review.preparation_completed_at_s
+            < after_review.completed_at_s):
+        raise ValueError("capacity_pair_requires_prepare_baseline_then_treat_then_prepare_again")
     if (first.measurement.measured_at_s>reviewed_at_s
             or second.measurement.measured_at_s>reviewed_at_s):
         raise ValueError("capacity_pair_future_observation")

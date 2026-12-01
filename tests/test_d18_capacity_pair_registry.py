@@ -35,8 +35,8 @@ class CapacityPairRegistryTests(unittest.IsolatedAsyncioTestCase):
         self.battery=BatteryIdentity(
             "synthetic:70Ah",BatteryChemistry.EFB,70.,"Synthetic Maker","Model")
         await upsert_battery(self.battery,updated_at=100.)
-        self.before=terminal(first_i=2.5,next_i=2.5)
-        self.after=terminal(first_i=3.,next_i=3.)
+        self.before=terminal()
+        self.after=terminal(longer=True)
         self.after=replace(
             self.after,attempt=replace(self.after.attempt,
                                        session_id="offline:after-attempt"))
@@ -117,6 +117,18 @@ class CapacityPairRegistryTests(unittest.IsolatedAsyncioTestCase):
             dict(after_review=replace(self.last_review,battery_id="not-same")),
             dict(comparison=replace(self.comparison,treatment_completed_at_s=4000.)),
             dict(reviewed_at_s=2500.),
+            dict(after_review=replace(
+                self.last_review,charge_preparation_reference=
+                self.first_review.charge_preparation_reference)),
+            dict(after_review=replace(
+                self.last_review,preparation_rest_reference=
+                self.first_review.preparation_rest_reference)),
+            dict(after_review=replace(
+                self.last_review,preparation_completed_at_s=1500.)),
+            dict(after=replace(
+                self.after,attempt=replace(self.after.attempt,
+                    program=replace(self.after.attempt.program,
+                        target_setpoint=2.7)))),
         ):
             with self.subTest(changed=changed),self.assertRaises(ValueError):
                 await self.write(**changed)

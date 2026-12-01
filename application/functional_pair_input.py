@@ -7,9 +7,11 @@ post(value,uncertainty,ISO8601,temp,ref,qualified) |
 treatment-end(ISO8601,ref) | reviewed_min_gain | service_min_or_dash |
 reviewed_max_temp_difference | review-ref
 
-Each pre/post sample has SIX comma-separated fields:
-value, uncertainty, timestamp with explicit timezone, temperature C,
-independent evidence reference, yes/no protocol qualification.
+Each non-capacity sample has SIX comma-separated fields. A capacity pair
+requires NINE per sample: value, uncertainty, ISO timestamp, temperature C,
+independent measurement ref, yes/no protocol qualification, independent full
+charge ref, independent rest ref, ISO time of completed charge+rest. The
+legacy six-field capacity report is NOT a full-charge baseline.
 
 Only metric names known to the scientific library are allowed. Any
 comparison classified not comparable is refused rather than admitted as
@@ -83,9 +85,15 @@ def parse_functional_pair_input(text: str, *, now_s: float
 
     def sample(raw: str, label: str) -> FunctionalMeasurement:
         parts = tuple(value.strip() for value in raw.split(","))
-        if len(parts) != 6:
-            raise ValueError(f"{label}_requires_6_comma_fields")
-        measured, uncert, instant, temperature, evidence_ref, qualified = parts
+        if metric is FunctionalMetric.AVAILABLE_CAPACITY_AH:
+            if len(parts) != 9:
+                raise ValueError(f"{label}_capacity_requires_full_charge_rest_witnesses")
+            (measured,uncert,instant,temperature,evidence_ref,qualified,
+             charge_ref,rest_ref,preparation_completed) = parts
+        else:
+            if len(parts) != 6:
+                raise ValueError(f"{label}_requires_6_comma_fields")
+            measured, uncert, instant, temperature, evidence_ref, qualified = parts
         if qualified not in {"yes", "no"}:
             raise ValueError(f"{label}_qualification_must_be_yes_or_no")
         return FunctionalMeasurement(
@@ -99,6 +107,17 @@ def parse_functional_pair_input(text: str, *, now_s: float
             preparation_protocol_reference=prep_ref,
             temperature_c=_number(temperature, label + "_temperature"),
             protocol_qualified=(qualified == "yes"),
+            capacity_preparation_reviewed=(
+                metric is FunctionalMetric.AVAILABLE_CAPACITY_AH),
+            charge_preparation_reference=(
+                _ref(charge_ref,label+"_full_charge")
+                if metric is FunctionalMetric.AVAILABLE_CAPACITY_AH else ""),
+            rest_preparation_reference=(
+                _ref(rest_ref,label+"_rest")
+                if metric is FunctionalMetric.AVAILABLE_CAPACITY_AH else ""),
+            preparation_completed_at_s=(
+                _instant(preparation_completed,label+"_preparation")
+                if metric is FunctionalMetric.AVAILABLE_CAPACITY_AH else None),
         )
 
     end = tuple(part.strip() for part in treatment_raw.split(","))

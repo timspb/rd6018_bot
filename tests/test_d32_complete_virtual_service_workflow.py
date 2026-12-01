@@ -59,16 +59,24 @@ class CompleteVirtualBatteryServiceTests(unittest.IsolatedAsyncioTestCase):
         self.sequence=SequencePlan(
             self.identity.battery_id,"synthetic:reviewed-service-sequence",
             (
+                SequenceStep(SequenceStepKind.INITIAL_DIAGNOSTICS,
+                             "initial-independent-diagnosis"),
+                SequenceStep(SequenceStepKind.CHARGE_REVIEW,
+                             "baseline-full-charge"),
+                SequenceStep(SequenceStepKind.REST_REVIEW,
+                             "baseline-postcharge-rest"),
                 SequenceStep(SequenceStepKind.DISCHARGE,
                              "before-capacity",self.program),
+                SequenceStep(SequenceStepKind.TREATMENT_REVIEW,
+                             "diagnostic-treatment-selection"),
                 SequenceStep(SequenceStepKind.CHARGE_REVIEW,
-                             "independent-charge-completion"),
+                             "post-treatment-full-charge"),
                 SequenceStep(SequenceStepKind.REST_REVIEW,
-                             "independent-relaxation-review"),
+                             "post-treatment-rest"),
                 SequenceStep(SequenceStepKind.DISCHARGE,
                              "after-capacity",self.program),
-                SequenceStep(SequenceStepKind.REST_REVIEW,
-                             "terminal-rest-review"),
+                SequenceStep(SequenceStepKind.CHARGE_REVIEW,
+                             "final-charge-if-serviceable"),
             ),max_discharge_attempts=2)
         self.cursor=SequenceCursor(self.sequence)
         self.handlers={
@@ -85,6 +93,29 @@ class CompleteVirtualBatteryServiceTests(unittest.IsolatedAsyncioTestCase):
         database.DB_PATH=self.old_db
         self.temp.cleanup()
 
+    async def charge_and_verify_off(self):
+        # A reviewed charging decision precedes a *capacity* experiment.
+        # Physical switching here is from the existing fake one-owner rig,
+        # never a substitute for certified installed firmware.
+        if self.rig.revision == 0:
+            self.assertTrue(await self.rig.fake_mode_change())
+        self.assertIs(await self.rig.step("CHARGE"),Request.CLOSE_PATH)
+        self.rig.observe_path()
+        self.assertIs(await self.rig.step("CHARGE"),Request.RD_ON)
+        self.assertEqual(self.rig.esp.rd.fc03(18)[0],1)
+        self.assertIs(self.rig.bw,OutputState.OFF)
+        self.assertIs(await self.rig.step("DISCHARGE"),Request.RD_OFF)
+        self.assertEqual(self.rig.esp.rd.fc03(18)[0],0)
+        self.assertIs(self.rig.bw,OutputState.OFF)
+
+    async def prepare_baseline(self):
+        self.advance(diagnostics_accepted=True,
+            diagnostic_decision_reference="SYNTHETIC:diagnostic-evaluation-a")
+        await self.charge_and_verify_off()
+        self.advance(charge_method_completed=True)
+        self.advance(rest_comparable=True)
+        self.assertEqual(self.cursor.position,3)
+
     async def enter_discharge(self):
         # Real existing serialized RD owner, synthetic XH path/FX controls.
         if self.rig.path.value=="OPEN" and self.rig.revision==0:
@@ -99,13 +130,15 @@ class CompleteVirtualBatteryServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.rig.esp.rd.fc03(18)[0],0)
         self.rig.assert_exclusive()
 
-    async def complete_discharge(self,session_id,current_a):
+    async def complete_discharge(self,session_id,current_a,*,post_treatment=False):
         self.assertIs(self.rig.bw,OutputState.ON)
         # Exact D18 policy: external metrology samples at actual (synthetic)
         # load start, continuous 10 s intervals, canonical voltage endpoint.
         attempt=replace(begin(self.program),session_id=session_id)
         tick=None
-        for t,voltage in ((0.,12.6),(10.,12.0),(20.,10.8)):
+        samples=((0.,12.6),(10.,12.0),(20.,11.6),(30.,10.8)) if post_treatment else (
+            (0.,12.6),(10.,12.0),(20.,10.8))
+        for t,voltage in samples:
             self.assertIs(self.rig.bw,OutputState.ON)
             self.assertEqual(self.rig.esp.rd.fc03(18)[0],0)
             tick=observe_discharge(attempt,sample(t,voltage,current_a))
@@ -121,10 +154,10 @@ class CompleteVirtualBatteryServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.rig.esp.rd.fc03(18)[0],0)
         # In this bench, dual OFF and post-stop exposure are synthetic
         # model observations, NOT real independent FX/XH certification.
-        reviewed=review(tick,completed_at_s=1000. if current_a==2.5 else 3000.,
+        reviewed=review(tick,completed_at_s=3000. if post_treatment else 1000.,
                         observation_reference=(
-                            "SYNTHETIC:before-independent-load-off" if current_a==2.5
-                            else "SYNTHETIC:after-independent-load-off"))
+                            "SYNTHETIC:after-independent-load-off" if post_treatment
+                            else "SYNTHETIC:before-independent-load-off"))
         return tick,reviewed
 
     def advance(self,**kwargs):
@@ -153,37 +186,33 @@ class CompleteVirtualBatteryServiceTests(unittest.IsolatedAsyncioTestCase):
         return message.sent[0][0]
 
     async def test_real_virtual_owner_through_dual_off_qout_to_human_decision(self):
-        # Fresh pre-treatment capacity.
+        # Diagnosis -> appropriate full charge -> independently reviewed REST
+        # MUST precede even optional baseline capacity. Never infer SOC from
+        # raw first Qout after an unknown initial state.
+        await self.prepare_baseline()
         await self.enter_discharge()
-        before,first=await self.complete_discharge("synthetic:before",2.5)
+        before,first=await self.complete_discharge("synthetic:before",3.0)
         step=self.advance(discharge_decision=before.decision,
                           discharge_tick=before,discharge_result=Result.FULL)
-        self.assertEqual(step.next_reference,"independent-charge-completion")
-        # Actual RD virtual hardware is separately admitted after BW OFF.
-        self.assertIs(await self.rig.step("CHARGE"),Request.CLOSE_PATH)
-        self.rig.observe_path()
-        self.assertIs(await self.rig.step("CHARGE"),Request.RD_ON)
-        self.assertEqual(self.rig.esp.rd.fc03(18)[0],1)
-        self.assertIs(self.rig.bw,OutputState.OFF)
-        # No manufactured manufacturer FINISH claim: this is an explicitly
-        # synthetic separately reviewed ordinary charge method.
-        self.assertIs(await self.rig.step("DISCHARGE"),Request.RD_OFF)
-        self.assertEqual(self.rig.esp.rd.fc03(18)[0],0)
-        self.assertEqual(self.rig.bw,OutputState.OFF)
-        charge=self.advance(charge_method_completed=True)
-        self.assertEqual(charge.next_reference,
-                         "independent-relaxation-review")
-        rest=self.advance(rest_comparable=True)
-        self.assertEqual(rest.next_reference,"after-capacity")
-        # Second CC load requires renewed XH physical nonconduction witness.
+        self.assertEqual(step.next_reference,"diagnostic-treatment-selection")
+        # A restorative method is an independent diagnosis-driven decision,
+        # not an automatic consequence of completing baseline discharge.
+        self.advance(treatment_reviewed=True,
+            treatment_diagnosis_reference="SYNTHETIC:diagnostic-evaluation-a")
+        await self.charge_and_verify_off()
+        self.advance(charge_method_completed=True)
+        self.advance(rest_comparable=True)
+        # Paired CC must use SAME current/method, not 2.5A vs 3A.
         await self.enter_discharge()
-        after,last=await self.complete_discharge("synthetic:after",3.0)
+        after,last=await self.complete_discharge(
+            "synthetic:after",3.0,post_treatment=True)
         next_step=self.advance(discharge_decision=after.decision,
                                discharge_tick=after,discharge_result=Result.FULL)
-        self.assertEqual(next_step.next_reference,"terminal-rest-review")
-        final=self.advance(rest_comparable=True)
+        self.assertEqual(next_step.next_reference,"final-charge-if-serviceable")
+        await self.charge_and_verify_off()
+        final=self.advance(charge_method_completed=True)
         self.assertIs(final.status,SequenceStatus.FINISHED)
-        self.assertEqual(self.cursor.position,5)
+        self.assertEqual(self.cursor.position,9)
         self.assertIs(self.rig.bw,OutputState.OFF)
         self.assertEqual(self.rig.esp.rd.fc03(18)[0],0)
         self.rig.assert_exclusive()
@@ -192,7 +221,7 @@ class CompleteVirtualBatteryServiceTests(unittest.IsolatedAsyncioTestCase):
             after=after,after_review=last,
             comparison=CapacityPairReview(
                 treatment_completed_at_s=2000.,
-                treatment_reference="SYNTHETIC:finished-ordinary-charge",
+                treatment_reference="SYNTHETIC:diagnostically-selected-treatment",
                 review_reference="SYNTHETIC:independent-method-approval",
                 minimum_meaningful_gain_ah=.001,
                 required_usable_capacity_ah=None,
@@ -218,10 +247,11 @@ class CompleteVirtualBatteryServiceTests(unittest.IsolatedAsyncioTestCase):
             next_action.next_action.value),visible)
         self.assertIn("not safety clearance",visible)
         self.assertEqual(self.rig.esp.rd.writes,
-                         [(18,1),(18,0)])
+                         [(18,1),(18,0)]*3)
         self.assertFalse(final.may_actuate)
 
     async def test_source_epoch_change_invalidates_xh_witness_before_load_on(self):
+        await self.prepare_baseline()
         await self.enter_discharge()
         self.assertIs(await self.rig.step("CHARGE"),Request.BW_OFF)
         self.assertIs(self.rig.bw,OutputState.OFF)
@@ -237,15 +267,18 @@ class CompleteVirtualBatteryServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("No current reviewed capacity pair",await self.telegram())
 
     async def test_unqualified_rest_review_prohibits_new_discharge_and_qout(self):
+        await self.prepare_baseline()
         await self.enter_discharge()
-        before,_=await self.complete_discharge("synthetic:before",2.5)
+        before,_=await self.complete_discharge("synthetic:before",3.0)
         self.advance(discharge_decision=before.decision,
                      discharge_tick=before,discharge_result=Result.FULL)
         # Even with a separately accepted ordinary charge, apparent OFF is
         # not independent comparable relaxation data.
+        self.advance(treatment_reviewed=True,
+            treatment_diagnosis_reference="SYNTHETIC:diagnostic-evaluation-a")
         self.advance(charge_method_completed=True)
         incomplete=complete_reviewed_step(
-            self.cursor,step_reference="independent-relaxation-review",
+            self.cursor,step_reference="post-treatment-rest",
             independent_rd_off=True,independent_bw_off=True,
             physical_load_off=True,exposure_bounded_until_off=True,
             independent_review_accepted=True,rest_comparable=False)
@@ -258,6 +291,7 @@ class CompleteVirtualBatteryServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("No current reviewed capacity pair",await self.telegram())
 
     async def test_failed_bw_off_prevents_advancing_and_no_capacity_is_recorded(self):
+        await self.prepare_baseline()
         await self.enter_discharge()
         attempt=replace(begin(self.program),session_id="synthetic:failed-off")
         tick=None

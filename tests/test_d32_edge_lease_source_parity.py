@@ -161,8 +161,10 @@ class VirtualESPEdgeParityTests(unittest.IsolatedAsyncioTestCase):
         await esp.turn_on()
         esp.output_age_s=21.
         esp.rd.fail_writes=True
-        with self.assertRaises(OSError):
-            esp.tick(5.)
+        # Firmware periodic safety tick catches local OFF write failure,
+        # retains the trip, and retries on a later 5s interval. The test
+        # must not expect the internal Modbus exception to escape the loop.
+        esp.tick(5.)
         self.assertTrue(esp.lease_tripped)
         self.assertEqual(esp.rd.fc03(18),(1,))
         esp.rd.fail_writes=False

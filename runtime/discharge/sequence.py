@@ -15,9 +15,12 @@ from runtime.discharge.stop_policy import Result, Reason, Decision, finalize
 
 
 class SequenceStepKind(str, Enum):
+    INITIAL_DIAGNOSTICS = "INITIAL_DIAGNOSTICS"
     DISCHARGE = "DISCHARGE"
     CHARGE_REVIEW = "CHARGE_REVIEW"
     REST_REVIEW = "REST_REVIEW"
+    TREATMENT_REVIEW = "TREATMENT_REVIEW"
+    SERVICE_DISPOSITION = "SERVICE_DISPOSITION"
 
 
 class SequenceStatus(str, Enum):
@@ -65,9 +68,28 @@ class SequencePlan:
                 or self.max_discharge_attempts <= 0):
             raise ValueError("sequence_plan_invalid")
         loads = [s for s in self.steps if s.kind is SequenceStepKind.DISCHARGE]
-        if (not loads or len(loads) > self.max_discharge_attempts
+        if (len(loads) > self.max_discharge_attempts
                 or any(s.program.battery_id != self.battery_id for s in loads)):
             raise ValueError("sequence_discharge_plan_invalid")
+        if self.steps[0].kind is not SequenceStepKind.INITIAL_DIAGNOSTICS:
+            raise ValueError("service_must_begin_with_independent_diagnosis")
+        for i, step in enumerate(self.steps):
+            if (step.kind is SequenceStepKind.DISCHARGE
+                    and step.program.mode is DischargeProgram.CAPACITY):
+                # No Qout from unknown SOC: both stages are separate reviewed
+                # decisions; matching typed charging/REST evidence is supplied
+                # by the existing independent review owner, never guessed.
+                if (i < 2 or self.steps[i-2].kind is not
+                        SequenceStepKind.CHARGE_REVIEW or
+                        self.steps[i-1].kind is not SequenceStepKind.REST_REVIEW):
+                    raise ValueError("capacity_requires_charge_and_rest_preparation")
+        # Never finish a service plan with an empty/unknown SOC after load.
+        # A reviewed disposition may elect retirement; otherwise an explicit
+        # concluding charge review must follow, never an implicit auto-ON.
+        if loads and self.steps[-1].kind not in (
+                SequenceStepKind.CHARGE_REVIEW,
+                SequenceStepKind.SERVICE_DISPOSITION):
+            raise ValueError("service_requires_final_charge_or_retirement_review")
         # No chained battery discharge can silently start another load without
         # an independent intervening REST/charge review boundary.
         for a,b in zip(self.steps, self.steps[1:]):
@@ -86,6 +108,7 @@ class SequenceCursor:
     # The existing sequence cursor must retain exact discharged session IDs,
     # otherwise one qualified endpoint can be replayed as multiple Q tests.
     completed_discharge_sessions: tuple[str, ...] = ()
+    diagnostic_decision_reference: str | None = None
 
     def __post_init__(self):
         if (not isinstance(self.plan, SequencePlan)
@@ -102,7 +125,12 @@ class SequenceCursor:
                 or len(set(self.completed_discharge_sessions))!=len(
                     self.completed_discharge_sessions)
                 or any(not isinstance(value,str) or not value.strip()
-                       for value in self.completed_discharge_sessions)):
+                       for value in self.completed_discharge_sessions)
+                or (self.position > 0 and not (
+                    isinstance(self.diagnostic_decision_reference,str)
+                    and self.diagnostic_decision_reference.strip()))
+                or (self.position == 0
+                    and self.diagnostic_decision_reference is not None)):
             raise ValueError("sequence_cursor_invalid")
 
 
@@ -152,6 +180,11 @@ def complete_reviewed_step(
     discharge_tick: object | None = None,
     charge_method_completed: bool | None = None,
     rest_comparable: bool | None = None,
+    diagnostics_accepted: bool | None = None,
+    treatment_reviewed: bool | None = None,
+    service_retired: bool | None = None,
+    diagnostic_decision_reference: str | None = None,
+    treatment_diagnosis_reference: str | None = None,
 ) -> SequenceDecision:
     """Consume external certified result once; uncertain results latch HOLD.
 
@@ -179,7 +212,20 @@ def complete_reviewed_step(
         return halt("dual_physical_off_or_exposure_unproven",True)
     if independent_review_accepted is not True:
         return halt("independent_next_step_review_missing")
-    if step.kind is SequenceStepKind.DISCHARGE:
+    if step.kind is SequenceStepKind.INITIAL_DIAGNOSTICS:
+        if (diagnostics_accepted is not True
+                or not isinstance(diagnostic_decision_reference,str)
+                or not diagnostic_decision_reference.strip()):
+            return halt("initial_diagnostics_not_accepted")
+    elif step.kind is SequenceStepKind.TREATMENT_REVIEW:
+        if (treatment_reviewed is not True
+                or treatment_diagnosis_reference is None
+                or treatment_diagnosis_reference != cursor.diagnostic_decision_reference):
+            return halt("treatment_not_selected_from_independent_diagnosis")
+    elif step.kind is SequenceStepKind.SERVICE_DISPOSITION:
+        if service_retired is not True:
+            return halt("post_discharge_charge_or_retirement_decision_required")
+    elif step.kind is SequenceStepKind.DISCHARGE:
         from runtime.discharge.offline_monitor import (
             DischargeTick, finalize_observed_discharge,
         )
@@ -214,19 +260,26 @@ def complete_reviewed_step(
         # Fail-closed on invalidity, limit, cancel, early protection and safety;
         # PARTIAL due to a safety STOP never authorizes a following step.
         expected = (
-            (Reason.ENDPOINT, Result.FULL) if step.program.mode is
-                DischargeProgram.CAPACITY else (Reason.COMPLETE, Result.PARTIAL)
+            (Reason.ENDPOINT, Result.FULL) if step.program.mode is DischargeProgram.CAPACITY
+            else (Reason.ENDPOINT, Result.PARTIAL) if step.program.mode is DischargeProgram.RESIDUAL_CHARGE
+            else (Reason.COMPLETE, Result.PARTIAL)
         )
         if (discharge_decision.reason, discharge_result) != expected:
             return halt("discharge_stop_not_reviewed_program_completion")
     elif step.kind is SequenceStepKind.CHARGE_REVIEW:
         if charge_method_completed is not True:
             return halt("charge_external_completion_unproven")
-    else:
+    elif step.kind is SequenceStepKind.REST_REVIEW:
         if rest_comparable is not True:
             return halt("independently_comparable_rest_unproven")
+    else:
+        return halt("unreviewed_sequence_step_kind")
     advanced=replace(cursor,position=cursor.position+1,
                      completed=(*cursor.completed,step.reference),
+                     diagnostic_decision_reference=(
+                         diagnostic_decision_reference
+                         if step.kind is SequenceStepKind.INITIAL_DIAGNOSTICS
+                         else cursor.diagnostic_decision_reference),
                      completed_discharge_sessions=(
                          (*cursor.completed_discharge_sessions,
                           discharge_tick.attempt.session_id)
