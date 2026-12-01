@@ -3,6 +3,7 @@ from dataclasses import replace
 import unittest
 
 from runtime.discharge.program import DischargeProgram
+from runtime.discharge.charge_preparation import ReviewedFullChargePreparation
 from runtime.discharge.sequence import (
     SequenceStep, SequenceStepKind, SequencePlan, SequenceCursor,
     SequenceStatus, inspect_sequence, complete_reviewed_step,
@@ -146,7 +147,17 @@ class DischargeSequenceTests(unittest.TestCase):
                       treatment_diagnosis_reference="synthetic:diagnostic")
         completion=take(recovery.cursor,treatment_completed=True,
                         treatment_completion_reference="synthetic:completed-treatment")
-        charge=take(completion.cursor,charge_method_completed=True)
+        charge=take(completion.cursor,charge_method_completed=True,
+                    full_charge_preparation=ReviewedFullChargePreparation(
+                        battery_id=p.battery_id,
+                        model_profile_reference="synthetic:model-profile",
+                        charge_session_reference="synthetic:session-after",
+                        physical_off_reference="execution-port-off:synthetic:after",
+                        independent_review_reference="synthetic:review-after",
+                        completed_at_s=1000.,
+                        model_profile_applicability_reviewed=True,
+                        model_charge_endpoint_reviewed=True,
+                        physical_off_independently_reviewed=True))
         rest=take(charge.cursor,rest_comparable=True)
         self.assertEqual(rest.cursor.position,8)
         reused=take(rest.cursor,discharge_result=Result.FULL,
@@ -263,8 +274,23 @@ class DischargeSequenceTests(unittest.TestCase):
         # A purported charge completion, unlike diagnosis, still requires RD OFF.
         denied=reviewed(diagnosed.cursor,charge_method_completed=True)
         self.assertEqual(denied.status,SequenceStatus.AWAIT_PHYSICAL_OFF)
+        without_model_review=reviewed(
+            diagnosed.cursor,independent_rd_off=True,charge_method_completed=True)
+        self.assertEqual(without_model_review.status,SequenceStatus.STOP_AND_REVIEW)
+        self.assertEqual(without_model_review.reason,
+                         "capacity_requires_independently_reviewed_full_model_charge")
         charged=reviewed(diagnosed.cursor,independent_rd_off=True,
-                         charge_method_completed=True)
+                         charge_method_completed=True,
+                         full_charge_preparation=ReviewedFullChargePreparation(
+                            battery_id=p.battery_id,
+                            model_profile_reference="synthetic:model",
+                            charge_session_reference="synthetic:session",
+                            physical_off_reference="execution-port-off:synthetic",
+                            independent_review_reference="synthetic:review",
+                            completed_at_s=1000.,
+                            model_profile_applicability_reviewed=True,
+                            model_charge_endpoint_reviewed=True,
+                            physical_off_independently_reviewed=True))
         self.assertEqual(charged.cursor.position,2)
         resting=reviewed(charged.cursor,independent_rd_off=True,
                          rest_comparable=True)

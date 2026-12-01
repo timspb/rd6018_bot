@@ -29,6 +29,7 @@ from runtime.discharge.stop_policy import Reason, Result
 from runtime.discharge.sequence import (
     SequenceCursor, SequenceStatus, complete_reviewed_step,
 )
+from runtime.discharge.charge_preparation import ReviewedFullChargePreparation
 from runtime.discharge.service_composition import ServiceModules, compose_service_plan
 from tests.test_d18_capacity_functional_evidence import review
 from application.service_discharge_capacity_pair import (
@@ -95,11 +96,27 @@ class CompleteVirtualBatteryServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.rig.esp.rd.fc03(18)[0],0)
         self.assertIs(self.rig.bw,OutputState.OFF)
 
+    def synthetic_full_charge(self, suffix):
+        # Externally fabricated synthetic metrology/method witness. NEVER
+        # extrapolate this fixture into a real D08 manufacturer profile.
+        return ReviewedFullChargePreparation(
+            battery_id=self.identity.battery_id,
+            model_profile_reference="synthetic:model-profile",
+            charge_session_reference="synthetic:charge-session:"+suffix,
+            physical_off_reference="execution-port-off:synthetic:"+suffix,
+            independent_review_reference="synthetic:scientific-review:"+suffix,
+            completed_at_s=1000. if suffix=="baseline" else 2500.,
+            model_profile_applicability_reviewed=True,
+            model_charge_endpoint_reviewed=True,
+            physical_off_independently_reviewed=True)
+
     async def prepare_baseline(self):
         self.advance(diagnostics_accepted=True,
             diagnostic_decision_reference="SYNTHETIC:diagnostic-evaluation-a")
         await self.charge_and_verify_off()
-        self.advance(charge_method_completed=True)
+        self.advance(charge_method_completed=True,
+                     full_charge_preparation=self.synthetic_full_charge(
+                         "baseline" if self.cursor.position==1 else "after"))
         self.advance(rest_comparable=True)
         self.assertEqual(self.cursor.position,3)
 
@@ -189,7 +206,9 @@ class CompleteVirtualBatteryServiceTests(unittest.IsolatedAsyncioTestCase):
         self.advance(treatment_completed=True,
             treatment_completion_reference="SYNTHETIC:independent-completed-treatment")
         await self.charge_and_verify_off()
-        self.advance(charge_method_completed=True)
+        self.advance(charge_method_completed=True,
+                     full_charge_preparation=self.synthetic_full_charge(
+                         "baseline" if self.cursor.position==1 else "after"))
         self.advance(rest_comparable=True)
         # Paired CC must use SAME current/method, not 2.5A vs 3A.
         await self.enter_discharge()
@@ -267,7 +286,8 @@ class CompleteVirtualBatteryServiceTests(unittest.IsolatedAsyncioTestCase):
             treatment_diagnosis_reference="SYNTHETIC:diagnostic-evaluation-a")
         self.advance(treatment_completed=True,
             treatment_completion_reference="SYNTHETIC:independent-completed-treatment")
-        self.advance(charge_method_completed=True)
+        self.advance(charge_method_completed=True,
+                     full_charge_preparation=self.synthetic_full_charge("after"))
         incomplete=complete_reviewed_step(
             self.cursor,step_reference="post-treatment-rest",
             independent_rd_off=True,independent_bw_off=True,

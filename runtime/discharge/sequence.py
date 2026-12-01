@@ -188,6 +188,7 @@ def complete_reviewed_step(
     discharge_decision: Decision | None = None,
     discharge_tick: object | None = None,
     charge_method_completed: bool | None = None,
+    full_charge_preparation: object | None = None,
     rest_comparable: bool | None = None,
     diagnostics_accepted: bool | None = None,
     treatment_reviewed: bool | None = None,
@@ -299,6 +300,20 @@ def complete_reviewed_step(
     elif step.kind is SequenceStepKind.CHARGE_REVIEW:
         if charge_method_completed is not True:
             return halt("charge_external_completion_unproven")
+        # Only a charge immediately preparing a reviewed CAPACITY test needs
+        # independent full-model preparation. Routine service charge is not
+        # silently recast as a capacity qualification.
+        followed_by_capacity = (
+            cursor.position + 2 < len(cursor.plan.steps)
+            and cursor.plan.steps[cursor.position+1].kind is SequenceStepKind.REST_REVIEW
+            and cursor.plan.steps[cursor.position+2].kind is SequenceStepKind.DISCHARGE
+            and cursor.plan.steps[cursor.position+2].program.mode is DischargeProgram.CAPACITY
+        )
+        if followed_by_capacity:
+            from runtime.discharge.charge_preparation import ReviewedFullChargePreparation
+            if (not isinstance(full_charge_preparation, ReviewedFullChargePreparation)
+                    or not full_charge_preparation.valid_for(cursor.plan.battery_id)):
+                return halt("capacity_requires_independently_reviewed_full_model_charge")
     elif step.kind is SequenceStepKind.REST_REVIEW:
         if rest_comparable is not True:
             return halt("independently_comparable_rest_unproven")
