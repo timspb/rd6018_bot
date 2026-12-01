@@ -125,6 +125,7 @@ class DischargeSequenceTests(unittest.TestCase):
              SequenceStep(SequenceStepKind.REST_REVIEW,"baseline-rest"),
              SequenceStep(SequenceStepKind.DISCHARGE,"before",p),
              SequenceStep(SequenceStepKind.TREATMENT_REVIEW,"treatment"),
+             SequenceStep(SequenceStepKind.TREATMENT_COMPLETION,"treatment-complete"),
              SequenceStep(SequenceStepKind.CHARGE_REVIEW,"after-charge"),
              SequenceStep(SequenceStepKind.REST_REVIEW,"after-rest"),
              SequenceStep(SequenceStepKind.DISCHARGE,"after",p),
@@ -142,12 +143,12 @@ class DischargeSequenceTests(unittest.TestCase):
         self.assertEqual(first.cursor.completed_discharge_sessions,
                          (CAPACITY_TICK.attempt.session_id,))
         recovery=take(first.cursor,treatment_reviewed=True,
-                      treatment_completed=True,
-                      treatment_completion_reference="synthetic:completed-treatment",
                       treatment_diagnosis_reference="synthetic:diagnostic")
-        charge=take(recovery.cursor,charge_method_completed=True)
+        completion=take(recovery.cursor,treatment_completed=True,
+                        treatment_completion_reference="synthetic:completed-treatment")
+        charge=take(completion.cursor,charge_method_completed=True)
         rest=take(charge.cursor,rest_comparable=True)
-        self.assertEqual(rest.cursor.position,7)
+        self.assertEqual(rest.cursor.position,8)
         reused=take(rest.cursor,discharge_result=Result.FULL,
                     discharge_decision=CAPACITY_END,discharge_tick=CAPACITY_TICK)
         self.assertEqual(reused.status,SequenceStatus.STOP_AND_REVIEW)
@@ -157,7 +158,7 @@ class DischargeSequenceTests(unittest.TestCase):
             CAPACITY_TICK.attempt,session_id="offline:independent-after"))
         accepted=take(rest.cursor,discharge_result=Result.FULL,
                       discharge_decision=CAPACITY_END,discharge_tick=after_tick)
-        self.assertEqual(accepted.cursor.position,8)
+        self.assertEqual(accepted.cursor.position,9)
         self.assertEqual(accepted.cursor.completed_discharge_sessions,
             (CAPACITY_TICK.attempt.session_id,after_tick.attempt.session_id))
         with self.assertRaises(ValueError):
@@ -169,6 +170,7 @@ class DischargeSequenceTests(unittest.TestCase):
         workflow=SequencePlan(p.battery_id,"synthetic:treatment-boundary",
             (SequenceStep(SequenceStepKind.INITIAL_DIAGNOSTICS,"diagnosis"),
              SequenceStep(SequenceStepKind.TREATMENT_REVIEW,"chosen-method"),
+             SequenceStep(SequenceStepKind.TREATMENT_COMPLETION,"finished-method"),
              SequenceStep(SequenceStepKind.CHARGE_REVIEW,"final-charge")),1)
         diagnosed=complete_reviewed_step(SequenceCursor(workflow),
             step_reference="diagnosis",independent_rd_off=None,
@@ -182,22 +184,33 @@ class DischargeSequenceTests(unittest.TestCase):
                     exposure_bounded_until_off=None,independent_review_accepted=True,
                     treatment_reviewed=True,
                     treatment_diagnosis_reference="synthetic:diagnostic-evidence")
+        selected=complete_reviewed_step(diagnosed.cursor,**common)
+        self.assertEqual(selected.cursor.position,2)
+        self.assertFalse(selected.may_actuate)
+        # Choice is read-only. Actual completion additionally needs RD OFF.
+        completion=dict(step_reference="finished-method",independent_rd_off=True,
+                        independent_bw_off=None,physical_load_off=None,
+                        exposure_bounded_until_off=None,independent_review_accepted=True)
+        no_off=complete_reviewed_step(selected.cursor,**(
+            completion | dict(independent_rd_off=None,treatment_completed=True,
+                              treatment_completion_reference="synthetic:completed-dose")))
+        self.assertEqual(no_off.status,SequenceStatus.AWAIT_PHYSICAL_OFF)
         for changed in (
             {},dict(treatment_completed=False),
             dict(treatment_completed=True),
             dict(treatment_completed=True,
-                 treatment_completion_reference="chosen-method"),
+                 treatment_completion_reference="finished-method"),
         ):
             with self.subTest(changed=changed):
-                rejected=complete_reviewed_step(diagnosed.cursor,
-                                                 **(common | changed))
+                rejected=complete_reviewed_step(selected.cursor,
+                                                 **(completion | changed))
                 self.assertEqual(rejected.status,SequenceStatus.STOP_AND_REVIEW)
                 self.assertEqual(rejected.reason,
                                  "treatment_independent_completion_unproven")
-        accepted=complete_reviewed_step(diagnosed.cursor,**(
-            common | dict(treatment_completed=True,
-                          treatment_completion_reference="synthetic:completed-dose")))
-        self.assertEqual(accepted.cursor.position,2)
+        accepted=complete_reviewed_step(selected.cursor,**(
+            completion | dict(treatment_completed=True,
+                              treatment_completion_reference="synthetic:completed-dose")))
+        self.assertEqual(accepted.cursor.position,3)
         self.assertFalse(accepted.may_actuate)
 
     def test_unknown_soc_residual_diagnostic_is_optional_and_not_qout(self):

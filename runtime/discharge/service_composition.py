@@ -86,6 +86,7 @@ def compose_service_plan(modules: ServiceModules) -> SequencePlan:
         add(K.DISCHARGE, "baseline-capacity", modules.baseline_capacity)
     if modules.treatment_reference is not None:
         add(K.TREATMENT_REVIEW, modules.treatment_reference)
+        add(K.TREATMENT_COMPLETION, "independent-treatment-completion")
     if modules.post_capacity is not None:
         add(K.CHARGE_REVIEW, "post-treatment-full-charge")
         add(K.REST_REVIEW, "post-treatment-rest")

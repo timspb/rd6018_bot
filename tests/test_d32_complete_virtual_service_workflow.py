@@ -185,9 +185,9 @@ class CompleteVirtualBatteryServiceTests(unittest.IsolatedAsyncioTestCase):
         # A restorative method is an independent diagnosis-driven decision,
         # not an automatic consequence of completing baseline discharge.
         self.advance(treatment_reviewed=True,
-            treatment_completed=True,
-            treatment_completion_reference="SYNTHETIC:independent-completed-treatment",
             treatment_diagnosis_reference="SYNTHETIC:diagnostic-evaluation-a")
+        self.advance(treatment_completed=True,
+            treatment_completion_reference="SYNTHETIC:independent-completed-treatment")
         await self.charge_and_verify_off()
         self.advance(charge_method_completed=True)
         self.advance(rest_comparable=True)
@@ -201,7 +201,7 @@ class CompleteVirtualBatteryServiceTests(unittest.IsolatedAsyncioTestCase):
         await self.charge_and_verify_off()
         final=self.advance(charge_method_completed=True)
         self.assertIs(final.status,SequenceStatus.FINISHED)
-        self.assertEqual(self.cursor.position,9)
+        self.assertEqual(self.cursor.position,10)
         self.assertIs(self.rig.bw,OutputState.OFF)
         self.assertEqual(self.rig.esp.rd.fc03(18)[0],0)
         self.rig.assert_exclusive()
@@ -264,9 +264,9 @@ class CompleteVirtualBatteryServiceTests(unittest.IsolatedAsyncioTestCase):
         # Even with a separately accepted ordinary charge, apparent OFF is
         # not independent comparable relaxation data.
         self.advance(treatment_reviewed=True,
-            treatment_completed=True,
-            treatment_completion_reference="SYNTHETIC:independent-completed-treatment",
             treatment_diagnosis_reference="SYNTHETIC:diagnostic-evaluation-a")
+        self.advance(treatment_completed=True,
+            treatment_completion_reference="SYNTHETIC:independent-completed-treatment")
         self.advance(charge_method_completed=True)
         incomplete=complete_reviewed_step(
             self.cursor,step_reference="post-treatment-rest",

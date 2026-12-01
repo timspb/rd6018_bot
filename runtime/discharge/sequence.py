@@ -20,6 +20,7 @@ class SequenceStepKind(str, Enum):
     CHARGE_REVIEW = "CHARGE_REVIEW"
     REST_REVIEW = "REST_REVIEW"
     TREATMENT_REVIEW = "TREATMENT_REVIEW"
+    TREATMENT_COMPLETION = "TREATMENT_COMPLETION"
     SERVICE_DISPOSITION = "SERVICE_DISPOSITION"
 
 
@@ -83,6 +84,14 @@ class SequencePlan:
                         SequenceStepKind.CHARGE_REVIEW or
                         self.steps[i-1].kind is not SequenceStepKind.REST_REVIEW):
                     raise ValueError("capacity_requires_charge_and_rest_preparation")
+        for i, step in enumerate(self.steps):
+            if (step.kind is SequenceStepKind.TREATMENT_REVIEW
+                    and (i+1 == len(self.steps) or
+                         self.steps[i+1].kind is not SequenceStepKind.TREATMENT_COMPLETION)):
+                raise ValueError("treatment_selection_requires_separate_completion_step")
+            if (step.kind is SequenceStepKind.TREATMENT_COMPLETION
+                    and (i == 0 or self.steps[i-1].kind is not SequenceStepKind.TREATMENT_REVIEW)):
+                raise ValueError("treatment_completion_requires_prior_selection")
         # Never finish a service plan with an empty/unknown SOC after load.
         # A reviewed disposition may elect retirement; otherwise an explicit
         # concluding charge review must follow, never an implicit auto-ON.
@@ -218,9 +227,10 @@ def complete_reviewed_step(
                 exposure_bounded_until_off)):
             return halt("dual_physical_off_or_exposure_unproven",True)
     elif step.kind in (SequenceStepKind.CHARGE_REVIEW,
-                       SequenceStepKind.REST_REVIEW):
+                       SequenceStepKind.REST_REVIEW,
+                       SequenceStepKind.TREATMENT_COMPLETION):
         if independent_rd_off is not True:
-            return halt("charge_or_rest_rd_physical_off_unproven",True)
+            return halt("charge_rest_or_treatment_rd_physical_off_unproven",True)
     if independent_review_accepted is not True:
         return halt("independent_next_step_review_missing")
     if step.kind is SequenceStepKind.INITIAL_DIAGNOSTICS:
@@ -233,9 +243,10 @@ def complete_reviewed_step(
                 or treatment_diagnosis_reference is None
                 or treatment_diagnosis_reference != cursor.diagnostic_decision_reference):
             return halt("treatment_not_selected_from_independent_diagnosis")
-        # Selecting a restoration method is not evidence that the exposure
-        # actually occurred and ended. An uncompleted selected treatment
-        # cannot become the "after treatment" comparator boundary.
+    elif step.kind is SequenceStepKind.TREATMENT_COMPLETION:
+        # Choice and actual completion are separate events. The independent
+        # stage owner must report completion and physical OFF; selecting a
+        # treatment must not advance into the post-treatment capacity path.
         if (treatment_completed is not True
                 or not isinstance(treatment_completion_reference, str)
                 or not treatment_completion_reference.strip()

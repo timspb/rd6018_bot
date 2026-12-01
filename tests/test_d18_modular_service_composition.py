@@ -38,7 +38,8 @@ class ModularServiceCompositionTests(unittest.TestCase):
                                     post_capacity=self.capacity,
                                     final_charge_reference="final:review"),
                          (K.INITIAL_DIAGNOSTICS, K.TREATMENT_REVIEW,
-                          K.CHARGE_REVIEW, K.REST_REVIEW, K.DISCHARGE,
+                          K.TREATMENT_COMPLETION, K.CHARGE_REVIEW,
+                          K.REST_REVIEW, K.DISCHARGE,
                           K.CHARGE_REVIEW))
 
     def test_full_before_after_comparison_is_not_mandatory(self):
@@ -48,7 +49,8 @@ class ModularServiceCompositionTests(unittest.TestCase):
                                     final_charge_reference="final:review"),
                          (K.INITIAL_DIAGNOSTICS, K.CHARGE_REVIEW,
                           K.REST_REVIEW, K.DISCHARGE, K.TREATMENT_REVIEW,
-                          K.CHARGE_REVIEW, K.REST_REVIEW, K.DISCHARGE,
+                          K.TREATMENT_COMPLETION, K.CHARGE_REVIEW,
+                          K.REST_REVIEW, K.DISCHARGE,
                           K.CHARGE_REVIEW))
 
     def test_residual_from_unknown_soc_is_a_separate_diagnostic(self):
