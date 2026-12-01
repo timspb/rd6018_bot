@@ -27,9 +27,9 @@ from tests.test_d18_discharge_offline import begin, sample, program
 from runtime.discharge.offline_monitor import observe_discharge
 from runtime.discharge.stop_policy import Reason, Result
 from runtime.discharge.sequence import (
-    SequencePlan, SequenceStep, SequenceStepKind, SequenceCursor,
-    SequenceStatus, complete_reviewed_step,
+    SequenceCursor, SequenceStatus, complete_reviewed_step,
 )
+from runtime.discharge.service_composition import ServiceModules, compose_service_plan
 from tests.test_d18_capacity_functional_evidence import review
 from application.service_discharge_capacity_pair import (
     CapacityPairReview, record_reviewed_capacity_pair,
@@ -56,28 +56,15 @@ class CompleteVirtualBatteryServiceTests(unittest.IsolatedAsyncioTestCase):
         self.user_id=735521
         self.prior=battery_selection._selected_battery.get(self.user_id)
         self.program=program()
-        self.sequence=SequencePlan(
-            self.identity.battery_id,"synthetic:reviewed-service-sequence",
-            (
-                SequenceStep(SequenceStepKind.INITIAL_DIAGNOSTICS,
-                             "initial-independent-diagnosis"),
-                SequenceStep(SequenceStepKind.CHARGE_REVIEW,
-                             "baseline-full-charge"),
-                SequenceStep(SequenceStepKind.REST_REVIEW,
-                             "baseline-postcharge-rest"),
-                SequenceStep(SequenceStepKind.DISCHARGE,
-                             "before-capacity",self.program),
-                SequenceStep(SequenceStepKind.TREATMENT_REVIEW,
-                             "diagnostic-treatment-selection"),
-                SequenceStep(SequenceStepKind.CHARGE_REVIEW,
-                             "post-treatment-full-charge"),
-                SequenceStep(SequenceStepKind.REST_REVIEW,
-                             "post-treatment-rest"),
-                SequenceStep(SequenceStepKind.DISCHARGE,
-                             "after-capacity",self.program),
-                SequenceStep(SequenceStepKind.CHARGE_REVIEW,
-                             "final-charge-if-serviceable"),
-            ),max_discharge_attempts=2)
+        self.sequence=compose_service_plan(ServiceModules(
+            battery_id=self.identity.battery_id,
+            review_reference="synthetic:reviewed-service-sequence",
+            diagnosis_reference="initial-independent-diagnosis",
+            baseline_capacity=self.program,
+            treatment_reference="diagnostic-treatment-selection",
+            post_capacity=self.program,
+            final_charge_reference="final-charge-if-serviceable",
+        ))
         self.cursor=SequenceCursor(self.sequence)
         self.handlers={
             h.callback.__name__:h.callback for h in
@@ -302,7 +289,7 @@ class CompleteVirtualBatteryServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(await self.rig.step("CHARGE"),Request.BW_OFF)
         self.assertIs(self.rig.bw,OutputState.UNKNOWN)
         rejected=complete_reviewed_step(
-            self.cursor,step_reference="before-capacity",
+            self.cursor,step_reference="baseline-capacity",
             independent_rd_off=True,independent_bw_off=False,
             physical_load_off=None,exposure_bounded_until_off=None,
             independent_review_accepted=True,
