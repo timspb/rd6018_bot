@@ -83,6 +83,9 @@ class SequenceCursor:
     position: int = 0
     completed: tuple[str, ...] = ()
     halted: bool = False
+    # The existing sequence cursor must retain exact discharged session IDs,
+    # otherwise one qualified endpoint can be replayed as multiple Q tests.
+    completed_discharge_sessions: tuple[str, ...] = ()
 
     def __post_init__(self):
         if (not isinstance(self.plan, SequencePlan)
@@ -91,7 +94,15 @@ class SequenceCursor:
                 or type(self.completed) is not tuple
                 or self.completed != tuple(s.reference for s in
                     self.plan.steps[:self.position])
-                or type(self.halted) is not bool):
+                or type(self.halted) is not bool
+                or type(self.completed_discharge_sessions) is not tuple
+                or len(self.completed_discharge_sessions)!=sum(
+                    self.plan.steps[i].kind is SequenceStepKind.DISCHARGE
+                    for i in range(self.position))
+                or len(set(self.completed_discharge_sessions))!=len(
+                    self.completed_discharge_sessions)
+                or any(not isinstance(value,str) or not value.strip()
+                       for value in self.completed_discharge_sessions)):
             raise ValueError("sequence_cursor_invalid")
 
 
@@ -138,6 +149,7 @@ def complete_reviewed_step(
     independent_review_accepted: bool | None,
     discharge_result: Result | None = None,
     discharge_decision: Decision | None = None,
+    discharge_tick: object | None = None,
     charge_method_completed: bool | None = None,
     rest_comparable: bool | None = None,
 ) -> SequenceDecision:
@@ -168,6 +180,30 @@ def complete_reviewed_step(
     if independent_review_accepted is not True:
         return halt("independent_next_step_review_missing")
     if step.kind is SequenceStepKind.DISCHARGE:
+        from runtime.discharge.offline_monitor import (
+            DischargeTick, finalize_observed_discharge,
+        )
+        # A Decision/Result pair alone is transferable across batteries and
+        # methods. Only this specific reviewed load monitor's terminal tick
+        # may advance this exact immutable sequence step. An external BW RUN
+        # bit or independently typed OFF flags cannot supply that binding.
+        if (not isinstance(discharge_tick,DischargeTick)
+                or discharge_tick.attempt.session_id in cursor.completed_discharge_sessions
+                or discharge_tick.attempt.program != step.program
+                or discharge_tick.attempt.stop != discharge_tick.decision
+                or discharge_tick.decision != discharge_decision
+                or discharge_tick.attempt.sample_count < 2
+                or discharge_tick.attempt.last_sample is None
+                or discharge_tick.attempt.qualified_coverage is not True):
+            return halt("discharge_exact_program_terminal_monitor_missing")
+        if (finalize_observed_discharge(
+                discharge_tick,
+                independent_physical_load_off=physical_load_off,
+                total_exposure_until_physical_off_bounded=(
+                    exposure_bounded_until_off),
+                full_protocol_coverage_verified=independent_review_accepted)
+                is not discharge_result):
+            return halt("discharge_terminal_monitor_not_finalised")
         if (not isinstance(discharge_decision,Decision)
                 or discharge_decision.request_off is not True
                 or not isinstance(discharge_result,Result)
@@ -190,7 +226,12 @@ def complete_reviewed_step(
         if rest_comparable is not True:
             return halt("independently_comparable_rest_unproven")
     advanced=replace(cursor,position=cursor.position+1,
-                     completed=(*cursor.completed,step.reference))
+                     completed=(*cursor.completed,step.reference),
+                     completed_discharge_sessions=(
+                         (*cursor.completed_discharge_sessions,
+                          discharge_tick.attempt.session_id)
+                         if step.kind is SequenceStepKind.DISCHARGE
+                         else cursor.completed_discharge_sessions))
     return inspect_sequence(advanced)
 
 

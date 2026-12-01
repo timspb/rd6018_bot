@@ -8,7 +8,7 @@ from runtime.discharge.sequence import (
     SequenceStatus, inspect_sequence, complete_reviewed_step,
 )
 from runtime.discharge.stop_policy import Reason, Result, Decision
-from tests.test_d18_discharge_offline import program
+from tests.test_d18_discharge_offline import program, begin, sample, advance
 
 
 def plan():
@@ -34,12 +34,22 @@ def complete(cursor, *, discharge_result=None, discharge_decision=None,
         charge_method_completed=charge_method_completed,
         rest_comparable=rest_comparable,
     )
+    if step.kind is SequenceStepKind.DISCHARGE:
+        profile=step.program
+        tick=CAPACITY_TICK if profile.mode is DischargeProgram.CAPACITY else PARTIAL_TICK
+        kwargs["discharge_tick"]=tick
     kwargs.update(changes)
     return complete_reviewed_step(cursor, **kwargs)
 
 
 CAPACITY_END=Decision(Reason.ENDPOINT,Result.CANDIDATE,True)
 PARTIAL_END=Decision(Reason.COMPLETE,Result.PARTIAL,True)
+CAPACITY_TICK=advance(begin(program()),sample(0,12.6,3),
+                      sample(10,12,3),sample(20,10.8,3))
+PARTIAL_TICK=advance(begin(program(DischargeProgram.PARTIAL)),
+                     sample(0,12.6,3),sample(10,12,3),sample(20,11.8,3))
+PARTIAL_TICK=replace(PARTIAL_TICK,attempt=replace(
+    PARTIAL_TICK.attempt,session_id="offline:partial-different-session"))
 
 
 class DischargeSequenceTests(unittest.TestCase):
@@ -67,6 +77,83 @@ class DischargeSequenceTests(unittest.TestCase):
                          [s.reference for s in plan().steps])
         self.assertIs(inspect_sequence(final.cursor).status,SequenceStatus.FINISHED)
         self.assertFalse(final.may_actuate)
+
+    def test_discharge_result_cannot_advance_wrong_battery_or_method(self):
+        base=CAPACITY_TICK
+        for candidate in (
+            None,
+            PARTIAL_TICK,
+            replace(base,attempt=replace(base.attempt,
+                      program=replace(base.attempt.program,
+                                      battery_id="different-battery"))),
+            replace(base,attempt=replace(base.attempt,
+                      program=replace(base.attempt.program,
+                                      method_reference="unreviewed-method"))),
+            replace(base,attempt=replace(base.attempt,
+                      program=replace(base.attempt.program,
+                                      program_reference="not-reviewed-program"))),
+            replace(base,attempt=replace(base.attempt,
+                      qualified_coverage=False)),
+            replace(base,attempt=replace(base.attempt,sample_count=1)),
+            replace(base,attempt=replace(base.attempt,stop=None)),
+        ):
+            with self.subTest(candidate=candidate):
+                decision=complete(SequenceCursor(plan()),
+                    discharge_result=Result.FULL,
+                    discharge_decision=CAPACITY_END,
+                    discharge_tick=candidate)
+                self.assertEqual(decision.status,SequenceStatus.STOP_AND_REVIEW)
+                self.assertEqual(decision.reason,
+                    "discharge_exact_program_terminal_monitor_missing")
+                self.assertTrue(decision.cursor.halted)
+                self.assertEqual(decision.cursor.position,0)
+
+    def test_same_discharge_session_cannot_claim_before_and_after(self):
+        p=program(DischargeProgram.CAPACITY)
+        plan_two=SequencePlan(p.battery_id,"synthetic:paired-reviewed",
+            (SequenceStep(SequenceStepKind.DISCHARGE,"before",p),
+             SequenceStep(SequenceStepKind.REST_REVIEW,"independent-rest"),
+             SequenceStep(SequenceStepKind.DISCHARGE,"after",p),
+             SequenceStep(SequenceStepKind.REST_REVIEW,"final-rest")),2)
+        cursor=SequenceCursor(plan_two)
+        first=complete_reviewed_step(cursor,
+            step_reference="before",independent_rd_off=True,
+            independent_bw_off=True,physical_load_off=True,
+            exposure_bounded_until_off=True,independent_review_accepted=True,
+            discharge_result=Result.FULL,discharge_decision=CAPACITY_END,
+            discharge_tick=CAPACITY_TICK)
+        self.assertEqual(first.cursor.completed_discharge_sessions,
+                         (CAPACITY_TICK.attempt.session_id,))
+        rest=complete_reviewed_step(first.cursor,
+            step_reference="independent-rest",independent_rd_off=True,
+            independent_bw_off=True,physical_load_off=True,
+            exposure_bounded_until_off=True,independent_review_accepted=True,
+            rest_comparable=True)
+        self.assertEqual(rest.cursor.position,2)
+        reused=complete_reviewed_step(rest.cursor,
+            step_reference="after",independent_rd_off=True,
+            independent_bw_off=True,physical_load_off=True,
+            exposure_bounded_until_off=True,independent_review_accepted=True,
+            discharge_result=Result.FULL,discharge_decision=CAPACITY_END,
+            discharge_tick=CAPACITY_TICK)
+        self.assertEqual(reused.status,SequenceStatus.STOP_AND_REVIEW)
+        self.assertEqual(reused.reason,
+                         "discharge_exact_program_terminal_monitor_missing")
+        self.assertTrue(reused.cursor.halted)
+        after_tick=replace(CAPACITY_TICK,attempt=replace(
+            CAPACITY_TICK.attempt,session_id="offline:independent-after"))
+        accepted=complete_reviewed_step(rest.cursor,
+            step_reference="after",independent_rd_off=True,
+            independent_bw_off=True,physical_load_off=True,
+            exposure_bounded_until_off=True,independent_review_accepted=True,
+            discharge_result=Result.FULL,discharge_decision=CAPACITY_END,
+            discharge_tick=after_tick)
+        self.assertEqual(accepted.cursor.position,3)
+        self.assertEqual(accepted.cursor.completed_discharge_sessions,
+            (CAPACITY_TICK.attempt.session_id,after_tick.attempt.session_id))
+        with self.assertRaises(ValueError):
+            replace(accepted.cursor,completed_discharge_sessions=(
+                after_tick.attempt.session_id,after_tick.attempt.session_id))
 
     def test_missing_dual_off_or_unknown_containment_latches_no_next_step(self):
         for changed in (

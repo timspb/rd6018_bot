@@ -69,3 +69,6 @@ D08 MIX software integration 2026-12-01: actual existing MAIN->MIX->delta finish
 
 
 2026-12-01 D08 budget terminal patch: exact planned SET phase/immutable operation identity and unique physical OFF receipt evidence required at RETIRE; duplicate/reordered phases no longer accepted by count equality. 161 tests, 70 subtests PASS. `RD6018_D08_BUDGET_RETIRE_PHASE_IDENTITY_20261201.md`.
+
+
+2026-12-01 D32 full virtual service functional acceptance: existing one-owner RD/VirtualESP + synthetic BW/XH + D18 actual sample reducer + sequence + independent before/after Qout SQLite writer + installed Telegram result/next decision route. Negative synthetic BW OFF, ESP producer reconnect and incomparable REST prevent continuation or results. Fixed sequence's transferable `Decision`/`Result` pair: now exact latched DischargeTick with reviewed program, source coverage, repeated session exclusion. 117 PASS+161 subtests. No physical BW600/XH A1–A7, no live deployment; `RD6018_D32_COMPLETE_VIRTUAL_SERVICE_SCENARIO_20261201.md`.
