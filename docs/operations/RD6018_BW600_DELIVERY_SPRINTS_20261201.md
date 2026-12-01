@@ -36,3 +36,6 @@ S2 checkpoint 2026-12-01: реализована сверка экспертно
 
 
 S2 continuation 2026-12-01: actual Native last execution boundary fixed P11 mixed-ON/setpoint bypass; pure terminal P11 OFF preserved. Persisted DESULF journal pending now status HOLD. Combined 287 PASS /283 subtests. See `RD6018_S2_P11_LAST_BOUNDARY_HOLD_FIX_20261201.md`. S2 physical execution remains blocked pending external through-OFF and isolated REST witness, not another CI layer.
+
+
+S4/S5 checkpoint 2026-12-01: D18 *paired* fully qualified physical-off capacity reports now pass directly into canonical append-only battery-service `functional_comparison` using existing writer, without manual reconstruction or secondary journal. Same battery+method+preparation, distinct test session/witness, exact temporal order, typed reviewer limits, preservation of danger/charge need and no RECOVERY repin. 242 PASS /254 subtests (related D08/D18/D19/D32/START/VirtualRD). `RD6018_S4_S5_BW600_CAPACITY_TO_SERVICE_REGISTRY_20261201.md`. Hardware A1–A7 and S3 installed ESP binary remain outside acceptance; full unittest runner blocked by tool policy and not bypassed.
