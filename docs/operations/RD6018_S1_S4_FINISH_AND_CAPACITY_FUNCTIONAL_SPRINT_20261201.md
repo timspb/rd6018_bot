@@ -1,0 +1,25 @@
+# S1/S4 — проверка конца FINISH и измеренная функциональная ёмкость из BW600
+
+Дата: 2026-12-01; исходный HEAD `0414c218`. План спринтов: `docs/operations/RD6018_BW600_DELIVERY_SPRINTS_20261201.md`. Изменения выполнялись в локальном E:\CODEX\rd6018_bot, без node104/ESP/RD/BW/XH сетевых или физических команд.
+
+## S1 — FINISH: устранение ложного конца по низкому току
+
+В текущем `FinishProgram` числовые U/I/T, лимиты Ah/Wh/времени, и выдержка уже были приняты как *отдельная научная стратегия* без исполнителя. Выявлен пробел: низкий ток мог давать `REQUEST_OFF_ENDPOINT` при заметно пониженном напряжении или отсутствии свободного CV (например, Iset clipping). Эта ошибка маскирует незавершённое поглощение/непринятый режим под электрический FINISH.
+
+В `runtime/charge/strategy/manufacturer_finish_program.py` введена явная `endpoint_voltage_lower_v` — **только** из независимого изготовительского документа конкретной модели, с валидацией `0 < U_min <= U_set`; в `FinishObservation` введены `free_cv_qualified`, `current_setpoint_readback_qualified`. Положительный ENDPOINT теперь возможен при одновременных квалифицированных CV и Iset readback, напряжении не ниже **отдельно рассмотренной** нижней границы, токе ниже метода и полностью квалифицированной выдержке. Выдержка не может превышать возможно включённое время. Safety и консервативный through-OFF budget имеют прежний более высокий приоритет. Неизвестный физический Iset/нечитаемый метод → DATA/OFF; CC и низкое напряжение не дают endpoint.
+
+Существующий `ManufacturerFinishReview.program` в append-only SQLite допускает чтение старых документов без `endpoint_voltage_lower_v` для совместимости; у таких методов поле `None` и новый FINISH **не может** достигать успешного endpoint, только REQUEST_OFF_DATA. `ManufacturerFinishReview` сообщает отдельно `reviewed_numeric_program_present` и `reviewed_numeric_endpoint_defined`; не выдаёт actuator-authority. Никаких новых числовых значений по химическому типу, ON/SET, стадии и владельца физического выхода не добавлено.
+
+## S4/S5 — фактический разряд → доступная ёмкость → функциональное сравнение
+
+Новый `runtime/discharge/capacity_evidence.py` замыкает **существующую** цепочку D18 (именно `DischargeTick` + `finalize_observed_discharge`) на **существующий** `FunctionalMeasurement(metric=AVAILABLE_CAPACITY_AH)` для пользовательской диагностики before/after. Величина Q — трапецеидально интегрированный **фактически наблюдавшийся** ток принятого CC разряда до рассмотренной отсечки, не введённые в зарядник Ah. Требуются `ReviewedProgram.CAPACITY`/CC, точная связь battery_id/session_id/program_reference/method_reference, финиш D18 `Reason.ENDPOINT`/`FULL_PROTOCOL_CANDIDATE`, положительная интегрированная Q и Wh, полное coverage, независимый физический BW OFF, ограниченная through-OFF экспозиция и точно указанный метод/подготовка/неопределённость/температура/источник. `PARTIAL`/`LOAD_TEST`, ошибки, safety, лимиты, незафиксированный OFF или отсутствующий внешний метрологический witness не создают functional measurement. Отдельная неопределённость Ah обязательна; связь с официальным C20 или SOH **не заявляется**.
+
+`tests/test_d18_capacity_functional_evidence.py` проверяет положительные и отрицательные исходы и пропускает две независимо полные фиктивные Q через ранее принятый `assess_functional_comparison`: интервалы неопределённости и результат сравнения доступны, но химический/причинный успех DESULF не утверждается.
+
+`tests/test_d32_discharge_capacity_service_dryrun.py` впервые проходит полный **программный** путь: настоящий Python `ExecutionPort` и `VirtualESP` + уже имеющаяся синтетическая модель BW600/XH с общим владельцем блокировки, декодер-кандидат BW600 USB или Wi-Fi, отдельно инъецированные фальшивые электрические witnesses, `admit_discharge_sample`, D18 монитор, endpoint, отдельный BW OFF + REST и только затем full-protocol функциональная Q. При MODE смене физический path evidence инвалидируется; путь OPEN подтверждается отдельно. Никакой software RUN/OFF ACK не заменяет физический witness. Провал/отсутствие свежего ADC conversion → `DATA_INVALID` и нулевая возможность отчёта о Q.
+
+Ни синтетическая модель ESP, ни архив протокола DK V2.0.5 не являются проверкой фактической прошивки FX и XH. Регистрационный точный C20 протокол, коррекция к номинальной температуре, электрическая точность, physically observed OFF и внешняя коммутация ещё требуют A1–A7. Этот спринт закрывает *программную связность исхода разряда и оценки*; физический admission всё ещё HOLD.
+
+## Приёмка и следующие работы
+
+S1 focused tests + connected MAIN: 41 PASS /66 subtests. S4 new capacity/dry-run + existing paired rig: 14 PASS /24 subtests; broader D18/functional test matrix 50 PASS /97 subtests. Перед выпуском провести объединённый D08/D18/D19/D32/START/Native/VirtualESP регресс с точным сообщением о pass/fail, проверить `git diff --check` и сохранить checkpoint+commit+push. Далее S2 adaptive DESULF, S3 полный BOT/ESP source-matched dryrun и S4 физическая квалификация.

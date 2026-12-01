@@ -100,6 +100,9 @@ def finish_status(review: ManufacturerFinishReview | None, identity, *,
         "evidence_reference":review.evidence_reference,
         "requirement":requirement.value,
         "reviewed_numeric_program_present":review.program is not None,
+        "reviewed_numeric_endpoint_defined":(
+            review.program is not None
+            and review.program.endpoint_voltage_lower_v is not None),
         "electrical_profile_complete":electrical_profile_complete,
         "manufacturer_finish_complete":complete,
         "physical_off_proven":False,

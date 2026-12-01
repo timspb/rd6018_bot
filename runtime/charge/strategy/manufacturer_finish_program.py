@@ -30,6 +30,9 @@ class FinishProgram:
     # Reviewed electrical endpoint, NOT usable-function or electrolyte proof.
     endpoint_current_upper_a: float
     endpoint_hold_s: float
+    # Mandatory for NEW review. Legacy persisted records deserialize with
+    # None, but cannot establish a current-tail endpoint without new review.
+    endpoint_voltage_lower_v: float | None = None
 
     def __post_init__(self):
         if not isinstance(self.source_reference,str) or not self.source_reference.strip():
@@ -45,13 +48,17 @@ class FinishProgram:
                 or self.current_setpoint_a>self.current_upper_a
                 or self.endpoint_current_upper_a>self.current_setpoint_a
                 or self.endpoint_hold_s>=self.max_possible_on_s
-                or self.max_possible_on_s>self.max_wall_s):
+                or self.max_possible_on_s>self.max_wall_s
+                or (self.endpoint_voltage_lower_v is not None and (
+                    not positive(self.endpoint_voltage_lower_v)
+                    or self.endpoint_voltage_lower_v>self.voltage_setpoint_v))):
             raise ValueError("finish_method_bounds_inconsistent")
 
 
 def finish_program_from_document(raw) -> FinishProgram:
     required=set(FinishProgram.__dataclass_fields__)
-    if not isinstance(raw,dict) or set(raw)!=required:
+    if not isinstance(raw,dict) or set(raw) not in (
+            required,required-{"endpoint_voltage_lower_v"}):
         raise ValueError("invalid_finish_numeric_program_document")
     return FinishProgram(**raw)
 
@@ -81,6 +88,10 @@ class FinishObservation:
     physical_upper_bounds_qualified: bool
     # Independent owner has proved real ceilings of both U and I.
     physical_containment_qualified: bool
+    # The current-limit ceiling must be proved not to clip the physical
+    # charging current; otherwise a low tail is not a chemical endpoint.
+    current_setpoint_readback_qualified: bool = False
+    free_cv_qualified: bool = False
 
 
 @dataclass(frozen=True)
@@ -121,7 +132,9 @@ def decide_finish(program: FinishProgram, observed: FinishObservation) -> Finish
             or observed.output_on_proven is not True
             or observed.physical_upper_bounds_qualified is not True
             or observed.physical_containment_qualified is not True
+            or observed.current_setpoint_readback_qualified is not True
             or observed.possible_on_upper_s>observed.wall_upper_s
+            or observed.reviewed_endpoint_hold_s>observed.possible_on_upper_s
             or observed.through_off_upper_s<=0):
         return FinishDecision(FinishDisposition.REQUEST_OFF_DATA,"finish_evidence_unqualified",True)
     if (observed.voltage_v>program.voltage_upper_v
@@ -136,7 +149,12 @@ def decide_finish(program: FinishProgram, observed: FinishObservation) -> Finish
             or next_on*program.current_upper_a/3600>=program.max_charge_ah
             or next_on*program.voltage_upper_v*program.current_upper_a/3600>=program.max_charge_wh):
         return FinishDecision(FinishDisposition.REQUEST_OFF_LIMIT,"finish_conservative_budget_limit",True)
-    if (observed.current_a<=program.endpoint_current_upper_a
+    if program.endpoint_voltage_lower_v is None:
+        return FinishDecision(FinishDisposition.REQUEST_OFF_DATA,
+                              "finish_legacy_endpoint_voltage_review_missing",True)
+    if (observed.free_cv_qualified is True
+            and observed.voltage_v>=program.endpoint_voltage_lower_v
+            and observed.current_a<=program.endpoint_current_upper_a
             and observed.reviewed_endpoint_hold_s>=program.endpoint_hold_s):
         return FinishDecision(FinishDisposition.REQUEST_OFF_ENDPOINT,
                               "finish_reviewed_electrical_endpoint_request_off",True)

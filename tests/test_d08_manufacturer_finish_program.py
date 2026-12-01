@@ -32,7 +32,8 @@ def program():
         battery_temp_upper_c=35.,
         max_wall_s=3600.,max_possible_on_s=3000.,
         max_charge_ah=.5,max_charge_wh=7.,
-        endpoint_current_upper_a=.25,endpoint_hold_s=300.)
+        endpoint_current_upper_a=.25,endpoint_hold_s=300.,
+        endpoint_voltage_lower_v=13.8)
 
 
 def observation(**changes):
@@ -43,7 +44,9 @@ def observation(**changes):
         reviewed_endpoint_hold_s=320.,native_fresh=True,
         session_stage_qualified=True,output_on_proven=True,
         physical_upper_bounds_qualified=True,
-        physical_containment_qualified=True)
+        physical_containment_qualified=True,
+        current_setpoint_readback_qualified=True,
+        free_cv_qualified=True)
     values.update(changes)
     return FinishObservation(**values)
 
@@ -70,6 +73,8 @@ class FinishProgramPolicyTests(unittest.TestCase):
             dict(endpoint_hold_s=3000.),
             dict(max_possible_on_s=4000.),
             dict(source_reference=""),
+            dict(endpoint_voltage_lower_v=14.1),
+            dict(endpoint_voltage_lower_v=float("nan")),
         ):
             with self.subTest(changed=changed),self.assertRaises(ValueError):
                 replace(program(),**changed)
@@ -91,6 +96,8 @@ class FinishProgramPolicyTests(unittest.TestCase):
             dict(output_on_proven=False),
             dict(physical_upper_bounds_qualified=False),
             dict(physical_containment_qualified=False),
+            dict(current_setpoint_readback_qualified=False),
+            dict(reviewed_endpoint_hold_s=410.),
             dict(possible_on_upper_s=600.),
         )
         for changed in cases:
@@ -137,6 +144,23 @@ class FinishProgramPolicyTests(unittest.TestCase):
                 self.assertIs(d.disposition,FinishDisposition.OBSERVE)
                 self.assertFalse(d.request_off)
                 self.assertFalse(d.can_claim_completed)
+
+    def test_low_current_not_a_finish_when_cv_or_voltage_is_not_qualified(self):
+        for changed in (dict(free_cv_qualified=False),
+                        dict(voltage_v=13.0),
+                        dict(voltage_v=13.79)):
+            with self.subTest(changed=changed):
+                d=decide_finish(program(),observation(**changed))
+                self.assertIs(d.disposition,FinishDisposition.OBSERVE)
+                self.assertFalse(d.request_off)
+        # Old persisted methods are readable but never silently gain a
+        # guessed manufacturer voltage threshold.
+        original=asdict(program())
+        original.pop("endpoint_voltage_lower_v")
+        old=finish_program_from_document(original)
+        self.assertIsNone(old.endpoint_voltage_lower_v)
+        self.assertIs(decide_finish(old,observation()).disposition,
+                      FinishDisposition.REQUEST_OFF_DATA)
 
     def test_complete_plan_cannot_be_attached_to_main_only(self):
         valid=replace(review(FinishRequirement.SEPARATE_FINISH_REQUIRED),
@@ -195,6 +219,7 @@ class FinishProgramSqliteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["status"],
                          "SEPARATE_FINISH_REQUIRES_INDEPENDENT_PROCEDURE")
         self.assertTrue(result["reviewed_numeric_program_present"])
+        self.assertTrue(result["reviewed_numeric_endpoint_defined"])
         self.assertFalse(result["numeric_program_authorized"])
         self.assertFalse(result["manufacturer_finish_complete"])
         self.assertFalse(result["may_actuate"])
