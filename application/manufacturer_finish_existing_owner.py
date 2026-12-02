@@ -4,9 +4,10 @@ A FINISH phase is a bounded one-SET, one-OFF recipe. The normal owner already
 owns physical START, conditional step transitions, fsynced runner, and OFF.
 This adapter supplies the *additional* FINISH criteria, not another executor.
 
-No production physical evidence producer exists yet: by default FINISH stops
-and requests protective OFF. A synthetic owner may provide independently
-constructed FinishObservation during virtual software acceptance.
+Production Native U/I/T and protection readbacks now feed the endpoint logic.
+Physical admission remains separately required: without a verified earliest
+energization epoch, containment and through-OFF bound FINISH stops. Virtual
+tests may inject independent observations without granting runtime authority.
 """
 from __future__ import annotations
 
@@ -94,7 +95,14 @@ class FinishExistingOwner:
                  or cursor[1]<=self.consumed_native[1])):
             raise RecipeStepStop("DATA_INVALID")
         self.consumed_native=cursor
-        return vals["regulation_code"]==0
+        from rd6018_telemetry import CURRENT_SETPOINT_READBACK_TOLERANCE_A
+        # A reported CV regulator code is not freely decaying current if
+        # measured acceptance is still indistinguishable from the Iset clamp.
+        # This is the established RD readback resolution, not a new battery
+        # chemistry threshold.
+        return (vals["regulation_code"]==0
+                and vals["set_current_readback_v2"]-vals["current"]
+                    > CURRENT_SETPOINT_READBACK_TOLERANCE_A + 1e-9)
 
     def decide(self, *, session, voltage_v: float, current_a: float,
                native_live=None, now_monotonic: float | None = None,

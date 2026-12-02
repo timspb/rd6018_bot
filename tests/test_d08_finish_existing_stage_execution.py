@@ -393,6 +393,19 @@ class ActualFinishOwnerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("DATA_INVALID",rejected["log_event"])
                 self.assertEqual(self.port.actions,[])
 
+    def test_reported_cv_at_current_ceiling_is_not_free_native_cv(self):
+        # The ESP may report CV while the actual current is indistinguishable
+        # from programmed Iset. Such a flag is not an acceptance-current tail.
+        reported=self.on_native(.5,mode=0,iset=.5)
+        self.assertFalse(self.owner._prove_native_cohort(
+            reported,now_monotonic=time.monotonic(),
+            voltage_v=14.,current_a=.5))
+        self.owner.consumed_native=None
+        actual=self.on_native(.2,mode=0,iset=.5)
+        self.assertTrue(self.owner._prove_native_cohort(
+            actual,now_monotonic=time.monotonic(),
+            voltage_v=14.,current_a=.2))
+
     async def test_native_cc_or_wrong_iset_readback_never_ends_cv_finish(self):
         final=evidence(wall_upper_s=500.,possible_on_upper_s=500.,
                        reviewed_endpoint_hold_s=320.,current_a=.2)
