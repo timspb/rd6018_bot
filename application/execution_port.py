@@ -63,6 +63,8 @@ class ExecutionPortResult:
     operation: str
     reason: str
     audit: ExecutionPortAudit
+    # Native R18 proof for this specific strict OFF; never infer from ACK.
+    native_off_witness_reference: str | None = None
 
 
 @dataclass(frozen=True)
@@ -810,6 +812,40 @@ class ExecutionPort:
         recipe_voltage_ceiling_v: float,
     ) -> ControllerActionExecutionResult:
         """Execute the controller's V/I/Output actions through the existing owner."""
+        if actions.get("model_main_finish_off_proof_required") is not None:
+            from application.operator_recovery_clearance import VerifiedOffEvidence
+            # One in-session MAIN -> FINISH OFF transaction. No generic
+            # STOP acknowledgement, setter, or second enable is permitted.
+            valid=(actions.get("model_main_finish_off_proof_required") is True
+                   and actions.get("turn_off") is True
+                   and actions.get("log_event")==
+                       "NORMAL_MAIN_TO_FINISH_OFF_REQUESTED"
+                   and not any(k in actions for k in (
+                       "normal_completion_off_proof_required",
+                       "turn_on","set_voltage","set_current",
+                       "emergency_stop","verified_enable_transition",
+                       "p11_diagnostic_pause","desulf_verified_current_reduction")))
+            evidence=None
+            try:
+                if valid:
+                    evidence=await self.request_verified_off_evidence()
+                else:
+                    await self.request_emergency_off()
+            except Exception:
+                pass
+            confirmed=valid and isinstance(evidence,VerifiedOffEvidence)
+            if not confirmed:
+                self.session_recovery_guard.quarantine(
+                    "model_finish_handoff_native_off_unconfirmed")
+            return ControllerActionExecutionResult(
+                enabled=None,final_verification_attempted=True,
+                final_verification_failed=not confirmed,
+                normal_completion_off_confirmed=confirmed,
+                normal_completion_off_evidence_id=(
+                    evidence.transaction_id if confirmed else None),
+                normal_completion_off_observed_upper_s=(
+                    evidence.off_observed_upper_s if confirmed else None),
+            )
         if actions.get("normal_completion_off_proof_required") is not None:
             from application.operator_recovery_clearance import VerifiedOffEvidence
             # This is the ONLY normal-charge terminal OFF receipt producer.
@@ -1004,7 +1040,15 @@ class ExecutionPort:
                 except Exception:
                     # Ancillary evidence cannot change containment semantics.
                     pass
-            return self._result(intent, identity, "disable", accepted, verified, reason if verified else "off_verification_failed")
+            outcome=self._result(intent, identity, "disable", accepted, verified,
+                                 reason if verified else "off_verification_failed")
+            if strict_native_proof is True and verified:
+                from application.operator_recovery_clearance import VerifiedOffEvidence
+                if isinstance(evidence,VerifiedOffEvidence):
+                    from dataclasses import replace
+                    return replace(outcome,
+                                   native_off_witness_reference=evidence.transaction_id)
+            return outcome
         except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
             return self._result(intent, identity, "disable", False, False, type(exc).__name__)
         finally:

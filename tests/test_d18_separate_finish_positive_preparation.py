@@ -70,6 +70,52 @@ class ReviewedSeparateFinishPositiveTests(unittest.IsolatedAsyncioTestCase):
             "execution-port-off:simulated-native-proof",
             "execution-port-off:finish-native-r18",1801.))
 
+    async def test_one_original_normal_session_finish_qualifies_d18(self):
+        same_sid=self.session["v2_trace_session_id"]
+        physical_terminal={
+            **self.session,
+            "saved_at":1800.,
+            "normal_terminal_off_observed_v1":{
+                **self.session["normal_terminal_off_observed_v1"],
+                "observed_at_s":1801.,
+                "off_witness":"execution-port-off:finish-native-r18",
+            },
+        }
+        owner=replace(
+            self.owner,session_id=same_sid,
+            physical_guard_source_reference="physical-edge:virtual-hard-limit",
+            endpoint_off_witness_reference="execution-port-off:finish-endpoint",
+            terminal_off_witness_reference="execution-port-off:finish-native-r18",
+        )
+        runner=replace(
+            self.runner,identity=RecipeExecutionIdentity(same_sid,same_sid))
+        arguments={
+            **self.params,"terminal_main":physical_terminal,
+            "finish_owner":owner,"finish_session":runner,
+            "main_off_reference":"execution-port-off:original-main-r18",
+        }
+        result=await qualify_separate_finish_full_charge(**arguments)
+        self.assertIsNotNone(result)
+        self.assertEqual(result.charge_session_reference,same_sid)
+        self.assertEqual(result.physical_off_reference,
+                         "execution-port-off:finish-native-r18")
+        self.assertEqual(self.calls[0][4],
+                         "execution-port-off:original-main-r18")
+        for changed in (
+            {"main_off_reference":None},
+            {"main_off_reference":"execution-port-off:finish-native-r18"},
+            {"finish_owner":replace(owner,terminal_off_witness_reference=None)},
+            {"finish_owner":replace(owner,physical_guard_source_reference=None)},
+            {"terminal_main":{**physical_terminal,"normal_terminal_off_observed_v1":{
+                **physical_terminal["normal_terminal_off_observed_v1"],
+                "off_witness":"execution-port-off:wrong"}}},
+        ):
+            with self.subTest(changed=changed):
+                self.calls.clear()
+                self.assertIsNone(await qualify_separate_finish_full_charge(
+                    **(arguments|changed)))
+                self.assertEqual(self.calls,[])
+
     async def test_main_only_cannot_be_substituted_for_required_finish(self):
         self.params["current_review"]=replace(
             self.review,evidence=replace(

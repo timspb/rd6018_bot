@@ -431,6 +431,23 @@ async def start_profile_transactional_result(app: Any, event: Any, pending: Any)
                 journal_path=(Path(app._user_recipe_catalog.library.root) / "_runs" /
                               execution_identity.session_id.replace(":", "_") / "events.jsonl"),
             )
+        # Optional exact-model FINISH continuation is planned inside the
+        # SAME guarded START and must have an independently enforced physical
+        # envelope from the original ExecutionPort. No production provider
+        # exists yet: ordinary NORMAL remains unchanged when absent.
+        from application.main_finish_continuation import prepare_start_main_finish
+        candidate_finish_plan=await prepare_start_main_finish(
+            port=port,app=app,pending=pending,
+            started_at_s=started_at,
+            trace_session_id=candidate._v2_trace_session_id,
+            safety_context=build_start_execution_intent(
+                voltage_v=float(target_v),
+                current_a=float(app._cap_current(target_i)),
+                mode="AUTO_START",identity=execution_identity,
+                limits_reference="recipe_envelope").safety_context,
+            voltage_ceiling_v=float(envelope.voltage_ceiling_v),
+            selected_recipe=selected_recipe,selected_native=selected_native,
+        )
         requested_i = float(app._cap_current(target_i))
         projection_file = SESSION_FILE
         before_bytes = Path(SESSION_FILE).read_bytes() if Path(SESSION_FILE).exists() else None
@@ -598,6 +615,9 @@ async def start_profile_transactional_result(app: Any, event: Any, pending: Any)
             app.log_event(live_controller.current_stage, battery_v, current,
                           temp_ext, ah_now, "OPERATOR_PAUSE_RETIRED_FOR_NEW_SESSION")
         live_controller._existing_recipe_execution_binding = None
+        live_controller._model_finish_continuation = None
+        live_controller._model_finish_off_pending = False
+        live_controller._model_finish_continuation_active = False
         live_controller._recipe_tick_fault = None
         live_controller._native_recipe_session_selection = None
         live_controller.configure_recovery_context(
@@ -704,6 +724,7 @@ async def start_profile_transactional_result(app: Any, event: Any, pending: Any)
         persistence_status = StartPersistenceStatus.COMMITTED
         if recipe_binding is not None:
             live_controller._existing_recipe_execution_binding = recipe_binding
+        live_controller._model_finish_continuation = candidate_finish_plan
     except asyncio.CancelledError:
         if enable_submitted:
             if settlement_task is None:

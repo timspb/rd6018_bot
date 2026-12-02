@@ -25,6 +25,7 @@ async def qualify_separate_finish_full_charge(
     finish_off_reference: str,
     finish_off_observed_at_s: float,
     independent_method_review: Callable,
+    main_off_reference: str | None = None,
 ) -> ReviewedFullChargePreparation | None:
     """Original D18 type, never simply 'finish done = full SOC'.
 
@@ -56,14 +57,37 @@ async def qualify_separate_finish_full_charge(
             or not finish_off_reference.startswith("execution-port-off:")
             or type(finish_off_observed_at_s) not in (int,float)
             or not isfinite(finish_off_observed_at_s)
-            or not (terminal_main[
-                "normal_terminal_off_observed_v1"]["observed_at_s"]
-                    < finish_session.state.step.entered_at_s
-                    <= finish_off_observed_at_s)
             or not callable(independent_method_review)):
         return None
     main_sid=terminal_main["v2_trace_session_id"]
-    main_off=terminal_main["normal_terminal_off_observed_v1"]["off_witness"]
+    receipt=terminal_main["normal_terminal_off_observed_v1"]
+    integrated=(finish_session.identity.session_id==main_sid)
+    if integrated:
+        # One original session has exactly one terminal DONE: AFTER FINISH.
+        # Its saved R18 receipt belongs to final FINISH OFF, whereas MAIN
+        # handoff OFF was observed earlier by the same ExecutionPort.
+        # Never mistake a replayed terminal witness for the earlier one.
+        if (not isinstance(main_off_reference,str)
+                or not main_off_reference.startswith("execution-port-off:")
+                or main_off_reference==finish_off_reference
+                or receipt["off_witness"]!=finish_off_reference
+                or receipt["observed_at_s"]!=finish_off_observed_at_s
+                or not isinstance(finish_owner.physical_guard_source_reference,str)
+                or not finish_owner.physical_guard_source_reference.startswith(
+                    "physical-edge:")
+                or finish_owner.terminal_off_witness_reference!=finish_off_reference
+                or not (terminal_main["v2_trace_started_at"]
+                        < finish_session.state.step.entered_at_s
+                        <= finish_off_observed_at_s)):
+            return None
+        main_off=main_off_reference
+    else:
+        if (main_off_reference is not None
+                or not (receipt["observed_at_s"]
+                        < finish_session.state.step.entered_at_s
+                        <= finish_off_observed_at_s)):
+            return None
+        main_off=receipt["off_witness"]
     response=independent_method_review(
         battery,finish_owner.review,main_sid,
         finish_session.identity.session_id,main_off,

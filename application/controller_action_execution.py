@@ -83,6 +83,61 @@ async def execute_controller_action_batch(
         final_targets_missing = execution.final_targets_missing
         final_verification_failed = execution.final_verification_failed
 
+    if actions.get("model_main_finish_off_proof_required") is not None:
+        # MAIN remains the same active charge session. Independent post-
+        # command Native R18 OFF must precede the durable FINISH first SET.
+        if not execution.normal_completion_off_confirmed:
+            controller.stop(clear_session=False)
+            raise RuntimeError("model MAIN to FINISH Native OFF not confirmed")
+        try:
+            from application.main_finish_continuation import (
+                commit_verified_main_off_to_finish,
+            )
+            from battery_registry import latest_service_review
+            plan=getattr(controller,"_model_finish_continuation",None)
+            current_review=await latest_service_review(controller._v2_battery_id)
+            if (plan is None or current_review is None
+                    or current_review.current is not True
+                    or current_review.identity != plan.battery
+                    or current_review.intent.value != "normal"
+                    or current_review.recipe_scope != "default"
+                    or current_review.reviewed_at>plan.started_at_s
+                    or current_review.evidence.manufacturer_finish_review
+                        != plan.review):
+                raise ValueError("model_finish_method_superseded_or_unreviewed")
+            # The physical edge contract can change during hours of MAIN.
+            # Recheck the enforced upper bound against current hardware,
+            # never reuse an old managed lease or measured OFF response.
+            from application.main_finish_continuation import (
+                revalidate_existing_finish_physical_contract,
+            )
+            refreshed=await revalidate_existing_finish_physical_contract(
+                execution_port,plan)
+            if refreshed is None:
+                raise ValueError("model_finish_physical_containment_stale")
+            witness=execution.normal_completion_off_evidence_id
+            binding=commit_verified_main_off_to_finish(
+                controller,port=execution_port,
+                main_off_witness=witness,observed_at_s=now(),
+            )
+        except Exception:
+            # The physical Output is already OFF. Retire this half-transition
+            # instead of running MAIN again without its FINISH binding.
+            controller.stop(clear_session=False)
+            logger.exception("Model FINISH binding after verified MAIN OFF failed")
+            notify("Manufacturer FINISH handoff stopped after verified MAIN "
+                   "Output OFF; no automatic retry or new Output ON.",
+                   critical=True)
+            return None
+        log_event(controller.current_stage,battery_v,current,temp,ah,
+                  "MAIN_TO_MODEL_FINISH_OFF_CONFIRMED | witness="+witness
+                  +" | recipe="+binding.session.recipe.digest)
+        notify("MAIN electrical endpoint and Native Output OFF verified; "
+               "model FINISH is attached to the existing charge session. "
+               "Its first SET remains guarded by fresh Native OFF and the "
+               "independently reviewed physical envelope.",critical=False)
+        return None
+
     if actions.get("normal_completion_off_proof_required") is not None:
         if not execution.normal_completion_off_confirmed:
             notify("NORMAL MAIN endpoint reached, but Output OFF has no fresh "

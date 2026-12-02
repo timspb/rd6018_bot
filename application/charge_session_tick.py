@@ -140,7 +140,42 @@ async def run_charge_session_tick(
                 if not isinstance(finish_owner,FinishExistingOwner):
                     raise RecipeStepStop("SAFETY_STOP")
                 active_step=recipe_binding.session.state.step
-                if active_step is None or active_step.step_index==0:
+                if active_step is None:
+                    # An uninitialized durable runner is the ORIGINAL
+                    # first SET, not an already energized CV tail. It must
+                    # pass the independently proved physical-on envelope
+                    # BEFORE the existing port is allowed to enable Output.
+                    from math import isfinite
+                    bound=finish_owner.energization_lower_bound_s
+                    latency=finish_owner.physical_off_upper_s
+                    if (finish_owner.physical_guard_proven is not True
+                            or type(bound) not in (int,float)
+                            or type(latency) not in (int,float)
+                            or not isfinite(bound) or not isfinite(latency)
+                            or bound<=0 or latency<=0):
+                        raise RecipeStepStop("DATA_INVALID")
+                    if getattr(host,"_model_finish_continuation_active",False) is True:
+                        from application.main_finish_continuation import (
+                            revalidate_existing_finish_physical_contract,
+                        )
+                        current_envelope=await revalidate_existing_finish_physical_contract(
+                            recipe_binding.port,
+                            getattr(host,"_model_finish_bound_plan",None))
+                        if current_envelope is None:
+                            raise RecipeStepStop("DATA_INVALID")
+                        finish_owner.physical_off_upper_s=min(
+                            finish_owner.physical_off_upper_s,
+                            current_envelope[0])
+                        finish_owner.physical_guard_source_reference=current_envelope[1]
+                    from application.recipe_existing_session import verify_recipe_pause
+                    recipe_binding.pause_native_cursor=verify_recipe_pause(
+                        native_live or {},output_is_on,
+                        now_monotonic=time.monotonic(),
+                        previous=recipe_binding.pause_native_cursor,
+                        after_monotonic=getattr(host,
+                            "_recipe_analysis_after_monotonic",None),
+                    )
+                elif active_step.step_index==0:
                     finish_progress=finish_owner.decide(
                         session=recipe_binding.session,
                         voltage_v=voltage,current_a=current,
@@ -201,6 +236,20 @@ async def run_charge_session_tick(
                     and finish_owner.endpoint_off_requested):
                 finish_owner.endpoint_off_verified=(
                     receipt.verified and receipt.output_off)
+                if (finish_owner.endpoint_off_verified
+                        and isinstance(receipt.native_off_witness_reference,str)
+                        and receipt.native_off_witness_reference.startswith(
+                            "execution-port-off:")):
+                    finish_owner.endpoint_off_witness_reference=(
+                        receipt.native_off_witness_reference)
+        if (finish_owner is not None and updated.state.completed
+                and receipt is not None and receipt.verified
+                and receipt.output_off
+                and isinstance(receipt.native_off_witness_reference,str)
+                and receipt.native_off_witness_reference.startswith(
+                    "execution-port-off:")):
+            finish_owner.terminal_off_witness_reference=(
+                receipt.native_off_witness_reference)
         if receipt is not None and updated.state.pending is not None:
             host._recipe_tick_fault = "unverified_recipe_receipt"
             host.last_update_time = time.time()
@@ -216,8 +265,40 @@ async def run_charge_session_tick(
                     "Reviewed manufacturer FINISH electrical endpoint reached "
                     "and Output OFF verified. Battery function/chemistry and "
                     "manufacturer finish completion remain independent reviews.")
-            # Terminal OFF has been acknowledged by the existing execution port.
-            # Retire the controller through its normal session lifecycle.
+            if getattr(host,"_model_finish_continuation_active",False) is True:
+                # One original NORMAL START: MAIN OFF -> model FINISH -> final
+                # strict Native R18 OFF -> existing canonical terminal CAS.
+                # A generic OFF ACK cannot replace the final physical witness.
+                from application.main_finish_continuation import (
+                    finish_model_normal_terminal,
+                )
+                terminal_ok=False
+                try:
+                    terminal_ok=finish_model_normal_terminal(
+                        host,binding=recipe_binding,
+                        native_terminal_off_witness=(
+                            finish_owner.terminal_off_witness_reference),
+                        observed_at_s=time.time(),
+                        voltage=voltage,current=current,ah=ah,
+                    )
+                except Exception:
+                    logger.exception("Model FINISH terminal CAS failed after physical OFF")
+                if not terminal_ok:
+                    # No more ON, no inferred REST, no second START.
+                    host.stop(clear_session=False)
+                    host._existing_recipe_execution_binding=None
+                    host.last_update_time=time.time()
+                    return {
+                        "log_event":"MODEL_FINISH_TERMINAL_PROVENANCE_UNAVAILABLE",
+                        "notify":"FINISH Output OFF verified, but the canonical "
+                                 "terminal evidence was not persisted; "
+                                 "capacity preparation is unqualified.",
+                    }
+                host._model_finish_continuation_active=False
+                host._existing_recipe_execution_binding=None
+                host.last_update_time=time.time()
+                return completed_actions
+            # Legacy standalone recipe completion retains original lifecycle.
             host.stop(clear_session=True)
             host._existing_recipe_execution_binding = None
         host.last_update_time = time.time()

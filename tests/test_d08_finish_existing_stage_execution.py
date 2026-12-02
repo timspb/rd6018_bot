@@ -119,6 +119,44 @@ class ActualFinishOwnerTests(unittest.IsolatedAsyncioTestCase):
                 self.host,14.,current,25.,True,0.1,
                 output_is_on=output_is_on,native_live=native)
 
+    async def test_in_session_finish_first_set_after_verified_main_off(self):
+        # Original managed output starts OFF at the post-MAIN handoff.
+        # The existing recipe runner and port execute the FIRST SET, then
+        # successive Native samples drive FINISH without another START owner.
+        self.port.output=False
+        self.owner.observation_from_owner=None
+        self.owner.physical_guard_proven=True
+        self.owner.physical_off_upper_s=15.
+        self.owner.energization_lower_bound_s=95.
+        from dataclasses import replace
+        self.binding.session=replace(self.binding.session,state=RunnerState())
+        self.path.unlink()
+        self.assertEqual(await self.tick(100.,0.,native=self.off_native()),{})
+        self.assertEqual(self.port.actions,[("enable",14.)])
+        self.assertTrue(self.port.output)
+        self.assertEqual(load_runner(self.path,self.recipe).step.step_index,0)
+        self.assertFalse(self.owner.endpoint_off_requested)
+        for at in (110.,170.,230.,290.,350.,400.):
+            self.assertEqual(await self.tick(at,.2,native=self.on_native(.2)),{})
+        self.assertEqual(await self.tick(412.,.2,native=self.on_native(.2)),{})
+        self.assertEqual(self.port.actions,[("enable",14.),("off",0)])
+        self.assertTrue(self.owner.endpoint_off_verified)
+        final=await self.tick(414.,0.,native=self.off_native())
+        self.assertEqual(final["log_event"],"FINISH_ELECTRICAL_ENDPOINT_OFF_CONFIRMED")
+        self.assertTrue(load_runner(self.path,self.recipe).completed)
+
+    async def test_in_session_finish_cannot_energize_without_physical_contract(self):
+        from dataclasses import replace
+        self.port.output=False
+        self.owner.observation_from_owner=None
+        self.binding.session=replace(self.binding.session,state=RunnerState())
+        self.path.unlink()
+        blocked=await self.tick(100.,0.,native=self.off_native())
+        self.assertTrue(blocked["turn_off"])
+        self.assertIn("DATA_INVALID",blocked["log_event"])
+        self.assertEqual(self.port.actions,[])
+        self.assertFalse(self.path.exists())
+
     async def test_exact_model_endpoint_hold_off_then_terminal_durable_finish(self):
         for now,current,obs in (
             (110.,.3,evidence(wall_upper_s=110.,
@@ -200,6 +238,10 @@ class ActualFinishOwnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(esp.commands,["OFF"])
         self.assertEqual(esp.rd.writes,[(18,0)])
         self.assertTrue(self.owner.endpoint_off_verified)
+        self.assertTrue(
+            isinstance(self.owner.endpoint_off_witness_reference,str)
+            and self.owner.endpoint_off_witness_reference.startswith(
+                "execution-port-off:"))
         self.assertFalse(esp.rd.fc03(18)[0])
         callback=asyncio.create_task(physical_callback_after_off())
         try:

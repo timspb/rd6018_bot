@@ -37,6 +37,9 @@ class FinishExistingOwner:
     observation_from_owner: Callable[[], FinishObservation] | None = None
     endpoint_off_requested: bool = False
     endpoint_off_verified: bool = False
+    endpoint_off_witness_reference: str | None = None
+    # Second/final Native OFF after durable terminal step confirmation.
+    terminal_off_witness_reference: str | None = None
     # Local Native callback consumption cursor; never restored as RUN authority.
     consumed_native: tuple[int, float] | None = None
     # Positive producer consumes actual Native cohorts and the original
@@ -44,6 +47,7 @@ class FinishExistingOwner:
     # physical containment/off-time contract from the SAME executor.
     physical_off_upper_s: float | None = None
     physical_guard_proven: bool = False
+    physical_guard_source_reference: str | None = None
     # Earliest physically possible ON/SET epoch for this FINISH exposure.
     # Must be established by the original execution owner before its step
     # clock; otherwise the current process cannot derive a bounded dose.

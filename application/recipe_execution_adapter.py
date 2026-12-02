@@ -59,7 +59,19 @@ async def execute_recipe_action(*, port: Any, pending: PendingAction,
         live = await port.read_live()
         switch = str(live.get("switch", "")).lower()
         if switch not in {"on", "true", "1", "off", "false", "0"}:
-            return ActionReceipt(pending.action_id, False, False, False)
+            # ESP Native-only hardware has an authoritative fresh R18 mirror,
+            # but may expose no legacy 'switch' string. Respect its source,
+            # timestamp and connection generation instead of guessing OFF.
+            from application.recipe_existing_session import verify_recipe_pause
+            from runtime.charge.programs.recipe_engine import RecipeStepStop
+            import time
+            try:
+                verify_recipe_pause(
+                    live,False,now_monotonic=time.monotonic(),
+                )
+            except RecipeStepStop:
+                return ActionReceipt(pending.action_id,False,False,False)
+            switch="off"
         if switch in {"off", "false", "0"}:
             if recipe_voltage_ceiling_v is None:
                 return ActionReceipt(pending.action_id, False, False, False)
@@ -74,4 +86,8 @@ async def execute_recipe_action(*, port: Any, pending: PendingAction,
         accepted=bool(result.accepted),
         verified=bool(result.verified),
         output_off=bool(result.verified) if pending.operation == "off" else False,
+        native_off_witness_reference=(
+            getattr(result,"native_off_witness_reference",None)
+            if pending.operation=="off" and strict_off_proof is True
+            and result.verified else None),
     )

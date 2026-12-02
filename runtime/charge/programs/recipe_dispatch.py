@@ -29,6 +29,7 @@ class ActionReceipt:
     accepted: bool
     verified: bool
     output_off: bool
+    native_off_witness_reference: str | None = None
 
 def propose_action(recipe: Recipe, decision: StepDecision) -> PendingAction | None:
     """Make a stable action identity, without applying the proposed action."""

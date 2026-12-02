@@ -144,9 +144,17 @@ def apply_main_authority_tick(
         )
     elif decision.action == AuthorityAction.COMPLETE_NORMAL:
         from runtime.charge.runtime.normal_completion import complete_normal_charge
-        complete_normal_charge(host, actions=actions, now=timestamp_s,
-                               voltage=voltage, current=current, temp=temp, ah=ah,
-                               reason=decision.reason)
+        from application.main_finish_continuation import request_main_finish_off
+
+        # A manufacturer-reviewed FINISH remains in the SAME charge session
+        # only if its physical envelope was pre-admitted by START. The
+        # ordinary MAIN-only path is unchanged if no such binding exists.
+        if not request_main_finish_off(
+                host,actions=actions,now=timestamp_s,
+                voltage=voltage,current=current,ah=ah):
+            complete_normal_charge(host, actions=actions, now=timestamp_s,
+                                   voltage=voltage, current=current,
+                                   temp=temp, ah=ah,reason=decision.reason)
     elif decision.action == AuthorityAction.COMPLETE_TO_SAFE_WAIT:
         target_v, target_i = host._storage_target()
         if not apply_main_completion_to_safe_wait(
