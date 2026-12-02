@@ -41,6 +41,7 @@ async def read_finish_watchdog_native(transport)->dict[str,Any]|None:
     connection=transport._native_connection_generation
     values={}
     stamps=[]
+    callback_times={}
     for field,(oid,info_type,state_type) in _FIELDS.items():
         entity=_resolve_entity(transport,oid,info_type)
         if entity is None:
@@ -56,7 +57,11 @@ async def read_finish_watchdog_native(transport)->dict[str,Any]|None:
                 or type(meta.get("subscription_timestamp_monotonic"))
                    not in (int,float)):
             return None
-        stamps.append(float(meta["subscription_timestamp_monotonic"]))
+        stamp=float(meta["subscription_timestamp_monotonic"])
+        if not math.isfinite(stamp):
+            return None
+        stamps.append(stamp)
+        callback_times[field]=stamp
         values[field]=value
     if (max(stamps)-min(stamps)>_MAX_NATIVE_AGE_S
             or type(values["armed"]) is not bool
@@ -72,6 +77,7 @@ async def read_finish_watchdog_native(transport)->dict[str,Any]|None:
         return None
     return {**values,"generation":int(values["generation"]),
             "connection_generation":connection,
+            "callback_times":callback_times,
             "source":"esp_native_api"}
 
 
@@ -130,6 +136,12 @@ async def execute_finish_watchdog_action(
             if (observed is not None
                     and observed["connection_generation"]==connection
                     and observed["generation"]>prior["generation"]
+                    # Changed generation and state must be delivered AFTER
+                    # this exact service invocation, not merely be fresh.
+                    and observed["callback_times"]["generation"]>submitted
+                    and observed["callback_times"]["armed"]>submitted
+                    and (action=="clear" or
+                         observed["callback_times"]["request_id"]>submitted)
                     and observed["tripped"] is False
                     and (observed["armed"] is (action=="arm"))
                     # Even CLEAR must retain the exact ARM identity. A newer

@@ -43,4 +43,20 @@ def reserve_finish_watchdog_ms(
     return budget_ms if 10000<=budget_ms<=installed_firmware_max_ms else None
 
 
-__all__=["reserve_finish_watchdog_ms"]
+def finish_watchdog_covers_endpoint_hold(
+    program:FinishProgram, *, qualified_through_off_upper_s:float,
+    installed_firmware_max_ms:int=7200000,
+)->bool:
+    """Necessary, not sufficient, time compatibility for model FINISH.
+
+    A short watchdog budget may still be reserved for containment, but cannot
+    be used to claim that a longer manufacturer endpoint is attainable.
+    """
+    budget=reserve_finish_watchdog_ms(
+        program,qualified_through_off_upper_s=qualified_through_off_upper_s,
+        installed_firmware_max_ms=installed_firmware_max_ms)
+    return (budget is not None and isinstance(program,FinishProgram)
+            and budget/1000.>program.endpoint_hold_s+1.)
+
+
+__all__=["reserve_finish_watchdog_ms", "finish_watchdog_covers_endpoint_hold"]

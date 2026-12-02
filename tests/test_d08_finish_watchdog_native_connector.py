@@ -1,4 +1,5 @@
 """Native correlated FINISH action; no new physical owner or hardware use."""
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -41,19 +42,23 @@ class FakeTransport:
         self.calls=[]
         self.change=True
         self.age=0.1
+        self.callback_stamp=time.monotonic()
+        self.update_callbacks=True
 
     def _read_subscribed_state(self,oid,kind):
         entity_info,entity_state,_=FIELDS[oid]
         return self.states[oid],dict(
             source="esp_native_api",status="ok",
             native_type=entity_state,connection_generation=3,
-            subscription_timestamp_monotonic=100.,
+            subscription_timestamp_monotonic=self.callback_stamp,
             age_s=self.age,
         )
 
     def execute_service(self,service,payload):
         self.calls.append((service.name,payload))
         if self.change:
+            if self.update_callbacks:
+                self.callback_stamp=time.monotonic()+0.001
             self.states["finish_watchdog_generation"]+=1
             if service.name.endswith("_arm"):
                 self.states["finish_watchdog_armed"]=True
@@ -105,6 +110,12 @@ class WatchdogNativeActionTests(unittest.IsolatedAsyncioTestCase):
         self.t.client.execute_service=stale_remaining
         self.assertIsNone(await execute_finish_watchdog_action(
             self.t,action="clear",request_id="finish-session-1"))
+
+    async def test_generation_changed_without_post_command_callback_is_not_ack(self):
+        self.t.update_callbacks=False
+        self.assertIsNone(await execute_finish_watchdog_action(
+            self.t,action="arm",request_id="finish-session-1",budget_ms=45000))
+        self.assertEqual(len(self.t.calls),1)
 
     async def test_missing_fresh_native_never_grants_arm(self):
         self.t.age=20.

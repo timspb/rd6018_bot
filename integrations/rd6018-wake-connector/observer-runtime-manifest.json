@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "component": "rd6018-wake-observer",
+  "owner": "existing rd6018-wake-observer.service",
+  "source": "integrations/rd6018-wake-connector",
+  "target": "/opt/rd6018-wake-observer",
+  "runtime_files": [
+    "observer.py",
+    "connector.py",
+    "connector_service.py",
+    "ha_source.py",
+    "rd_history.py",
+    "history_query.py",
+    "incremental_history.py",
+    "observation_core.py",
+    "relaxation.py",
+    "plateau.py",
+    "research_events.py",
+    "d063_history.py",
+    "bw600_observation.py"
+  ],
+  "service_unit_source": "rd6018-wake-observer.service",
+  "config_example": "observer.config.json",
+  "preserve_existing": [
+    "/etc/rd6018-wake-observer.env",
+    "/etc/rd6018-wake-observer.json",
+    "/var/lib/rd6018-wake-observer"
+  ],
+  "activation": "EXPLICIT_ONLY_AFTER_CASE-002_SAFE_STATE",
+  "deployment_allowed": false,
+  "notes": "Companion runtime file-selection contract for existing node104 release workflow; no second service, no live copy, no automatic restart or update of secrets/spool/routes. BW600 adapter is optional and inert until FX hardware accepted."
+}
