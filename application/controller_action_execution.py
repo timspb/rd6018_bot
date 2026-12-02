@@ -106,9 +106,10 @@ async def execute_controller_action_batch(
                 and isfinite(observed) and observed>=0 else "")
         log_event(controller.current_stage,battery_v,current,temp,ah,
                   "NORMAL_CHARGE_COMPLETE | TERMINAL_OFF_CONFIRMED | witness="+witness+suffix)
-        notify("NORMAL MAIN complete: physical Output OFF confirmed by Native "
-               "R18. Manufacturer-specific FINISH is a separate review.",
-               critical=False)
+        from application.main_finish_terminal_guidance import (
+            main_terminal_next_step,
+        )
+        notify(main_terminal_next_step(actions), critical=False)
         return None
 
     if actions.get("mix_final_off_proof_required") is not None:
