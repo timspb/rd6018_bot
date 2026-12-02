@@ -20,7 +20,7 @@ from runtime.charge.programs.research_program_library import ResearchProgramLibr
 from runtime.charge.programs.native_recipe_session import select_native_recipe_version
 from runtime.charge.programs.native_recipe_draft_library import NativeRecipeDraftLibrary
 from runtime.charge.programs.recipe_library import RecipeLibrary
-from runtime.charge.programs.research_session_readback import inspect_existing_research_session
+from application.research_session_readback import inspect_existing_research_session
 
 ROOT=Path(__file__).resolve().parents[1]
 CLI=ROOT/"tools"/"research_recipe_exchange.py"

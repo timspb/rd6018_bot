@@ -66,7 +66,7 @@ RD/BW source readings and model parameters, CASE-002 physically untouched.
    or changes the historical program, canonical persistence refuses silent
    erasure. Restored checkpoint is **INACTIVE**, cannot authorize START,
    claim fresh physical OFF or auto-reenergize.
-   `research_session_readback.py` + `tools/research_recipe_exchange.py`
+   `application/research_session_readback.py` + `tools/research_recipe_exchange.py`
    extend `status/history/result --kind composite|native` with mandatory
    `--session-file <absolute existing charge_session.json>` and immutable
    composite `--program-id / --program-version`. Per-step existing D34

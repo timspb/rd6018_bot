@@ -148,7 +148,7 @@ def execute(args):
         if args.kind == "step":
             report = inspect_recipe_run(lib, args.session_id)
         else:
-            from runtime.charge.programs.research_session_readback import (
+            from application.research_session_readback import (
                 inspect_existing_research_session,
             )
             expected_program=None
