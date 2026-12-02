@@ -43,7 +43,7 @@ class ResearchRecipeExchangeTests(unittest.TestCase):
         capabilities = self.cli("capabilities")
         self.assertIn("set", capabilities["step"]["actions"])
         self.assertEqual(capabilities["step"]["bounded_cycle"],
-                         "UNSUPPORTED_IN_EXECUTABLE_SCHEMA")
+                         "SUPPORTED_BY_EXPLICIT_STEP_EXPANSION")
         self.assertFalse(capabilities["physical_start_authorized"])
         results = []
         for version, duration in ((1, 6), (2, 10)):
@@ -122,12 +122,14 @@ class ResearchRecipeExchangeTests(unittest.TestCase):
         history = self.cli("history", "--session-id", "session_77")
         self.assertEqual([x["event"] for x in history["events"]],
                          ["PENDING", "VERIFIED", "COMPLETE"])
+        # A forged/legacy COMPLETE line without the actual durable runner
+        # must NOT be presented as a verified physical execution.
         self.assertEqual(self.cli("status", "--session-id", "session_77")["status"],
-                         "COMPLETE")
+                         "RECONCILE")
         self.assertFalse(self.cli("result", "--session-id", "session_77")[
             "chemical_goal_qualified"])
         self.assertEqual(self.cli("status", "--session-id", "missing")["status"],
-                         "UNKNOWN")
+                         "NOT_FOUND")
         self.assertEqual(self.cli("history", "--session-id", "../escape",
                                   accepted=False)["status"], "REJECTED")
 

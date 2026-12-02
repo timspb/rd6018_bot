@@ -11,7 +11,6 @@ import argparse
 import asyncio
 import json
 from pathlib import Path
-import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -28,12 +27,35 @@ from runtime.charge.programs.recipe_studio_import import (
 from runtime.charge.programs.recipe_studio_history import load_document
 from runtime.charge.programs.recipe_studio_native_catalog import native_studio_catalog
 from runtime.charge.programs.recipe_catalog import RecipeCatalog
+from runtime.charge.programs.recipe_exchange_status import inspect_recipe_run
+from runtime.charge.programs.recipe_exposure_plan import planned_exposure
 from application.start_recipe_selection import select_user_recipe_for_start
 
 
-def _json_file(path: Path):
-    with path.open(encoding="utf-8") as handle:
-        return json.load(handle, parse_constant=lambda value: (_ for _ in ()).throw(
+MAX_DOCUMENT_BYTES = 256 * 1024
+
+
+def _unique_pairs(pairs):
+    document = {}
+    for key, value in pairs:
+        if key in document:
+            raise ValueError("duplicate JSON key: " + key)
+        document[key] = value
+    return document
+
+
+def _json_document(args):
+    """Read bounded canonical JSON from a local file or agent-supplied stdin."""
+    if args.stdin:
+        data = sys.stdin.buffer.read(MAX_DOCUMENT_BYTES + 1)
+    else:
+        with args.file.open("rb") as handle:
+            data = handle.read(MAX_DOCUMENT_BYTES + 1)
+    if len(data) > MAX_DOCUMENT_BYTES:
+        raise ValueError("recipe document exceeds 256 KiB")
+    return json.loads(
+        data.decode("utf-8-sig"), object_pairs_hook=_unique_pairs,
+        parse_constant=lambda value: (_ for _ in ()).throw(
             ValueError("nonfinite JSON value: " + value)))
 
 
@@ -57,10 +79,16 @@ def _capabilities():
             "max_current_a": float(MAX_STAGE_CURRENT_A.default),
             "start_requires_first_set": True,
             "mixed_load": "DRAFT_ONLY_PENDING_BW600_HARDWARE",
-            "bounded_cycle": "UNSUPPORTED_IN_EXECUTABLE_SCHEMA",
+            "bounded_cycle": "SUPPORTED_BY_EXPLICIT_STEP_EXPANSION",
+            "loop_count_runtime": "UNSUPPORTED",
+            "repeat_pattern": "SET/OFF/WAIT, up to 128 total steps; existing recipe_cycle offers <=20",
+            "measurements": ["voltage", "current", "temperature"],
+            "manual_measurement_direct_predicates": False,
         },
         "native": native_studio_catalog(),
         "selection": "existing START owner; battery/model limits rechecked",
+        "publication_transport": "operator-executed CLI stdin or file; no new API",
+        "publication_expected_previous": True,
         "physical_start_authorized": False,
     }
 
@@ -73,25 +101,23 @@ def _preview(library, name, version):
         "version": recipe.version, "digest": recipe.digest,
         "initial_set": dict(recipe.steps[0]["params"]),
         "step_count": len(recipe.steps),
+        "planned_exposure": planned_exposure(recipe),
         "remaining_gates": ["battery/profile envelope", "operator START",
                             "fresh source and edge lease", "original ExecutionPort"],
         "physical_start_authorized": False,
     }
 
 
-def _run_history(root: Path, session_id: str):
-    if not isinstance(session_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,120}", session_id):
-        raise ValueError("invalid session id")
-    path = root / "_runs" / session_id / "events.jsonl"
-    if not path.is_file():
-        return {"session": session_id, "status": "NOT_FOUND", "events": []}
-    from runtime.charge.programs.recipe_journal import read_events
-    events = read_events(path)
-    if any(entry.get("session", "").replace(":", "_") != session_id for entry in events):
-        raise ValueError("journal session identity mismatch")
-    # Existing immutable chronological receipts are the source of truth.
-    return {"session": session_id, "status": "FOUND", "events": events[-500:],
-            "event_count": len(events), "truncated": len(events) > 500}
+def _expected_previous(library, name: str, version: int, expected: int | None):
+    """Guard agent publication against concurrent edits; identical retry is OK."""
+    if expected is None:
+        return
+    if type(expected) is not int or expected < 0 or version != expected + 1:
+        raise ValueError("publication expected-previous revision mismatch")
+    versions = library.versions(name)
+    latest = versions[-1] if versions else 0
+    if latest not in (expected, version):
+        raise ValueError("publication revision changed; fetch latest")
 
 
 def execute(args):
@@ -101,28 +127,20 @@ def execute(args):
     root = args.library_root.resolve(strict=True)
     lib, native = _libraries(root)
     if action in ("history", "status", "result"):
-        history = _run_history(root, args.session_id)
-        if action == "history":
-            return {**history, "physical_start_authorized": False}
-        events = history["events"]
-        last = events[-1] if events else None
-        terminal = last is not None and last.get("event") in (
-            "COMPLETE", "INTERRUPTED", "STOP_REQUESTED")
-        outcome = ("COMPLETE" if last and last.get("event") == "COMPLETE"
-                   else "STOPPED" if terminal else "UNKNOWN")
-        return {"session": args.session_id, "status": outcome,
-                "last_event": last, "event_count": history.get("event_count", 0),
-                "history_available": history["status"] == "FOUND",
-                "chemical_goal_qualified": False,
-                "physical_start_authorized": False}
+        report = inspect_recipe_run(lib, args.session_id)
+        if action != "history":
+            report.pop("events", None)
+        return report
     if action in ("validate", "publish"):
-        document = _json_file(args.file)
+        document = _json_document(args)
         is_native = args.kind == "native"
         if is_native:
             reviewed = inspect_native_document(document)
             identity = (reviewed.name, reviewed.version)
             target = native
             if action == "publish":
+                _expected_previous(target, identity[0], identity[1],
+                                   args.expected_previous)
                 try:
                     reviewed = publish_native_document(target, document)
                     status = "PUBLISHED"
@@ -144,6 +162,8 @@ def execute(args):
             max_current_a=lib.max_current_a)
         recipe = reviewed.recipe
         if action == "publish":
+            _expected_previous(lib, recipe.recipe_id, recipe.version,
+                               args.expected_previous)
             try:
                 publish_step_document(lib, document)
                 status = "PUBLISHED"
@@ -159,6 +179,7 @@ def execute(args):
                 "version": recipe.version, "digest": recipe.digest,
                 "start_eligible_structure": reviewed.start_eligible,
                 "warnings": list(reviewed.warnings),
+                "planned_exposure": planned_exposure(recipe),
                 "physical_start_authorized": False}
     if action == "readback":
         target = native if args.kind == "native" else lib
@@ -195,7 +216,13 @@ def run(argv=None):
         cmd.add_argument("--library-root", required=True, type=Path)
         if action in ("validate", "publish"):
             cmd.add_argument("--kind", choices=("step", "native"), default="step")
-            cmd.add_argument("--file", type=Path, required=True)
+            origin = cmd.add_mutually_exclusive_group(required=True)
+            origin.add_argument("--file", type=Path)
+            origin.add_argument("--stdin", action="store_true",
+                                help="bounded canonical JSON through operator stdin")
+            if action == "publish":
+                cmd.add_argument("--expected-previous", type=int,
+                                 help="optimistic revision of existing library")
         if action == "readback":
             cmd.add_argument("--kind", choices=("step", "native"), default="step")
         if action in ("readback", "prepare", "simulate"):

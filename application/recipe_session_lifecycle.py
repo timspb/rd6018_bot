@@ -168,6 +168,17 @@ async def advance_durable_recipe_session(
                      digest=session.recipe.digest,
                      event="VERIFIED" if receipt.verified else "UNVERIFIED",
                      action_id=receipt.action_id)
+        # One positive, owner-authored *recipe* terminal event. This means
+        # the last OFF action was actually verified by the existing port,
+        # not that SOC, chemical recovery or operational fitness was proven.
+        if (updated.state.completed and updated.state.pending is None
+                and receipt.verified and receipt.output_off):
+            append_event(journal_path, session_id=session.identity.session_id,
+                         recipe_id=session.recipe.recipe_id,
+                         version=session.recipe.version,
+                         digest=session.recipe.digest, event="COMPLETE",
+                         action_id=receipt.action_id,
+                         detail="recipe_terminal_off_verified")
     return updated, receipt
 
 
