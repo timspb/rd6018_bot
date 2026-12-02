@@ -10,6 +10,7 @@ from runtime.safety.communication_variables import (
     SOFT_WATCHDOG_POLL_S, COMMUNICATION_WATCHDOG_POLL_S,
 )
 from runtime.safety.soft_watchdog import SoftWatchdogIncident, soft_watchdog_poll_once
+from runtime.safety.soft_watchdog import _pb_watchdog_suspended
 from application.execution_port import get_or_create_execution_port
 
 SOFT_POLL_S = float(SOFT_WATCHDOG_POLL_S.default)
@@ -19,6 +20,11 @@ COMM_POLL_S = float(COMMUNICATION_WATCHDOG_POLL_S.default)
 async def communication_watchdog_poll_once(app: Any, *, now_epoch_s: float | None = None,
                                           now_monotonic_s: float | None = None) -> bool:
     """Apply existing communication containment once; return whether OFF requested."""
+    # The communication timeout is a Pb-owned session watchdog. HANDS_OFF,
+    # autonomous edge authority and unresolved startup cannot generate a
+    # bot-originated OFF from an old controller timestamp.
+    if _pb_watchdog_suspended(app):
+        return False
     last = getattr(app.charge_controller, "last_update_time", 0.0)
     if not isinstance(last, (int, float)) or last <= 0:
         return False

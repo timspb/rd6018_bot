@@ -853,6 +853,56 @@ class V2RuntimeSafetyTests(unittest.IsolatedAsyncioTestCase):
             await guard.get_all_live()
         self.assertEqual(app.hass.live["switch"], "off")
 
+    async def test_durable_hands_off_read_live_never_starts_pb_orphan_shutdown(self):
+        # Regression for node104 2026-12-02: data_logger calls
+        # ManagedRuntimeSafetyGuard.get_all_live() directly, even when the
+        # operator's durable rd_control_mode_v2.json is HANDS_OFF.
+        from rd_control_mode import RdControlMode
+        live = self._with_freshness(self._live())
+        controller = DummyController()
+        controller.is_active = False
+        app = self._app(live, controller=controller)
+        manager = SimpleNamespace(
+            mode=RdControlMode.HANDS_OFF,
+            hands_off=True, release_in_progress=False,
+        )
+        app.rd_control_mode_manager = manager
+        guard = self._guard(app)
+        guard.ORPHAN_OUTPUT_GRACE_S = 0.0
+        guard._orphan_output_seen_at = time.monotonic() - 600.0
+
+        for _ in range(5):
+            seen = await guard.get_all_live()
+            self.assertEqual(seen["switch"], "on")
+            self.assertIsNone(guard._orphan_output_seen_at)
+        self.assertEqual(app.hass.turn_off_calls, 0)
+        self.assertEqual(app.hass.live["switch"], "on")
+
+        # Returning to PB-managed must NOT inherit the old HANDS_OFF timer.
+        manager.hands_off = False
+        manager.mode = RdControlMode.PB_MANAGED
+        first = await guard.get_all_live()
+        self.assertEqual(first["switch"], "on")
+        self.assertEqual(app.hass.turn_off_calls, 0)
+        with self.assertRaises(RuntimeSafetyError):
+            await guard.get_all_live()
+        self.assertEqual(app.hass.turn_off_calls, 1)
+
+    async def test_hands_off_preserves_preexisting_unconfirmed_off_containment(self):
+        from rd_control_mode import RdControlMode
+        live = self._with_freshness(self._live())
+        app = self._app(live)
+        app.rd_control_mode_manager = SimpleNamespace(
+            mode=RdControlMode.HANDS_OFF,
+            hands_off=True, release_in_progress=False,
+        )
+        guard = self._guard(app)
+        guard._off_unconfirmed = True
+        app.hass.off_confirms = False
+        with self.assertRaises(OutputOffNotConfirmed):
+            await guard.get_all_live()
+        self.assertEqual(app.hass.turn_off_calls, 1)
+
     async def test_off_unconfirmed_retries_shutdown_even_after_controller_retired(self):
         controller = DummyController()
         controller.is_active = False

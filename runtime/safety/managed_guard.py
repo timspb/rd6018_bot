@@ -448,14 +448,24 @@ class ManagedRuntimeSafetyGuard(StrictRuntimeSafetyGuard):
         monitor = self.external_temp_integrity
 
         manager = getattr(self.app, "rd_control_mode_manager", None)
+        if manager is not None and bool(getattr(manager, "hands_off", False)):
+            # An explicitly committed HANDS_OFF is durable operator ownership,
+            # not a transient transfer window. The data logger reads this
+            # guard directly, so it MUST NOT reactivate Pb orphan-output
+            # containment after the owner has released RD6018 as a PSU.
+            # Only a pre-existing, unconfirmed physical OFF may retain its
+            # original containment (handoff itself refuses that condition).
+            if not self._off_unconfirmed:
+                self._orphan_output_seen_at = None
+                self._clear_telemetry_grace()
+                return live
         if (
             manager is not None
             and bool(getattr(manager, "release_in_progress", False))
             and not bool(getattr(manager, "hands_off", False))
         ):
-            # Ownership release explicitly suspends lease renewal and normal
-            # actuation through ExecutionPort. During that bounded transfer,
-            # expose raw telemetry without re-entering managed ownership logic.
+            # During bounded ownership transfer keep read-only observation;
+            # normal physical actuation remains gated by ExecutionPort.
             return live
 
         if self._off_unconfirmed:

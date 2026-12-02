@@ -407,9 +407,10 @@ class RdControlModeTests(unittest.IsolatedAsyncioTestCase):
             ):
                 await manager.return_pb_control()
             self.assertTrue(manager.hands_off)
-            # The composed Safety owner may fail closed on unmanaged Output ON
-            # when the fake transport supplies no freshness metadata.
-            self.assertGreaterEqual(app.hass.turn_off_calls, 1)
+            # HANDS_OFF is confirmed operator ownership: even an unqualified
+            # readback cannot trigger a bot-originated orphan-output OFF.
+            # Returning PB authority still requires confirmed physical OFF.
+            self.assertEqual(app.hass.turn_off_calls, 0)
 
             await manager.operator_output_off()
             self.assertTrue(await manager.return_pb_control())

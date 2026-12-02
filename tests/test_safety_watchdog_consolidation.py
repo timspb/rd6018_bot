@@ -35,6 +35,25 @@ class CommunicationWatchdogTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(communication_shutdown_due(
             {"switch": "on"}, **{**base, "now_epoch_s": float("nan")}))
 
+    async def test_communication_watchdog_never_trips_after_hands_off(self):
+        for state in (
+            dict(hands_off=True, edge_autonomous=False, release_in_progress=False),
+            dict(hands_off=False, edge_autonomous=True, release_in_progress=False),
+            dict(hands_off=False, edge_autonomous=False, release_in_progress=True),
+        ):
+            with self.subTest(state=state):
+                app = SimpleNamespace(
+                    charge_controller=SimpleNamespace(
+                        last_update_time=100.0, current_stage="Idle"),
+                    rd_control_mode_manager=SimpleNamespace(**state),
+                    rd_startup_authority_gate=SimpleNamespace(
+                        managed_actuation_ready=True),
+                    _hard_stop_charge=AsyncMock(),
+                )
+                self.assertFalse(await communication_watchdog_poll_once(
+                    app, now_epoch_s=1000.0, now_monotonic_s=1000.0))
+                app._hard_stop_charge.assert_not_awaited()
+
     async def test_off_only_after_timeout_and_single_execution_owner(self):
         events = []
         controller = SimpleNamespace(last_update_time=100.0, current_stage="MIX")
