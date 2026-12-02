@@ -122,6 +122,18 @@ void OutputOwner::uncertain_(const char *reason) {
 }
 
 void OutputOwner::request(const std::string &request_id, bool enabled) {
+  if (enabled && this->finish_on_blocked_) {
+    // Must run before cached-id or active-request arbitration: a previously
+    // valid ON command cannot resurrect an expired FINISH after Wi-Fi loss.
+    const std::string old_id = this->request_id_;
+    const bool old_target = this->target_;
+    this->request_id_ = request_id;
+    this->target_ = true;
+    this->publish_("REJECTED_FINISH_EXPIRED");
+    this->request_id_ = old_id;
+    this->target_ = old_target;
+    return;
+  }
   bool valid_id = !request_id.empty() && request_id.size() <= 48;
   for (const unsigned char ch : request_id) {
     if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||

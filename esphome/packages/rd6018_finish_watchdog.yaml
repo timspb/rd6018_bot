@@ -1,0 +1,140 @@
+# Edge-local nonrenewable FINISH exposure watchdog, separate from the 900 s
+# renewable managed lease. SOURCE ONLY until firmware/Modbus physical A/B
+# acceptance; never flash while CASE-002 or any monitored charge is active.
+#
+# The deadline counts from ARM (while direct R18 is independently OFF).
+# It is never extended by lease renewals, repeated ARM, HA reconnect or ticks.
+# Expiry latches ON-inhibit in the existing output owner and retries OFF at 1s.
+# This is a local *command deadline*, NOT an independent power disconnect:
+# a dead ESP or broken Modbus cannot guarantee physical R18 OFF.
+
+substitutions:
+  rd6018_finish_max_budget_ms: "7200000"  # firmware capability, not chemistry
+
+globals:
+  - id: rd6018_finish_watchdog_inflight
+    type: bool
+    restore_value: yes
+    initial_value: "false"
+  - id: rd6018_finish_watchdog_tripped
+    type: bool
+    restore_value: no
+    initial_value: "false"
+  - id: rd6018_finish_watchdog_armed
+    type: bool
+    restore_value: no
+    initial_value: "false"
+  - id: rd6018_finish_watchdog_start_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: "0"
+  - id: rd6018_finish_watchdog_budget_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: "0"
+  - id: rd6018_finish_watchdog_last_current_rx_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: "0"
+  - id: rd6018_finish_watchdog_seen_on
+    type: bool
+    restore_value: no
+    initial_value: "false"
+  - id: rd6018_finish_watchdog_generation
+    type: uint32_t
+    restore_value: no
+    initial_value: "0"
+  - id: rd6018_finish_watchdog_request_id
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+
+esphome:
+  on_boot:
+    priority: -99
+    then:
+      - lambda: |-
+          if (id(rd6018_finish_watchdog_inflight)) {
+            // Previous FINISH may have left Output energized when firmware
+            // rebooted; do not reconstruct an active timer after power loss.
+            id(rd6018_finish_watchdog_tripped) = true;
+            id(rd6018_output_public).set_finish_on_blocked(true);
+          }
+
+binary_sensor:
+  - platform: template
+    name: "Finish Watchdog Armed"
+    id: rd6018_finish_watchdog_armed_sensor
+    entity_category: diagnostic
+    lambda: |-
+      return id(rd6018_finish_watchdog_armed);
+  - platform: template
+    name: "Finish Watchdog Tripped"
+    id: rd6018_finish_watchdog_tripped_sensor
+    entity_category: diagnostic
+    device_class: problem
+    lambda: |-
+      return id(rd6018_finish_watchdog_tripped);
+
+sensor:
+  - platform: template
+    name: "Finish Watchdog Generation"
+    id: rd6018_finish_watchdog_generation_sensor
+    entity_category: diagnostic
+    accuracy_decimals: 0
+    update_interval: 1s
+    lambda: |-
+      return (float) id(rd6018_finish_watchdog_generation);
+  - platform: template
+    name: "Finish Watchdog Remaining"
+    id: rd6018_finish_watchdog_remaining_sensor
+    entity_category: diagnostic
+    unit_of_measurement: s
+    accuracy_decimals: 0
+    update_interval: 1s
+    lambda: |-
+      if (!id(rd6018_finish_watchdog_armed)) return 0.0f;
+      const uint32_t elapsed = (uint32_t) (millis() -
+        id(rd6018_finish_watchdog_start_ms));
+      const uint32_t budget = id(rd6018_finish_watchdog_budget_ms);
+      if (elapsed >= budget) return 0.0f;
+      return (budget - elapsed) / 1000.0f;
+
+text_sensor:
+  - platform: template
+    name: "Finish Watchdog Request"
+    id: rd6018_finish_watchdog_request_sensor
+    entity_category: diagnostic
+    update_interval: never
+
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          if (id(rd6018_finish_watchdog_armed)) {
+            // A post-arm direct Modbus R18=ON observation is mandatory for
+            // normal guarded CLEAR; stale/cached pre-arm state cannot count.
+            const uint32_t output_rx = id(rd6018_safety_last_output_rx_ms);
+            const uint32_t started = id(rd6018_finish_watchdog_start_ms);
+            if (id(rd6018_safety_output_on_readback) && output_rx != 0 &&
+                (uint32_t) (output_rx - started) < 0x80000000UL &&
+                (uint32_t) (millis() - output_rx) <=
+                  ${rd6018_safety_modbus_stale_ms}UL) {
+              id(rd6018_finish_watchdog_seen_on) = true;
+            }
+            const uint32_t elapsed = (uint32_t) (millis() -
+              id(rd6018_finish_watchdog_start_ms));
+            if (elapsed >= id(rd6018_finish_watchdog_budget_ms)) {
+              id(rd6018_finish_watchdog_armed) = false;
+              id(rd6018_finish_watchdog_tripped) = true;
+              id(rd6018_output_public).set_finish_on_blocked(true);
+              id(rd6018_finish_watchdog_generation)++;
+            }
+          }
+      - if:
+          condition:
+            lambda: |-
+              return id(rd6018_finish_watchdog_tripped);
+          then:
+            # Uses the existing Modbus OutputOwner; never another FC06 writer.
+            - switch.turn_off: rd6018_output_public

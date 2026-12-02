@@ -17,6 +17,10 @@ class OutputOwner : public switch_::Switch, public Component, public modbus::Mod
   float get_setup_priority() const override { return -20.0f; }
   void request(const std::string &request_id, bool enabled);
   void observe_readback(uint16_t value);
+  // Edge-local FINISH expiry; never changes the ordinary 900s managed lease.
+  // Blocks all subsequent physical ON writes until a fresh-OFF guarded clear.
+  void set_finish_on_blocked(bool blocked) { finish_on_blocked_ = blocked; }
+  bool finish_on_blocked() const { return finish_on_blocked_; }
   void write_state(bool state) override { this->request("switch", state); }
   void on_sent(std::span<const uint8_t> request_pdu) override;
   void on_not_sent(std::span<const uint8_t> request_pdu) override;
@@ -53,6 +57,7 @@ class OutputOwner : public switch_::Switch, public Component, public modbus::Mod
   bool target_{false};
   bool active_{false};
   bool sent_{false};
+  bool finish_on_blocked_{false};
   uint32_t write_sent_ms_{0};
   uint32_t read_sent_ms_{0};
   uint32_t send_generation_{0};

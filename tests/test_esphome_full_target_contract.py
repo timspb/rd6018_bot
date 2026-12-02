@@ -89,7 +89,8 @@ class EspHomeFullTargetContractTests(unittest.TestCase):
         self.assertIn("esphome/secrets.yaml", ignore)
 
     def test_canonical_release_matches_current_native_identity(self):
-        self.assertIn('version: "2.3-ha-canonical"', self.text)
+        self.assertIn('version: "2.4-finish-watchdog-candidate"', self.text)
+        self.assertIn('action: rd6018_finish_watchdog_arm',self.text)
         self.assertIn('min_version: "2026.9.1"', self.text)
         self.assertIn('name: "Firmware Canonical Release"', self.text)
         self.assertIn('action: rd6018_output_command', self.text)

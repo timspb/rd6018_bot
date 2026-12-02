@@ -8,6 +8,7 @@ from pathlib import Path
 FILES = (
     "rd6018.yaml",
     "packages/rd6018_safety_lease.yaml",
+    "packages/rd6018_finish_watchdog.yaml",
     "packages/rd6018_telemetry_v2.yaml",
     "packages/rd6018_intrinsic_safety.yaml",
     "packages/rd6018_live_adoption.yaml",
@@ -21,11 +22,16 @@ FILES = (
 def source_files(root: Path) -> dict[str, bytes]:
     files = {name: (root / name).read_bytes() for name in FILES}
     target = files["rd6018.yaml"].decode("utf-8")
-    for marker in ('version: "2.3-ha-canonical"', 'min_version: "2026.9.1"',
-                   'action: rd6018_output_command', 'path: components'):
+    for marker in ('version: "2.4-finish-watchdog-candidate"',
+                   'min_version: "2026.9.1"',
+                   'action: rd6018_output_command',
+                   'action: rd6018_finish_watchdog_arm',
+                   'action: rd6018_finish_watchdog_clear',
+                   'action: rd6018_finish_watchdog_recover',
+                   'path: components'):
         if marker not in target:
             raise ValueError(f"Canonical source missing {marker}")
-    for name in FILES[1:5]:
+    for name in FILES[1:6]:
         if f"!include {name}" not in target:
             raise ValueError(f"Unreferenced package: {name}")
     return files

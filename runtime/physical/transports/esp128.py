@@ -757,6 +757,20 @@ class ESPHomeTransport(ReadOnlyTransport):
         if not status_id or len(status_entities) != 1:
             raise RuntimeError("ESPHome Native Output contract unavailable: receipt status TextSensor absent")
 
+    async def get_finish_watchdog_native(self):
+        """Read only explicitly named edge FINISH Native sensor cohorts."""
+        from .esp128_finish_watchdog import read_finish_watchdog_native
+        return await read_finish_watchdog_native(self)
+
+    async def dispatch_finish_watchdog_action(
+        self, *, action: str, request_id: str, budget_ms: int | None = None,
+    ):
+        """One correlated FINISH arm/clear, called ONLY by the original port."""
+        from .esp128_finish_watchdog import execute_finish_watchdog_action
+        return await execute_finish_watchdog_action(
+            self,action=action,request_id=request_id,budget_ms=budget_ms,
+        )
+
     async def command_output_with_receipt(self, enabled: bool) -> OutputCommandReceipt:
         """Send one correlated static firmware action and await its subscribed receipt."""
         await self._ensure_state_subscription()

@@ -39,6 +39,7 @@ substitutions:
 
 packages:
   safety_lease: !include packages/rd6018_safety_lease.yaml
+  finish_watchdog: !include packages/rd6018_finish_watchdog.yaml
   telemetry_v2: !include packages/rd6018_telemetry_v2.yaml
   intrinsic_safety: !include packages/rd6018_intrinsic_safety.yaml
   live_adoption: !include packages/rd6018_live_adoption.yaml
@@ -56,7 +57,7 @@ esphome:
   name_add_mac_suffix: false
   project:
     name: "timspb.rd6018-pb-recovery-v2"
-    version: "2.3-ha-canonical"
+    version: "2.4-finish-watchdog-candidate"
 
 esp8266:
   board: esp01_1m
@@ -81,6 +82,114 @@ api:
       supports_response: none
       then:
         - lambda: id(rd6018_output_public).request(std::string(request_id.c_str()), enabled);
+    - action: rd6018_finish_watchdog_arm
+      variables:
+        request_id: string
+        budget_ms: int
+      supports_response: none
+      then:
+        - lambda: |-
+            const uint32_t now = millis();
+            if (request_id.empty() || request_id.size() > 48) return;
+            for (const unsigned char ch : request_id) {
+              if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+                    (ch >= '0' && ch <= '9') || ch == '_' || ch == '-')) return;
+            }
+            if (budget_ms < 10000 ||
+                (uint32_t) budget_ms > ${rd6018_finish_max_budget_ms}UL) return;
+            if (id(rd6018_finish_watchdog_armed) ||
+                id(rd6018_finish_watchdog_inflight) ||
+                id(rd6018_finish_watchdog_tripped)) return;
+            if (!id(rd6018_safety_managed_session) ||
+                id(rd6018_safety_autonomous_mode) ||
+                id(rd6018_safety_boot_quarantine) ||
+                id(rd6018_safety_lease_tripped) ||
+                id(rd6018_safety_output_on_readback)) return;
+            const uint32_t output_rx = id(rd6018_safety_last_output_rx_ms);
+            const uint32_t modbus_rx = id(rd6018_safety_last_modbus_rx_ms);
+            const uint32_t protection_rx = id(rd6018_safety_last_protection_rx_ms);
+            if (output_rx == 0 || modbus_rx == 0 || protection_rx == 0 ||
+                (uint32_t) (now - output_rx) > ${rd6018_safety_modbus_stale_ms}UL ||
+                (uint32_t) (now - modbus_rx) > ${rd6018_safety_modbus_stale_ms}UL ||
+                (uint32_t) (now - protection_rx) > ${rd6018_safety_modbus_stale_ms}UL)
+              return;
+            const uint16_t protection = id(rd6018_safety_protection_code);
+            if (protection != 0U && protection != 1U && protection != 2U) return;
+            // Store crash marker BEFORE permitting the first FINISH ON.
+            // Neither renewal nor a second request can extend this interval.
+            id(rd6018_finish_watchdog_inflight) = true;
+            id(rd6018_finish_watchdog_request_id) = std::string(request_id.c_str());
+            id(rd6018_finish_watchdog_start_ms) = now;
+            id(rd6018_finish_watchdog_budget_ms) = (uint32_t) budget_ms;
+            id(rd6018_finish_watchdog_seen_on) = false;
+            id(rd6018_finish_watchdog_armed) = true;
+            id(rd6018_finish_watchdog_generation)++;
+            id(rd6018_finish_watchdog_request_sensor).publish_state(
+              id(rd6018_finish_watchdog_request_id));
+    - action: rd6018_finish_watchdog_clear
+      variables:
+        request_id: string
+      supports_response: none
+      then:
+        - lambda: |-
+            const uint32_t now = millis();
+            if (!id(rd6018_finish_watchdog_armed) ||
+                !id(rd6018_finish_watchdog_seen_on) ||
+                id(rd6018_finish_watchdog_tripped) ||
+                !id(rd6018_finish_watchdog_inflight) ||
+                id(rd6018_finish_watchdog_request_id) !=
+                  std::string(request_id.c_str()) ||
+                id(rd6018_safety_output_on_readback)) return;
+            const uint32_t output_rx = id(rd6018_safety_last_output_rx_ms);
+            const uint32_t telemetry_rx = id(rd6018_safety_last_modbus_rx_ms);
+            if (output_rx == 0 || telemetry_rx == 0 ||
+                (uint32_t) (now - output_rx) > ${rd6018_safety_modbus_stale_ms}UL ||
+                (uint32_t) (now - telemetry_rx) > ${rd6018_safety_modbus_stale_ms}UL)
+              return;
+            if ((uint32_t) (now - id(rd6018_finish_watchdog_start_ms)) >=
+                id(rd6018_finish_watchdog_budget_ms)) return;
+            id(rd6018_finish_watchdog_armed) = false;
+            id(rd6018_finish_watchdog_inflight) = false;
+            id(rd6018_finish_watchdog_generation)++;
+            id(rd6018_output_public).set_finish_on_blocked(false);
+    - action: rd6018_finish_watchdog_recover
+      variables:
+        request_id: string
+      supports_response: none
+      then:
+        - lambda: |-
+            // Explicit post-trip operator recovery, never a heartbeat path.
+            // Managed lease must already be disarmed by its existing owner.
+            const uint32_t now = millis();
+            if (request_id.rfind("recovery-",0) != 0 ||
+                request_id.size() > 48 || request_id.size() < 12 ||
+                !id(rd6018_finish_watchdog_tripped) ||
+                !id(rd6018_finish_watchdog_inflight) ||
+                id(rd6018_finish_watchdog_armed) ||
+                id(rd6018_safety_managed_session) ||
+                id(rd6018_safety_autonomous_mode) ||
+                id(rd6018_safety_boot_quarantine) ||
+                id(rd6018_safety_output_on_readback)) return;
+            for (const unsigned char ch : request_id) {
+              if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+                    (ch >= '0' && ch <= '9') || ch == '_' || ch == '-')) return;
+            }
+            const uint32_t output_rx = id(rd6018_safety_last_output_rx_ms);
+            const uint32_t current_rx = id(rd6018_finish_watchdog_last_current_rx_ms);
+            const float current = id(rd6018_output_current_legacy).state;
+            if (output_rx == 0 || current_rx == 0 ||
+                (uint32_t) (now - output_rx) > ${rd6018_safety_modbus_stale_ms}UL ||
+                (uint32_t) (now - current_rx) > ${rd6018_safety_modbus_stale_ms}UL ||
+                isnan(current) || fabsf(current) > 0.03f) return;
+            // Deliberate recovery is not authority for another FINISH/ON.
+            // A future START needs a new, distinct watchdog ARM and all
+            // original managed Output admission evidence.
+            id(rd6018_finish_watchdog_tripped) = false;
+            id(rd6018_finish_watchdog_inflight) = false;
+            id(rd6018_finish_watchdog_generation)++;
+            id(rd6018_finish_watchdog_request_sensor).publish_state(
+              std::string(request_id.c_str()));
+            id(rd6018_output_public).set_finish_on_blocked(false);
 
 ota:
   - platform: esphome
@@ -148,6 +257,9 @@ sensor:
   - platform: modbus_controller
     id: rd6018_output_current_legacy
     name: "Output current"
+    on_value:
+      then:
+        - lambda: id(rd6018_finish_watchdog_last_current_rx_ms) = millis();
     device_class: current
     state_class: measurement
     unit_of_measurement: "A"
@@ -421,7 +533,7 @@ text_sensor:
     entity_category: diagnostic
     update_interval: 60s
     lambda: |-
-      return {"2.3-ha-canonical"};
+      return {"2.4-finish-watchdog-candidate"};
 
   - platform: template
     id: rd6018_output_command_status
