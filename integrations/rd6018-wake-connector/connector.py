@@ -25,22 +25,28 @@ EVENT_TYPES = frozenset({
     "charger.guard_fault", "charger.guard_state_unknown", "charger.service_down", "charger.service_recovered",
     "charger.heartbeat", "charger.start_confirmed", "charger.start_output_unconfirmed",
     "charger.telegram_unavailable", "charger.telegram_recovered",
+    "research.charge_signal_ceased", "research.charge_signal_resumed", "research.plateau_candidate",
 })
 SEVERITIES = frozenset({"info", "warning", "critical"})
 PAYLOAD_FIELDS = frozenset({
+    "research_epoch", "research_state", "research_plateau", "research_row_id",
+    "research_sample_at", "research_samples", "research_qin_ah", "research_source_win_wh",
+    "research_coverage_s", "research_current_slope_a_h",
     "stage", "control_mode", "fault_code", "voltage_v", "current_a", "battery_voltage_v",
-    "input_voltage_v", "configured_voltage_v", "configured_current_a",
-    "output_state", "temperature_internal_c", "temperature_external_c",
+    "input_voltage_v", "configured_voltage_v", "configured_current_a", "ovp_v",
+    "ocp_a", "output_state", "temperature_internal_c", "temperature_external_c",
     "freshness_s", "freshness_known", "guard_state", "service_state",
     "protection_code", "regulation_code", "autonomous_mode", "output_state_code",
     "guard_incident_at", "guard_incident_id", "program_active", "output_observed_at",
 })
-_TEXT_FIELDS = frozenset({"stage", "control_mode", "fault_code", "guard_state", "service_state",
+_TEXT_FIELDS = frozenset({"research_epoch", "research_state", "research_plateau","stage", "control_mode", "fault_code", "guard_state", "service_state",
                          "protection_code", "regulation_code", "output_state_code",
                          "guard_incident_at", "guard_incident_id"})
 _NUMBER_FIELDS = frozenset({
+    "research_row_id", "research_sample_at", "research_samples", "research_qin_ah",
+    "research_source_win_wh", "research_coverage_s", "research_current_slope_a_h",
     "voltage_v", "current_a", "battery_voltage_v", "input_voltage_v",
-    "configured_voltage_v", "configured_current_a",
+    "configured_voltage_v", "configured_current_a", "ovp_v", "ocp_a",
     "temperature_internal_c", "temperature_external_c", "freshness_s", "output_observed_at",
 })
 _BOOL_FIELDS = frozenset({"output_state", "freshness_known", "autonomous_mode", "program_active"})

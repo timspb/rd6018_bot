@@ -53,6 +53,8 @@ class ConnectorTests(unittest.TestCase):
             "charger.guard_state_unknown", "charger.service_down", "charger.service_recovered", "charger.heartbeat",
             "charger.start_confirmed", "charger.start_output_unconfirmed",
             "charger.telegram_unavailable", "charger.telegram_recovered",
+            "research.charge_signal_ceased", "research.charge_signal_resumed",
+            "research.plateau_candidate",
             }))
 
     def test_normalization_emits_rd6018_semantics_and_filters_payload(self):
