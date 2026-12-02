@@ -175,6 +175,13 @@ async def run_charge_session_tick(
                         after_monotonic=getattr(host,
                             "_recipe_analysis_after_monotonic",None),
                     )
+                    if getattr(host,"_model_finish_continuation_active",False) is True:
+                        from application.main_finish_continuation import (
+                            arm_existing_finish_watchdog,
+                        )
+                        # ARM is acknowledged BEFORE the original first SET/ON.
+                        # No implicit repeat if Native transport is uncertain.
+                        await arm_existing_finish_watchdog(host,recipe_binding)
                 elif active_step.step_index==0:
                     finish_progress=finish_owner.decide(
                         session=recipe_binding.session,
@@ -294,6 +301,23 @@ async def run_charge_session_tick(
                                  "terminal evidence was not persisted; "
                                  "capacity preparation is unqualified.",
                     }
+                from application.main_finish_continuation import (
+                    clear_existing_finish_watchdog_after_off,
+                )
+                try:
+                    watchdog_cleared=await clear_existing_finish_watchdog_after_off(
+                        host,recipe_binding)
+                except Exception:
+                    watchdog_cleared=False
+                    logger.exception("FINISH watchdog CLEAR uncertain after verified OFF")
+                # The physical FINISH OFF and canonical terminal CAS are done.
+                # A failed CLEAR must not unlock ON or trigger another START.
+                if not watchdog_cleared:
+                    completed_actions["log_event"]="FINISH_WATCHDOG_CLEAR_UNCONFIRMED"
+                    completed_actions["notify"]=(
+                        "FINISH Output OFF verified; edge watchdog CLEAR is "
+                        "unconfirmed. Future ON may remain inhibited. "
+                        "Explicit operator reconciliation required.")
                 host._model_finish_continuation_active=False
                 host._existing_recipe_execution_binding=None
                 host.last_update_time=time.time()

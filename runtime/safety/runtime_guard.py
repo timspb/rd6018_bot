@@ -471,6 +471,21 @@ class RuntimeSafetyGuard:
             return None
         return await reader()
 
+    async def get_finish_watchdog_native(self):
+        """Pass read-only FINISH Native callbacks through the existing adapter."""
+        reader = getattr(self.adapter, "get_finish_watchdog_native", None)
+        return await reader() if callable(reader) else None
+
+    async def dispatch_finish_watchdog_action(
+        self, *, action: str, request_id: str, budget_ms: int | None = None,
+    ):
+        """Original managed physical adapter is the only service dispatch."""
+        operation = getattr(self.adapter, "dispatch_finish_watchdog_action", None)
+        if not callable(operation):
+            return None
+        return await operation(
+            action=action, request_id=request_id, budget_ms=budget_ms)
+
     async def get_native_physical_autonomous_report(self):
         """Read-only delegation, never an active Safety guard inspection."""
         reader = getattr(self.adapter, "get_native_physical_autonomous_report", None)

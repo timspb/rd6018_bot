@@ -229,6 +229,8 @@ def commit_verified_main_off_to_finish(
             or not isfinite(observed_at_s)
             or observed_at_s<plan.started_at_s
             or plan.state_path.exists() or plan.journal_path.exists()
+            or getattr(host,"_model_finish_watchdog_attempted",False)
+            or getattr(host,"_model_finish_watchdog_armed",False)
             or getattr(host,"_existing_recipe_execution_binding",None) is not None):
         raise ValueError("main_to_finish_verified_off_handoff_invalid")
     owner=FinishExistingOwner(
@@ -254,6 +256,9 @@ def commit_verified_main_off_to_finish(
     host._model_finish_continuation=None
     host._model_finish_bound_plan=plan
     host._model_finish_off_pending=False
+    host._model_finish_watchdog_attempted=False
+    host._model_finish_watchdog_armed=False
+    host._model_finish_watchdog_request=None
     host._model_finish_continuation_active=True
     host._model_finish_main_off_witness=main_off_witness
     return binding
@@ -311,7 +316,91 @@ def finish_model_normal_terminal(
     )
 
 
+async def arm_existing_finish_watchdog(host, binding:ExistingRecipeBinding)->None:
+    """ARM original ESP edge timer exactly once before the FIRST FINISH SET/ON.
+
+    The same original ExecutionPort owns dispatch. An ambiguous timeout never
+    retries ARM or permits Output ON. Not a physical hard power disconnect.
+    """
+    from uuid import uuid4
+    from runtime.charge.programs.recipe_engine import RecipeStepStop
+    from runtime.safety.finish_watchdog_budget import (
+        reserve_finish_watchdog_ms, finish_watchdog_covers_endpoint_hold,
+    )
+    if (getattr(host,"_model_finish_continuation_active",False) is not True
+            or getattr(host,"_existing_recipe_execution_binding",None) is not binding
+            or getattr(host,"_model_finish_watchdog_attempted",False)
+            or binding.session.state.step is not None
+            or binding.session.state.pending is not None
+            or binding.session.restored_inactive):
+        raise RecipeStepStop("SAFETY_STOP")
+    owner=binding.manufacturer_finish_owner
+    plan=getattr(host,"_model_finish_bound_plan",None)
+    program=getattr(getattr(owner,"review",None),"program",None)
+    latency=getattr(owner,"physical_off_upper_s",None)
+    if (not isinstance(plan,ModelFinishContinuation)
+            or owner.session_id!=plan.trace_session_id
+            or program!=plan.review.program
+            or not finish_watchdog_covers_endpoint_hold(
+                program,qualified_through_off_upper_s=latency)):
+        raise RecipeStepStop("LIMIT_STOP")
+    budget=reserve_finish_watchdog_ms(
+        program,qualified_through_off_upper_s=latency)
+    operation=getattr(binding.port,"execute_model_finish_watchdog_action",None)
+    if not callable(operation) or budget is None:
+        raise RecipeStepStop("SAFETY_STOP")
+    request_id="finish-"+uuid4().hex
+    # Mark attempted BEFORE any awaited I/O. No blind resend after uncertainty.
+    host._model_finish_watchdog_attempted=True
+    host._model_finish_watchdog_request=request_id
+    receipt=await operation(action="arm",request_id=request_id,budget_ms=budget)
+    if (not isinstance(receipt,dict)
+            or receipt.get("armed") is not True
+            or receipt.get("tripped") is not False
+            or receipt.get("request_id")!=request_id
+            or type(receipt.get("remaining_s")) not in (int,float)
+            or not 0<receipt["remaining_s"]<=budget/1000):
+        raise RecipeStepStop("SAFETY_STOP")
+    host._model_finish_watchdog_armed=True
+
+
+async def clear_existing_finish_watchdog_after_off(host,binding:ExistingRecipeBinding)->bool:
+    """Clear once only after the SAME session has both verified terminal OFFs.
+
+    If CLEAR is uncertain, finished charging remains physically OFF and the
+    edge may keep its ON inhibition; never re-arm or retry the command.
+    """
+    if (getattr(host,"_model_finish_watchdog_armed",False) is not True
+            or getattr(host,"_existing_recipe_execution_binding",None) is not binding
+            or not binding.session.state.completed
+            or binding.session.state.pending is not None):
+        return False
+    owner=binding.manufacturer_finish_owner
+    request_id=getattr(host,"_model_finish_watchdog_request",None)
+    if (not isinstance(request_id,str) or not request_id.startswith("finish-")
+            or getattr(owner,"endpoint_off_verified",False) is not True
+            or not isinstance(getattr(owner,"endpoint_off_witness_reference",None),str)
+            or not isinstance(getattr(owner,"terminal_off_witness_reference",None),str)
+            or owner.endpoint_off_witness_reference==owner.terminal_off_witness_reference):
+        return False
+    operation=getattr(binding.port,"execute_model_finish_watchdog_action",None)
+    if not callable(operation):
+        return False
+    # No retry if ambiguous or reconnect. Hardware's latch remains its owner.
+    receipt=await operation(action="clear",request_id=request_id)
+    cleared=(isinstance(receipt,dict) and receipt.get("armed") is False
+             and receipt.get("tripped") is False
+             and receipt.get("request_id")==request_id
+             and receipt.get("remaining_s")==0)
+    if cleared:
+        host._model_finish_watchdog_armed=False
+        host._model_finish_watchdog_attempted=False
+    return cleared
+
+
 __all__=[
+    "arm_existing_finish_watchdog",
+    "clear_existing_finish_watchdog_after_off",
     "ModelFinishContinuation","prepare_main_finish_continuation",
     "prepare_start_main_finish","request_main_finish_off",
     "commit_verified_main_off_to_finish","finish_model_normal_terminal",

@@ -61,6 +61,16 @@ class IntegratedMainFinishOwnerTests(IsolatedAsyncioTestCase):
                 "evidence_reference":"physical-edge:virtual-hard-limit",
             })
 
+        self.edge_actions=[]
+        async def fake_edge_action(*,action,request_id,budget_ms=None):
+            self.edge_actions.append((action,request_id,budget_ms))
+            return {
+                "armed":action=="arm","tripped":False,
+                "request_id":request_id,
+                "remaining_s":(budget_ms/1000 if action=="arm" else 0.),
+            }
+        self.fixture.port.execute_model_finish_watchdog_action=fake_edge_action
+
     async def test_one_trace_main_off_to_native_model_finish_full_execution(self):
         actions={}
         self.assertTrue(request_main_finish_off(
@@ -105,6 +115,8 @@ class IntegratedMainFinishOwnerTests(IsolatedAsyncioTestCase):
         self.assertEqual(await self.fixture.tick(
             100.,0.,native=self.fixture.off_native()),{})
         self.assertEqual(self.fixture.port.actions,[("enable",14.)])
+        self.assertEqual([x[0] for x in self.edge_actions],["arm"])
+        self.assertTrue(self.host._model_finish_watchdog_armed)
         for at in (110.,170.,230.,290.,350.,400.):
             self.assertEqual(await self.fixture.tick(
                 at,.2,native=self.fixture.on_native(.2)),{})
@@ -124,6 +136,9 @@ class IntegratedMainFinishOwnerTests(IsolatedAsyncioTestCase):
         self.assertEqual(self.host.current_stage,self.host.STAGE_DONE)
         self.assertIsNone(self.host._existing_recipe_execution_binding)
         self.assertEqual(off_count[0],2)
+        self.assertEqual([x[0] for x in self.edge_actions],["arm","clear"])
+        self.assertEqual(self.edge_actions[0][1],self.edge_actions[1][1])
+        self.assertFalse(self.host._model_finish_watchdog_armed)
         self.assertTrue(binding.manufacturer_finish_owner.
                         terminal_off_witness_reference.endswith("-2"))
         self.fixture.stop.assert_not_called()
@@ -165,6 +180,17 @@ class IntegratedMainFinishOwnerTests(IsolatedAsyncioTestCase):
                 through_off_upper_s=15.,
                 physical_containment_proven=True,
                 evidence_reference="physical-edge:virtual-hard-limit"))
+        async def physical_virtual_edge_action(*,action,request_id,budget_ms=None):
+            # Real original ExecutionPort, virtual ESP service response only.
+            self.edge_actions.append((action,request_id,budget_ms))
+            if action=="arm":
+                self.assertEqual(esp.rd.fc03(18)[0],0)  # ARM before first ON
+            elif action=="clear":
+                self.assertEqual(esp.rd.fc03(18)[0],0)  # verified terminal OFF
+            return {"armed":action=="arm","tripped":False,
+                    "request_id":request_id,
+                    "remaining_s":budget_ms/1000 if action=="arm" else 0.}
+        port.execute_model_finish_watchdog_action=physical_virtual_edge_action
         self.fixture.port=port
         self.fixture.esp=esp
         actions={}
@@ -199,6 +225,7 @@ class IntegratedMainFinishOwnerTests(IsolatedAsyncioTestCase):
         self.assertEqual(first,{})
         self.assertTrue(esp.rd.fc03(18)[0])
         self.assertEqual(esp.rd.writes,[(18,0),(8,1400),(9,50),(18,1)])
+        self.assertEqual([x[0] for x in self.edge_actions],["arm"])
         for at in (110.,170.,230.,290.,350.,400.):
             self.assertEqual(await self.fixture.tick(
                 at,.2,native=self.fixture.on_native(.2)),{})
@@ -228,6 +255,8 @@ class IntegratedMainFinishOwnerTests(IsolatedAsyncioTestCase):
         self.assertEqual(esp.rd.writes,[(18,0),(8,1400),(9,50),(18,1),(18,0),(18,0)])
         self.assertFalse(esp.rd.fc03(18)[0])
         self.assertEqual(self.host.current_stage,self.host.STAGE_DONE)
+        self.assertEqual([x[0] for x in self.edge_actions],["arm","clear"])
+        self.assertEqual(self.edge_actions[0][1],self.edge_actions[1][1])
         self.assertTrue(binding.manufacturer_finish_owner.
                         terminal_off_witness_reference.startswith(
                             "execution-port-off:"))
@@ -235,6 +264,35 @@ class IntegratedMainFinishOwnerTests(IsolatedAsyncioTestCase):
         self.assertEqual(
             saved.call_args.kwargs["witness"],
             binding.manufacturer_finish_owner.terminal_off_witness_reference)
+
+    async def test_unconfirmed_arm_never_enables_output_or_retries(self):
+        actions={}
+        self.assertTrue(request_main_finish_off(
+            self.host,actions=actions,now=99.,
+            voltage=14.,current=.2,ah=1.))
+        self.fixture.port.output=False
+        binding=commit_verified_main_off_to_finish(
+            self.host,port=self.fixture.port,
+            main_off_witness="execution-port-off:virtual-main-r18",
+            observed_at_s=99.5)
+        self.fixture.binding=binding
+        attempts=[]
+        async def uncertain_arm(*,action,request_id,budget_ms=None):
+            attempts.append((action,request_id,budget_ms))
+            return None  # Native transport disconnected / no post-command ACK.
+        self.fixture.port.execute_model_finish_watchdog_action=uncertain_arm
+        rejected=await self.fixture.tick(
+            100.,0.,native=self.fixture.off_native())
+        self.assertTrue(rejected["turn_off"])
+        self.assertIn("SAFETY_STOP",rejected["log_event"])
+        self.assertFalse(self.fixture.port.output)
+        self.assertEqual(self.fixture.port.actions,[])
+        self.assertEqual(len(attempts),1)
+        again=await self.fixture.tick(
+            102.,0.,native=self.fixture.off_native())
+        self.assertTrue(again["turn_off"])
+        self.assertEqual(len(attempts),1)
+        self.assertFalse(self.fixture.path.exists())
 
     async def test_first_finish_set_stops_when_physical_bound_disappears(self):
         actions={}

@@ -196,6 +196,23 @@ class HassClient:
         reader = getattr(self._physical_backend, "get_physical_current_report", None)
         return await reader() if callable(reader) else None
 
+    async def get_finish_watchdog_native(self):
+        """Read edge FINISH state only from the actual ESPDirect backend."""
+        from runtime.physical.connectors.esp_direct import ESPDirectConnector
+        if not isinstance(self._physical_backend, ESPDirectConnector):
+            return None
+        return await self._physical_backend.get_finish_watchdog_native()
+
+    async def dispatch_finish_watchdog_action(
+        self, *, action: str, request_id: str, budget_ms: int | None = None,
+    ):
+        """Forward a FINISH action via the original connector, never HA REST."""
+        from runtime.physical.connectors.esp_direct import ESPDirectConnector
+        if not isinstance(self._physical_backend, ESPDirectConnector):
+            return None
+        return await self._physical_backend.dispatch_finish_watchdog_action(
+            action=action, request_id=request_id, budget_ms=budget_ms)
+
     async def get_native_physical_autonomous_report(self) -> Tuple[Any, Dict[str, Any]] | None:
         """Native edge mode is authoritative; HA REST is never a fallback."""
         from runtime.physical.connectors.esp_direct import ESPDirectConnector

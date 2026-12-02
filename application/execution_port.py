@@ -129,6 +129,31 @@ class ExecutionPort:
             return None
         return await reader()
 
+    async def read_model_finish_watchdog(self):
+        """Read edge FINISH state through the existing managed Safety owner."""
+        reader = getattr(self._execution_owner, "get_finish_watchdog_native", None)
+        return await reader() if callable(reader) else None
+
+    @_serialized_normal_execution
+    async def execute_model_finish_watchdog_action(
+        self, *, action: str, request_id: str, budget_ms: int | None = None,
+    ):
+        """Serialize FINISH ARM/CLEAR with the original output command owner.
+
+        Caller must be the same active charge session; this method grants
+        neither START nor a physical hard-disconnect guarantee.
+        """
+        if action not in ("arm", "clear"):
+            return None
+        if self._recovery_quarantined():
+            return None
+        operation = getattr(self._execution_owner,
+                            "dispatch_finish_watchdog_action", None)
+        if not callable(operation):
+            return None
+        return await operation(
+            action=action, request_id=request_id, budget_ms=budget_ms)
+
     @property
     def guarded_restore_activated_off(self) -> bool:
         return self._guarded_restore_activated_off

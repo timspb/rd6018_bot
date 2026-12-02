@@ -45,6 +45,17 @@ class ESPDirectConnector(IndependentPhysicalConnector):
     async def get_physical_autonomous_report(self) -> tuple[Any, dict[str, Any]]:
         return await self.transport.get_physical_autonomous_report()
 
+    async def get_finish_watchdog_native(self):
+        """Existing ESP transport's read-only edge FINISH state."""
+        return await self.transport.get_finish_watchdog_native()
+
+    async def dispatch_finish_watchdog_action(
+        self, *, action: str, request_id: str, budget_ms: int | None = None,
+    ):
+        """Delegate to the original ESP Native connector, never a new writer."""
+        return await self.transport.dispatch_finish_watchdog_action(
+            action=action, request_id=request_id, budget_ms=budget_ms)
+
     def get_post_on_native_phase(self, receipt: Any) -> dict[str, Any]:
         """Read cached callbacks from this connector's existing Native client."""
         return self.transport.get_post_on_native_phase(receipt)
