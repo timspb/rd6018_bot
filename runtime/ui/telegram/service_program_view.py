@@ -199,6 +199,15 @@ def format_charge_trace_history(battery_id: str, rows) -> str:
                 details.append(f"{key}: {value:.2f} {unit}")
         if details:
             lines.append("Последний образец: "+"; ".join(details))
+        cv_points=item.get("cv_reported_on_sample_count")
+        if type(cv_points) is int and 0 <= cv_points <= count:
+            lines.append(
+                f"Архивных точек с признаком CV и Output ON: {cv_points}. "
+                "Это не независимая квалификация Native CV."
+            )
+        peak_temp=item.get("max_observed_temp_c")
+        if type(peak_temp) in (float,int) and isfinite(peak_temp):
+            lines.append(f"Максимальная зарегистрированная T: {peak_temp:.1f} °C")
         if item.get("last_output_on") is True:
             lines.append("В последнем образце Output был ON; это НЕ текущее состояние.")
     lines.append(

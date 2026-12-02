@@ -24,7 +24,9 @@ async def latest_trace_sessions_for_battery(
         cursor=await conn.execute(
             "SELECT session_id, battery_id, MIN(started_at), "
             "MAX(timestamp_s), COUNT(*), "
-            "SUM(CASE WHEN output_on=1 THEN 1 ELSE 0 END) "
+            "SUM(CASE WHEN output_on=1 THEN 1 ELSE 0 END), "
+            "SUM(CASE WHEN output_on=1 AND is_cv=1 THEN 1 ELSE 0 END), "
+            "MAX(temp_c) "
             "FROM recovery_trace_points WHERE battery_id=? "
             "GROUP BY session_id ORDER BY MAX(timestamp_s) DESC LIMIT ?",
             (battery_id,limit))
@@ -36,7 +38,8 @@ async def latest_trace_sessions_for_battery(
 
     result=[]
     for row in grouped:
-        session_id, owner, started, last_at, count, on_samples=tuple(row)
+        (session_id, owner, started, last_at, count, on_samples,
+         cv_samples, max_temp_c) = tuple(row)
         if (owner!=battery_id or not isinstance(session_id,str)
                 or not session_id
                 or type(count) is not int or count<1
@@ -73,6 +76,8 @@ async def latest_trace_sessions_for_battery(
             last_output_on=(bool(output_on) if output_on in (0,1)
                             and type(output_on) is int else None),
             on_sample_count=int(on_samples or 0),
+            cv_reported_on_sample_count=int(cv_samples or 0),
+            max_observed_temp_c=number(max_temp_c),
         ))
     return result
 

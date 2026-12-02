@@ -54,6 +54,12 @@ class ChargeTraceHistoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(all_a),2)
         self.assertEqual(all_a[1]["sample_count"],2)
         self.assertEqual(all_a[1]["last_voltage_v"],14.7)
+        self.assertEqual(all_a[1]["cv_reported_on_sample_count"],2)
+        self.assertEqual(all_a[1]["max_observed_temp_c"],23.)
+        self.assertIn("не независимая квалификация Native CV",
+                      format_charge_trace_history("battery-a",all_a))
+        self.assertIn("Максимальная зарегистрированная T: 23.0",
+                      format_charge_trace_history("battery-a",all_a))
         self.assertNotIn("battery-b",format_charge_trace_history(
             "battery-a",all_a))
         self.assertIn("14.70",format_charge_trace_history(
