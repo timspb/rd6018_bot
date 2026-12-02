@@ -54,6 +54,7 @@ class RelaxationInput:
     temp_c: float | None
     source_age_s: float
     run_key: str
+    post_normal_done: bool = False
 
 
 def qualify(
@@ -69,7 +70,8 @@ def qualify(
     chemistry = str(profile or "").upper()
     if chemistry not in ALLOWED_PROFILES or stage != safe_wait_stage:
         return None
-    if continuation not in {"MAIN", "DONE"} or not session_id:
+    if (continuation not in {"MAIN", "DONE"} or not session_id
+            or (stage == "Done" and continuation != "DONE")):
         return None
     epoch = _finite(safe_wait_epoch_s)
     now = _finite(observed_at_s)
@@ -100,6 +102,7 @@ def qualify(
         profile=chemistry, safe_wait_epoch_s=epoch, continuation=continuation,
         observed_at_s=now, voltage_v=voltage, current_a=current,
         temp_c=temp, source_age_s=float(meta["battery_voltage"]["age_s"]), run_key=key,
+        post_normal_done=(stage == "Done" and safe_wait_stage == "Done"),
     )
 
 
@@ -210,6 +213,23 @@ class VoltageRelaxationRecorder:
                 "WHERE run_key=? ORDER BY segment DESC LIMIT 1", (sample.run_key,),
             )
             last = await cursor.fetchone()
+            if (sample.post_normal_done is True and last is not None
+                    and (last[2] != "active"
+                         or not (0 <= sample.observed_at_s - float(last[1])
+                                 <= MAX_CONTINUOUS_GAP_S))):
+                # A physically witnessed NORMAL OFF identifies ONE passive
+                # postcharge interval only. Once a later ON, gap, or stale
+                # observation closed it, never resume that prior battery's
+                # REST identity after a possible physical battery exchange.
+                # This fence survives worker restart in the existing journal.
+                if last[2] == "active":
+                    await db.execute(
+                        "UPDATE voltage_relaxation_runs SET status='closed' "
+                        "WHERE run_key=? AND segment=?",
+                        (sample.run_key, int(last[0])),
+                    )
+                    await db.commit()
+                return None
             if (last is not None and last[2] == "active"
                     and 0 <= sample.observed_at_s - float(last[1]) <= MAX_CONTINUOUS_GAP_S):
                 self._active = (sample.run_key, int(last[0]))

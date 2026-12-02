@@ -47,6 +47,9 @@ class QualificationTests(unittest.TestCase):
 
     def test_no_mix_recording(self):
         self.assertIsNone(qualify(**context(stage="Mix Mode")))
+        done = context(stage="Done", next_stage="MAIN")
+        done["safe_wait_stage"] = "Done"
+        self.assertIsNone(qualify(**done))
 
     def test_output_on_unknown_rejected(self):
         for output in ("on", "unavailable", None, "1"):
@@ -212,6 +215,21 @@ class RecorderTests(unittest.IsolatedAsyncioTestCase):
         second = await restarted.observe(self.db, **context(now=1060))
         self.assertEqual(second["segment"], 1)
         self.assertEqual(second["samples"], 2)
+
+    async def test_done_rest_cannot_resume_after_long_gap_or_worker_restart(self):
+        params = context(stage="Done", now=1000)
+        params["safe_wait_stage"] = "Done"
+        first = await self.recorder.observe(self.db, **params)
+        self.assertEqual(first["samples"], 1)
+        restarted = VoltageRelaxationRecorder()
+        params["observed_at_s"] = 1600
+        self.assertIsNone(await restarted.observe(self.db, **params))
+        another = VoltageRelaxationRecorder()
+        params["observed_at_s"] = 1660
+        self.assertIsNone(await another.observe(self.db, **params))
+        runs = await self.runs()
+        self.assertEqual(len(runs), 1)
+        self.assertEqual(runs[0][1], "closed")
 
     async def test_restart_after_gap_closes_and_forks(self):
         await self.observe()

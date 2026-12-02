@@ -180,10 +180,14 @@ class CollectorTests(unittest.IsolatedAsyncioTestCase):
             self.db, ha, now_s=10180))["status"], "no_fresh_off_evidence")
         ha.get_all_live.return_value = canonical_live()
         result = await self.collector.poll(self.db, ha, now_s=10240)
-        self.assertEqual(result["status"], "sample_written")
+        self.assertEqual(result["status"], "no_fresh_off_evidence")
         cur = await self.db.execute(
             "SELECT COUNT(*) FROM voltage_relaxation_runs")
-        self.assertEqual((await cur.fetchone())[0], 2)
+        self.assertEqual((await cur.fetchone())[0], 1)
+        # Restart cannot resurrect a known-interrupted old battery identity.
+        restarted = PassiveCollector(session_file=self.path)
+        self.assertEqual((await restarted.poll(
+            self.db, ha, now_s=10300))["status"], "no_fresh_off_evidence")
         self.assertEqual((await self.collector.poll(
             self.db, ha, now_s=14001))["status"], "no_eligible_safe_wait")
 
