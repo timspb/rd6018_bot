@@ -19,6 +19,7 @@ async def qualify_recorded_postcharge_rest(
     model_rest_method_reference: str,
     minimum_rest_s: float,
     maximum_battery_temp_span_c: float,
+    maximum_reported_rest_current_a: float,
     isolation_review: Callable,
 ) -> ReviewedPostChargeRest | None:
     """Return original positive D18 review, or no completion evidence.
@@ -37,6 +38,9 @@ async def qualify_recorded_postcharge_rest(
             or len(set(references)) != 4
             or any(type(x) not in (int,float) or not isfinite(x) or x<=0
                    for x in (minimum_rest_s,maximum_battery_temp_span_c))
+            or type(maximum_reported_rest_current_a) not in (int,float)
+            or not isfinite(maximum_reported_rest_current_a)
+            or not 0<=maximum_reported_rest_current_a<=.03
             or not callable(isolation_review)):
         return None
 
@@ -72,7 +76,7 @@ async def qualify_recorded_postcharge_rest(
     for stamp,elapsed,voltage,current,temp,age in samples:
         values=(stamp,elapsed,voltage,current,temp,age)
         if (any(type(x) not in (int,float) or not isfinite(x) for x in values)
-                or voltage<=0 or abs(current)>0.01 or age<0
+                or voltage<=0 or abs(current)>maximum_reported_rest_current_a or age<0
                 or abs((stamp-start)-elapsed)>1e-3
                 or stamp<start or stamp>last):
             return None

@@ -34,6 +34,7 @@ class ModelRestCompletionTests(unittest.IsolatedAsyncioTestCase):
             model_rest_method_reference="manufacturer:rest:edition",
             minimum_rest_s=3600.,
             maximum_battery_temp_span_c=1.,
+            maximum_reported_rest_current_a=.01,
             isolation_review=self.isolation,
         )
 
