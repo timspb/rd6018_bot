@@ -10,7 +10,7 @@ VENV="${ESPHOME_VENV:-$ESPHOME_DIR/.venv}"
 PYTHON="${PYTHON:-python3.12}"
 ESPHOME_VERSION="${ESPHOME_VERSION:-2026.9.1}"
 DIST_DIR="${ESPHOME_DIST:-$ESPHOME_DIR/dist}"
-OUT="$DIST_DIR/rd6018-controller-2.3-ha-canonical.bin"
+OUT="$DIST_DIR/rd6018-controller-2.4-finish-watchdog-candidate.bin"
 CREATED_EXAMPLE_SECRETS=0
 
 cleanup() {
