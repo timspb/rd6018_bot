@@ -55,6 +55,41 @@ class SessionTests(unittest.TestCase):
     def test_idle_never_eligible(self):
         self.assertIsNone(validated_session(document(stage="Idle"), file_mtime_s=9999, observed_at_s=10000))
 
+    def test_done_requires_same_session_post_native_off_receipt(self):
+        done = document(stage="Done")
+        done.update(completion_kind="terminal", output_intent="off",
+                    terminal_session_id="s42", saved_at=9990.)
+        self.assertIsNone(validated_session(done, file_mtime_s=10000,
+                                             observed_at_s=10001))
+        done["normal_terminal_off_observed_v1"] = {
+            "version": 1, "session_id": "s42", "battery_id": "test-battery",
+            "source": "execution_port_native_r18_off",
+            "off_witness": "execution-port-off:simulated",
+            "observed_at_s": 10000.,
+            "model_full_charge_qualified": False,
+            "postcharge_rest_qualified": False,
+            "authorizes_next_stage": False,
+        }
+        accepted = validated_session(done, file_mtime_s=10000,
+                                     observed_at_s=10650)
+        self.assertEqual(accepted["stage"], "Done")
+        self.assertEqual(accepted["safe_wait_epoch_s"], 10000.)
+        self.assertEqual(accepted["continuation"], "DONE")
+        self.assertIsNone(validated_session(done, file_mtime_s=10000,
+                                              observed_at_s=14001))
+        for mutation in (
+            {"terminal_session_id": "s-other"},
+            {"completion_kind": "storage"}, {"output_intent": "on"},
+            {"v2_battery_id": "foreign"},
+            {"normal_terminal_off_observed_v1": {
+                **done["normal_terminal_off_observed_v1"],
+                "postcharge_rest_qualified": True}},
+        ):
+            with self.subTest(mutation=mutation):
+                self.assertIsNone(validated_session(
+                    {**done, **mutation}, file_mtime_s=10000,
+                    observed_at_s=10030))
+
     def test_stale_or_future_session_file_rejected(self):
         d = document()
         self.assertIsNone(validated_session(d, file_mtime_s=9000, observed_at_s=10000))
@@ -111,6 +146,46 @@ class CollectorTests(unittest.IsolatedAsyncioTestCase):
         result = await self.collector.poll(self.db, ha, now_s=10000)
         self.assertEqual(result["status"], "sample_written")
         self.assertEqual(await self.count(), 1)
+
+    async def test_normal_done_collects_only_after_confirmed_off(self):
+        done = document(stage="Done")
+        done.update(completion_kind="terminal", output_intent="off",
+                    terminal_session_id="s42", saved_at=9990.)
+        self.path.write_text(json.dumps(done))
+        os.utime(self.path, (10000, 10000))
+        ha = AsyncMock()
+        ha.get_all_live.return_value = canonical_live()
+        first = await self.collector.poll(self.db, ha, now_s=10010)
+        self.assertEqual(first["status"], "no_eligible_safe_wait")
+        ha.get_all_live.assert_not_awaited()
+        done["normal_terminal_off_observed_v1"] = {
+            "version": 1, "session_id": "s42", "battery_id": "test-battery",
+            "source": "execution_port_native_r18_off",
+            "off_witness": "execution-port-off:simulated",
+            "observed_at_s": 10000.,
+            "model_full_charge_qualified": False,
+            "postcharge_rest_qualified": False,
+            "authorizes_next_stage": False,
+        }
+        self.path.write_text(json.dumps(done))
+        os.utime(self.path, (10000, 10000))
+        result = await self.collector.poll(self.db, ha, now_s=10060)
+        self.assertEqual(result["status"], "sample_written")
+        self.assertEqual(await self.count(), 1)
+        result = await self.collector.poll(self.db, ha, now_s=10120)
+        self.assertEqual(result["status"], "sample_written")
+        self.assertEqual(await self.count(), 2)
+        ha.get_all_live.return_value = canonical_live(output="on")
+        self.assertEqual((await self.collector.poll(
+            self.db, ha, now_s=10180))["status"], "no_fresh_off_evidence")
+        ha.get_all_live.return_value = canonical_live()
+        result = await self.collector.poll(self.db, ha, now_s=10240)
+        self.assertEqual(result["status"], "sample_written")
+        cur = await self.db.execute(
+            "SELECT COUNT(*) FROM voltage_relaxation_runs")
+        self.assertEqual((await cur.fetchone())[0], 2)
+        self.assertEqual((await self.collector.poll(
+            self.db, ha, now_s=14001))["status"], "no_eligible_safe_wait")
 
     async def test_unknown_output_refuses_sample(self):
         self.path.write_text(json.dumps(document()))

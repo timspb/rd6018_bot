@@ -106,6 +106,16 @@ class WindowTests(unittest.TestCase):
         self.assertAlmostEqual(report["relax_15_60"]["estimated_drop_mv"], 45, places=2)
         self.assertAlmostEqual(report["slope_magnitude_ratio"], 1, places=3)
 
+    def test_verified_off_epoch_prevents_late_first_sample_from_relabeling_rest(self):
+        points = [(1500+t, 13.4-.001*(t/60)) for t in range(0,3601,60)]
+        # First observation is 500 s AFTER the trusted physical OFF.
+        # It must not be used as if it were the initial t=0 sample.
+        unanchored = calculate_signature(points)
+        anchored = calculate_signature(points, origin_s=1000.)
+        self.assertEqual(unanchored["relax_5_15"]["status"], "measured")
+        self.assertEqual(anchored["relax_5_15"]["status"], "insufficient_data")
+        self.assertEqual(anchored["relax_15_60"]["status"], "measured")
+
     def test_early_return_does_not_invent_60m_window(self):
         points = [(1000+t, 13.2 - .002*(t/60)) for t in range(0, 901, 60)]
         report = calculate_signature(points)

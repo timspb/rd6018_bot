@@ -29,6 +29,61 @@ INTERVAL_S = 30.0
 MAX_SESSION_FILE_AGE_S = 600.0
 SAFE_WAIT_STAGE = "Безопасное ожидание"
 PROFILE_NAMES = frozenset(("Ca/Ca", "EFB"))
+# A terminal session may no longer be updated after the single owner has
+# finished. Bound the observer by the actual witnessed OFF epoch, never by
+# a phantom refreshed session mtime or a persisted terminal intent.
+MAX_POST_NORMAL_OBSERVATION_S = 3900.0
+POST_NORMAL_RECEIPT_KEY = "normal_terminal_off_observed_v1"
+
+
+def validated_post_normal_session(
+    document: Any, *, file_mtime_s: float, observed_at_s: float
+) -> dict[str, Any] | None:
+    """Require the committed Native OFF receipt of the SAME normal session."""
+    if (not isinstance(document, Mapping) or document.get("stage") != "Done"
+            or document.get("profile") not in PROFILE_NAMES
+            or document.get("completion_kind") != "terminal"
+            or document.get("output_intent") != "off"
+            or not isinstance(document.get("v2_trace_session_id"), str)
+            or not document["v2_trace_session_id"]
+            or not isinstance(document.get("v2_battery_id"), str)
+            or not document["v2_battery_id"]
+            or document.get("terminal_session_id") !=
+               document["v2_trace_session_id"]):
+        return None
+    receipt = document.get(POST_NORMAL_RECEIPT_KEY)
+    if (not isinstance(receipt, Mapping) or receipt.get("version") != 1
+            or receipt.get("source") != "execution_port_native_r18_off"
+            or receipt.get("session_id") != document["v2_trace_session_id"]
+            or receipt.get("battery_id") != document["v2_battery_id"]
+            or not isinstance(receipt.get("off_witness"), str)
+            or not receipt["off_witness"].startswith("execution-port-off:")
+            or receipt.get("model_full_charge_qualified") is not False
+            or receipt.get("postcharge_rest_qualified") is not False
+            or receipt.get("authorizes_next_stage") is not False):
+        return None
+    try:
+        off = float(receipt["observed_at_s"])
+        saved = float(document["saved_at"])
+        modified = float(file_mtime_s)
+        now = float(observed_at_s)
+    except (ValueError, TypeError, OverflowError, KeyError):
+        return None
+    from math import isfinite
+    if (any(not isfinite(value) for value in (off, saved, modified, now))
+            or not 0 < saved <= off <= modified + 2.0
+            or off - saved > 600.0
+            or not 0 <= now - off <= MAX_POST_NORMAL_OBSERVATION_S
+            or modified > now + 2.0):
+        return None
+    return {
+        "stage": "Done",
+        "session_id": document["v2_trace_session_id"],
+        "battery_id": document["v2_battery_id"],
+        "profile": document["profile"],
+        "safe_wait_epoch_s": off,
+        "continuation": "DONE",
+    }
 
 
 def validated_session(
@@ -39,6 +94,10 @@ def validated_session(
     A missing/stale/corrupt file means no authoritative stage and NO sample.
     The observer does not guess stage from voltage or an absent session file.
     """
+    if isinstance(document, Mapping) and document.get("stage") == "Done":
+        return validated_post_normal_session(
+            document, file_mtime_s=file_mtime_s, observed_at_s=observed_at_s,
+        )
     if not isinstance(document, Mapping) or not (
         0 <= observed_at_s - file_mtime_s <= MAX_SESSION_FILE_AGE_S
     ):
@@ -107,7 +166,8 @@ class PassiveCollector:
             )
             return {"status": "telemetry_unavailable"}
         result = await self.recorder.observe(
-            db, live=live, stage=state["stage"], safe_wait_stage=SAFE_WAIT_STAGE,
+            db, live=live, stage=state["stage"],
+            safe_wait_stage=state["stage"] if state["stage"] == "Done" else SAFE_WAIT_STAGE,
             session_id=state["session_id"], battery_id=state["battery_id"],
             profile=state["profile"], safe_wait_epoch_s=state["safe_wait_epoch_s"],
             continuation=state["continuation"], observed_at_s=now_s,

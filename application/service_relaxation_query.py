@@ -9,8 +9,9 @@ from dataclasses import dataclass
 import json
 from math import isfinite
 import sqlite3
-
-from database import get_db
+from pathlib import Path
+import aiosqlite
+import database
 
 
 @dataclass(frozen=True)
@@ -40,7 +41,17 @@ async def latest_relaxation_by_battery(
 ) -> LatestRelaxationSummary | None:
     if not isinstance(battery_id,str) or not battery_id.strip():
         raise ValueError("selected_battery_required")
-    connection=db or await get_db()
+    if db is None:
+        # D063 has always owned a separate read-only passive SQLite journal.
+        # Never query the charger's rd6018.db or create empty tables there.
+        path = Path(database.DB_PATH).resolve().with_name(
+            "voltage_relaxation.db"
+        )
+        if path.is_symlink() or not path.is_file():
+            return None
+        async with aiosqlite.connect(path.as_uri() + "?mode=ro", uri=True) as read_only:
+            return await latest_relaxation_by_battery(battery_id, db=read_only)
+    connection=db
     try:
         cursor=await connection.execute(
             "SELECT battery_id, profile, status, continuation, "

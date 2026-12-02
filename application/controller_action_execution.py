@@ -97,6 +97,25 @@ async def execute_controller_action_batch(
         if terminal is None:
             raise RuntimeError("NORMAL terminal OFF source identity unavailable")
         witness=terminal.off_witness_reference
+        # The original terminal document was saved BEFORE physical OFF.
+        # Only the existing owner may now append a CAS-bound observation
+        # receipt for a passive, unqualified postcharge voltage trace.
+        # Failed optional provenance must never negate the verified hardware
+        # OFF or create another session/actuation authority.
+        from application.main_post_off_rest_receipt import (
+            persist_normal_terminal_off_observation,
+        )
+        try:
+            rest_observed = persist_normal_terminal_off_observation(
+                controller, witness=witness, observed_at_s=now(),
+            )
+        except Exception:
+            # Optional post-OFF observability must never turn a completed,
+            # physically verified OFF into a failed terminal transition.
+            logger.exception("NORMAL passive REST receipt unavailable")
+            rest_observed = False
+        if not rest_observed:
+            logger.info("NORMAL post-OFF passive REST provenance not recorded")
         # Existing logger; not a new battery/session writer or a second
         # completion claim. ENDPOINT was persisted as OFF intent earlier.
         from math import isfinite

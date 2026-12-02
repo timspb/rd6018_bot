@@ -103,13 +103,21 @@ def qualify(
     )
 
 
-def calculate_signature(samples: list[tuple[float, float]]) -> dict[str, Any]:
-    """OLS slope in mV/min. No interpolation over missing endpoints/gaps."""
+def calculate_signature(samples: list[tuple[float, float]], *,
+                        origin_s: float | None = None) -> dict[str, Any]:
+    """OLS slope in mV/min; anchor to verified OFF, not first later sample.
+
+    A gap between physical OFF and the first observed U cannot be silently
+    re-labelled as the initial zero of a 5-15 minute measurement window.
+    """
     ordered = sorted(samples)
     result: dict[str, Any] = {}
     if not ordered:
         return {name: {"status": "insufficient_data"} for name in WINDOWS_S}
-    start = ordered[0][0]
+    start = ordered[0][0] if origin_s is None else origin_s
+    if (type(start) not in (int, float) or not math.isfinite(start)
+            or start <= 0 or start > ordered[0][0]):
+        return {name: {"status": "insufficient_data"} for name in WINDOWS_S}
     for label, (a, b) in WINDOWS_S.items():
         inside = [(t - start, v) for t, v in ordered if a <= t - start <= b]
         if (len(inside) < 5 or inside[0][0] - a > ENDPOINT_TOLERANCE_S
@@ -255,7 +263,7 @@ class VoltageRelaxationRecorder:
             "WHERE run_key=? AND segment=? ORDER BY timestamp_s", (key, number),
         )
         samples = [(float(t), float(v)) for t, v in await cursor.fetchall()]
-        signature = calculate_signature(samples)
+        signature = calculate_signature(samples, origin_s=sample.safe_wait_epoch_s)
         await db.execute(
             "UPDATE voltage_relaxation_runs SET last_at_s=?, signature_json=? "
             "WHERE run_key=? AND segment=?",

@@ -24,6 +24,31 @@ class SelectedBatteryRelaxationTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await latest_relaxation_by_battery("",db=self.db)
 
+    async def test_real_separate_d063_file_is_read_only_without_main_db_mutation(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        import database
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/"voltage_relaxation.db"
+            with patch.object(database,"DB_PATH",str(Path(temp)/"rd6018.db")):
+                self.assertIsNone(await latest_relaxation_by_battery("test-battery"))
+                self.assertFalse(path.exists())
+                self.assertFalse((Path(temp)/"rd6018.db").exists())
+                async with aiosqlite.connect(path) as real_db:
+                    recorder=VoltageRelaxationRecorder()
+                    for elapsed in range(0,901,60):
+                        await recorder.observe(real_db,**context(
+                            live=sample(v=13.5-0.001*(elapsed/60)),
+                            now=1000+elapsed))
+                before=path.read_bytes()
+                result=await latest_relaxation_by_battery("test-battery")
+                self.assertEqual(result.sample_count,16)
+                self.assertIsNotNone(result.early_slope_mv_min)
+                self.assertFalse(result.qualified_capacity_rest)
+                self.assertEqual(path.read_bytes(),before)
+                self.assertFalse((Path(temp)/"rd6018.db").exists())
+
     async def test_existing_real_recorder_data_is_shown_by_selected_battery(self):
         for elapsed in range(0,3601,60):
             await self.recorder.observe(self.db,**context(
