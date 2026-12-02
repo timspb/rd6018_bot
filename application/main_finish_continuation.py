@@ -43,6 +43,18 @@ class ModelFinishContinuation:
     journal_path: Path
     safety_context: SafetyContext
 
+    def _exact_research_native_owner(self,host)->bool:
+        # Only the already-admitted same-session D34 Native NORMAL may
+        # coexist with a pinned manufacturer FINISH continuation.
+        # Ordinary standalone selected Native behavior is unchanged.
+        from application.research_finish_existing_owner import (
+            scoped_research_model_finish,
+        )
+        try:
+            return scoped_research_model_finish(host,self)
+        except (ValueError,TypeError,KeyError,AttributeError):
+            return False
+
     def valid_for(self,host)->bool:
         return (
             self.review.for_battery(self.battery)
@@ -56,7 +68,10 @@ class ModelFinishContinuation:
             and getattr(getattr(host,"_v2_intent",None),"value",
                         getattr(host,"_v2_intent",None))==ChargeIntent.NORMAL.value
             and getattr(host,"_step_recipe_session_identity",None) is None
-            and getattr(host,"_native_recipe_session_selection",None) is None
+            and (
+                getattr(host,"_native_recipe_session_selection",None) is None
+                or self._exact_research_native_owner(host)
+            )
         )
 
 
@@ -249,6 +264,12 @@ def commit_verified_main_off_to_finish(
         manufacturer_finish_owner=owner,
     )
     step=bind_step_session(host,plan.recipe)
+    if getattr(host,"_research_model_finish_plan",None) is plan:
+        # The original Native MAIN now ended with independently verified OFF.
+        # Its setpoint selection cannot coexist with an original Step FINISH
+        # identity in the ONE canonical document. This is a phase handoff,
+        # not deletion of immutable research method bindings or a new START.
+        host._native_recipe_session_selection=None
     # No initial ON. The original charge-session tick will serialize first
     # SET with a write-ahead durable pending record and current Native OFF.
     host._step_recipe_session_identity=step

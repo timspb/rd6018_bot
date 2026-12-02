@@ -188,7 +188,12 @@ def original_main_guard_owns_current_stage(host:Any)->bool:
             or cursor.plan.battery_id!=getattr(host,"_v2_battery_id",None)
             or getattr(host,"_v2_trace_session_id",None)!=binding.session_id):
         return False
-    return host.current_stage==host.STAGE_MAIN
+    return (
+        host.current_stage==host.STAGE_MAIN
+        and getattr(host,"_model_finish_off_pending",False) is not True
+        and getattr(host,"_model_finish_continuation_active",False) is not True
+        and getattr(host,"_existing_recipe_execution_binding",None) is None
+    )
 
 
 __all__=[
