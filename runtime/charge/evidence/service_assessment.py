@@ -433,7 +433,15 @@ def read_session_service_review(document) -> SessionServiceReview | None:
         if not isinstance(native,dict) or review.scope != f"native:{native.get('name')}:{native.get('version')}":
             raise ValueError("service review native scope mismatch")
     elif native is not None:
-        raise ValueError("service review scope mismatch")
+        # A D34 composite begins with default-scope recovery review but may
+        # subsequently bind its immutable Native stage. Only its exact
+        # current-stage pinned RECOVERY/MIX pair may share that review;
+        # ordinary standalone Native still requires native:name:version.
+        from application.research_mix_existing_owner import (
+            research_native_scope_in_document,
+        )
+        if not research_native_scope_in_document(document,review,native):
+            raise ValueError("service review scope mismatch")
     if review.scope != "default":
         parts = review.scope.split(":")
         if (len(parts)!=3 or parts[0] not in {"native","step"} or not parts[1]

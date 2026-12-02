@@ -77,6 +77,13 @@ def project_research_cursor(host:Any)->dict|None:
             type(pending) is not dict
             or set(pending)!={"action_id","stage","visit","reason"}):
         raise ValueError("invalid original OFF pending evidence")
+    from application.research_mix_existing_owner import ResearchMixResult
+    mix_receipt=getattr(host,"_research_mix_completed",None)
+    if mix_receipt is not None and (
+            not isinstance(mix_receipt,ResearchMixResult)
+            or mix_receipt.session_id!=owner_sid
+            or mix_receipt.battery_id!=owner_bid):
+        raise ValueError("unbound original MIX physical OFF receipt")
     return {
         "schema":1,"session_id":owner_sid,"battery_id":owner_bid,
         "program_id":document["id"],"program_version":document["version"],
@@ -91,6 +98,8 @@ def project_research_cursor(host:Any)->dict|None:
         "pending_off_command":dict(pending) if pending is not None else None,
         "pending_native_enable_command":(
             dict(native_pending) if native_pending is not None else None),
+        "completed_mix_physical_off":(
+            mix_receipt.to_document() if mix_receipt is not None else None),
         "halted":cursor.halted,
         "finished":current is None and not cursor.halted,
         "resumed_automatically":False,
@@ -114,8 +123,10 @@ def inspect_research_checkpoint(original_document:Mapping[str,Any],
               "physical_output_state_verified_now","allow_hardware_activation"}
     extended={"observed_program_dose","pending_off_command"}
     native_extended=extended|{"pending_native_enable_command"}
+    mix_extended=native_extended|{"completed_mix_physical_off"}
     if (set(frozen) not in (original,original|extended,
-                           original|native_extended) or frozen["schema"]!=1
+                           original|native_extended,
+                           original|mix_extended) or frozen["schema"]!=1
             or frozen["session_id"]!=session_id
             or original_document.get("v2_trace_session_id")!=session_id
             or original_document.get("v2_battery_id")!=frozen["battery_id"]):
@@ -152,6 +163,23 @@ def inspect_research_checkpoint(original_document:Mapping[str,Any],
         raise ValueError("composite observed totals mismatch")
     pending=frozen.get("pending_off_command")
     native_pending=frozen.get("pending_native_enable_command")
+    mix_off=frozen.get("completed_mix_physical_off")
+    if mix_off is not None:
+        from application.research_mix_existing_owner import (
+            ResearchMixResult,reviewed_mix_pair,
+        )
+        pair=reviewed_mix_pair(program)
+        if (pair is None or not isinstance(mix_off,dict)
+                or set(mix_off)!=set(ResearchMixResult.__dataclass_fields__)
+                or mix_off.get("session_id")!=session_id
+                or mix_off.get("battery_id")!=frozen["battery_id"]
+                or mix_off.get("native_stage_id")!=pair[0]["id"]
+                or mix_off.get("mix_stage_id")!=pair[1]["id"]
+                or mix_off.get("method_reference")!=pair[1]["method_reference"]
+                or not isinstance(mix_off.get("independent_mix_off_witness"),str)
+                or not mix_off["independent_mix_off_witness"].startswith(
+                    "execution-port-off:")):
+            raise ValueError("unbound original MIX physical OFF checkpoint")
     if native_pending is not None and (
             type(native_pending) is not dict or
             set(native_pending)!={"session_id","stage_id","visit","command"}):
@@ -177,6 +205,7 @@ def inspect_research_checkpoint(original_document:Mapping[str,Any],
         "observed_program_dose":computed,
         "pending_off_command":pending,
         "pending_native_enable_command":native_pending,
+        "completed_mix_physical_off":mix_off,
         "exact_recipe_bindings":program["bindings"],
         "physical_output_off_confirmed_now":False,
         "physical_start_authorized":False,

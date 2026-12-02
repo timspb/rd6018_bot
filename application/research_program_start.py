@@ -51,19 +51,26 @@ def prepare_research_start(app,pending):
     # Original D08 FINISH can only extend the same whole Native NORMAL;
     # never manufacture a second independent charge or weaker SET owner.
     from application.research_finish_existing_owner import reviewed_finish_pair
+    from application.research_mix_existing_owner import reviewed_mix_pair
     finish_pair=reviewed_finish_pair(program)
+    mix_pair=reviewed_mix_pair(program)
+    if finish_pair is not None and mix_pair is not None:
+        raise ValueError("two different original terminal methods are not one owner")
     # Positive producer is deliberately narrower than schema. Unsupported
     # actual hardware methods are never converted into inactive 'success'.
     for stage in program["stages"]:
         if stage["operation"] not in (
-                "diagnostics","step","native","finish","rest","analysis","manual",
-                "disposition","bw_discharge","capacity"):
+                "diagnostics","step","native","finish","mix","rest","analysis",
+                "manual","disposition","bw_discharge","capacity"):
             raise ValueError(
                 "composite method has no original runtime stage binding: "
                 +stage["operation"])
         if stage["operation"]=="finish":
             if (finish_pair is None or stage is not finish_pair[1]):
                 raise ValueError("unbound original manufacturer FINISH")
+        if stage["operation"]=="mix":
+            if (mix_pair is None or stage is not mix_pair[1]):
+                raise ValueError("unbound original Native MIX")
         if stage["operation"]=="native":
             from application.research_native_existing_owner import (
                 resolve_original_native_stage,
@@ -79,8 +86,9 @@ def prepare_research_start(app,pending):
             # handoff owner and are refused until implemented.
             if (stage["max_visits"]!=1 or stage.get("completion") is not None
                     or any(s["operation"] in (
-                        "step","native","main","mix","desulf")
-                        for s in program["stages"] if s is not stage)):
+                        "step","native","main","desulf")
+                        for s in program["stages"] if s is not stage)
+                    or (mix_pair is not None and mix_pair[0] is not stage)):
 
                 raise ValueError(
                     "Native model stage requires one full NORMAL owner, then passive review")
@@ -136,6 +144,12 @@ async def start_research_nonenergizing(
     session_path=session_persistence.SESSION_FILE
     try:
         prepared=prepare_research_start(app,pending)
+        from application.research_mix_existing_owner import (
+            preflight_original_research_mix,
+        )
+        await preflight_original_research_mix(
+            program=prepared.program,pending=pending,
+            service_review=service_review)
         if any(s["operation"] in ("capacity","bw_discharge")
                for s in prepared.program["stages"]):
             paired=getattr(app,"_research_discharge_owner",None)
@@ -255,6 +269,8 @@ async def start_research_nonenergizing(
         host._model_finish_continuation=finish_plan
         host._research_model_finish_plan=finish_plan
         host._research_finish_completion=None
+        host._research_mix_live_proof=None
+        host._research_mix_completed=None
         host._research_voltage_ceiling_v=float(envelope.voltage_ceiling_v)
         from application.execution_intent.models import SafetyContext
         host._research_safety_context=SafetyContext(

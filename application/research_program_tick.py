@@ -454,7 +454,32 @@ async def run_existing_research_tick(
                 or binding.stage_id!=stage["id"] or binding.visit!=visit):
             return await _halt(host,port,"original_Native_stage_binding_changed",
                                observed_output_on=output_is_on)
-        if host.current_stage==host.STAGE_DONE:
+        from application.research_mix_existing_owner import (
+            reviewed_mix_pair,original_mix_terminal_off,
+        )
+        mix_pair=reviewed_mix_pair(program)
+        if mix_pair is not None and host.current_stage==host.STAGE_SAFE_WAIT:
+            # The ORIGINAL MIX authority has requested and independently
+            # completed physical OFF. Its ordinary FINAL SAFE_WAIT may later
+            # switch storage ON; research instead owns passive REST. Accept
+            # only the original port's committed MIX witness + fresh R18=OFF.
+            from runtime.charge.persistence import SESSION_FILE
+            terminal=original_mix_terminal_off(
+                host,path=SESSION_FILE,native_off=off,now_s=wall)
+            if terminal is None:
+                return await _halt(host,port,
+                    "original_MIX_physical_OFF_checkpoint_unconfirmed",
+                    observed_output_on=output_is_on)
+            host._research_native_terminal_off=terminal
+            outcome="COMPLETED"
+            completed=True
+        elif mix_pair is not None and host.current_stage==host.STAGE_DONE:
+            # A recovery branch completed without a reviewed MIX. It cannot
+            # stand in for the selected experimental method.
+            return await _halt(host,port,
+                "original_recovery_finished_without_reviewed_MIX",
+                observed_output_on=output_is_on)
+        elif host.current_stage==host.STAGE_DONE:
             # No D18 success from mere Done or an OFF-request ACK.
             # The ORIGINAL Normal charge dispatcher must have committed
             # its separate Native R18 OFF observation through its CAS.
@@ -492,6 +517,12 @@ async def run_existing_research_tick(
             if getattr(host,"_research_native_delegating",False):
                 return await _halt(host,port,"recursive_native_stage_owner",
                                    observed_output_on=output_is_on)
+            from application.research_mix_existing_owner import (
+                original_mix_observed_live,
+            )
+            original_mix_observed_live(
+                host,native_stage=stage,visit=visit,qualified=qualified,
+                output_is_on=output_is_on,native_live=native_live)
             host._research_native_delegating=True
             try:
                 actions=await run_charge_session_tick(
@@ -532,6 +563,20 @@ async def run_existing_research_tick(
                         "original_Native_workpoint_exceeds_stage_ceiling",
                         observed_output_on=output_is_on)
             return actions
+    elif operation=="mix":
+        # The original recovery MAIN/MIX owner already performed the stage.
+        # This D18 event ONLY consumes its observed energized Native cohort
+        # and the original ExecutionPort's post-MIX SAFE_WAIT OFF receipt.
+        from application.research_mix_existing_owner import verified_prior_mix
+        result=verified_prior_mix(
+            host,program=program,stage=stage,
+            terminal=getattr(host,"_research_native_terminal_off",None))
+        if result is None or not off:
+            return await _halt(host,port,
+                "original_MIX_live_stage_or_physical_OFF_unqualified",
+                observed_output_on=output_is_on)
+        outcome="COMPLETED"
+        completed=True
     elif operation=="finish":
         # FINISH was already executed by the original D08 MAIN continuation.
         # This D18 visit independently accepts its completed exact-model
@@ -607,6 +652,10 @@ async def run_existing_research_tick(
             getattr(host,"_research_native_terminal_off",None) is not None
             else None),
         "research_outcome":outcome,
+        "treatment_completed":operation=="mix" and completed,
+        "treatment_completion_reference":(
+            host._research_mix_completed.independent_mix_off_witness
+            if operation=="mix" and completed else None),
         "research_off_receipt":receipt if operation=="step" else None,
         "research_samples":samples,
         "research_stage_results":results,
@@ -650,6 +699,11 @@ async def run_existing_research_tick(
                 host._research_finish_completion.to_document()
                 if operation in ("native","finish") and
                 getattr(host,"_research_finish_completion",None) is not None
+                else None),
+            "model_mix":(
+                host._research_mix_completed.to_document()
+                if operation in ("native","mix") and
+                getattr(host,"_research_mix_completed",None) is not None
                 else None),
         },
     }

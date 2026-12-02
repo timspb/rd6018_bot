@@ -55,9 +55,18 @@ def resolve_original_native_stage(stage,program,*,library,profile,intent):
     selected=select_native_recipe_version(
         library,doc["name"],doc["version"],profile=profile,intent=intent)
     draft=library.load(doc["name"],doc["version"])
-    if (bound.get("document")!=draft.as_document()
-            or getattr(intent,"value",intent)!=ChargeIntent.NORMAL.value):
+    requested_intent=getattr(intent,"value",intent)
+    if bound.get("document")!=draft.as_document():
         raise ValueError("original Native method identity/protocol mismatch")
+    if requested_intent!=ChargeIntent.NORMAL.value:
+        # Recovery/Conditioning is admitted ONLY as the same original full
+        # Native model with a pinned, independently reviewed MIX endpoint.
+        from application.research_mix_existing_owner import reviewed_mix_pair
+        pair=reviewed_mix_pair(program)
+        if (requested_intent not in (
+                ChargeIntent.RECOVERY.value,ChargeIntent.CONDITIONING.value)
+                or pair is None or pair[0]["id"]!=stage["id"]):
+            raise ValueError("original recovery Native stage needs reviewed MIX owner")
     return selected
 
 

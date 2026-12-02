@@ -27,9 +27,14 @@ async def read_bound_mix_objective(host: Any) -> MixObjective | None:
     if (review.intent!=intent or selected.intent!=intent
             or selected.profile!=profile
             or review.session_id!=getattr(host,"_v2_trace_session_id",None)
-            or review.battery_id!=getattr(host,"_v2_battery_id",None)
-            or review.scope!=f"native:{selected.name}:{selected.version}"):
+            or review.battery_id!=getattr(host,"_v2_battery_id",None)):
         return None
+    if review.scope!=f"native:{selected.name}:{selected.version}":
+        from application.research_mix_existing_owner import (
+            scoped_research_mix_objective,
+        )
+        if not scoped_research_mix_objective(host,review,selected):
+            return None
     try:
         pinned=NativeRecipeSessionSelection.from_document(selected.to_document())
         if pinned.content_sha256!=selected.content_sha256:
