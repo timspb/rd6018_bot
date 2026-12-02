@@ -215,6 +215,11 @@ async def start_profile_transactional_result(app: Any, event: Any, pending: Any)
         )
         return outcome(False)
 
+    cursor=getattr(app.charge_controller,"_research_sequence_cursor",None)
+    if (cursor is not None and not cursor.halted
+            and cursor.position<len(cursor.plan.steps)):
+        await message.answer("⚠️ Исследовательская программа ещё не завершена.")
+        return outcome(False,"research_composite_still_active")
     if app.charge_controller.is_active:
         await message.answer("⚠️ Сначала остановите текущую программу.")
         return outcome(False)

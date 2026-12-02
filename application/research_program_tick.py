@@ -120,7 +120,9 @@ async def run_existing_research_tick(
     host:Any,*,port:Any,native_live:dict|None,
     voltage:float,current:float,temp_ext:float|None,ah:float,
     output_is_on:bool|None,now_monotonic:float|None=None,
-    now_s:float|None=None,
+    now_s:float|None=None,is_cv:bool=False,is_cc:bool|None=None,
+    manual_active:bool=False,manual_off_active:bool=False,
+    main_sample_transition:bool=False,
 )->dict:
     """Called by the existing charge tick UNDER its single execution lock."""
     now=time.monotonic() if now_monotonic is None else float(now_monotonic)
@@ -136,7 +138,16 @@ async def run_existing_research_tick(
     if getattr(host,"_research_off_pending",None) is not None:
         return await _halt(host,port,"pending_physical_off_reconciliation",
                            observed_output_on=output_is_on)
-    if (not host.is_active or not isinstance(getattr(host,"_research_started_monotonic",None),(int,float))
+    if getattr(host,"_research_native_enable_pending",None) is not None:
+        return await _halt(host,port,"pending_native_enable_reconciliation",
+                           observed_output_on=output_is_on)
+    # The ORIGINAL normal owner writes terminal Done *before* an independent
+    # Native OFF receipt. During that handoff, the D18 composition stays
+    # active even though the lower-level charge method is terminal.
+    model_terminal=(getattr(host,"_research_native_stage_binding",None) is not None
+                    and host.current_stage==host.STAGE_DONE)
+    if ((not host.is_active and not model_terminal)
+            or not isinstance(getattr(host,"_research_started_monotonic",None),(int,float))
             or getattr(host,"_v2_trace_session_id",None)!=getattr(
                 host,"_research_session_id",None)):
         return await _halt(host,port,"original_session_binding_lost",
@@ -181,7 +192,7 @@ async def run_existing_research_tick(
         native_live or {},now_monotonic=now,**{
         "session_id":scope["session"],"stage_id":scope["stage"],"visit":visit})
     if qualified is not None:
-        if stage["operation"]=="step":
+        if stage["operation"] in ("step","native"):
             # Use canonical qualified original Native exposure/integrator,
             # NEVER the lifetime RD counters or a duplicate accumulator.
             exposure=recovery_exposure_sample(
@@ -418,6 +429,94 @@ async def run_existing_research_tick(
                                                observed_output_on=output_is_on)
                         host._research_last_off_receipt=command_receipt
                 return {}
+    elif operation=="native":
+        from application.research_native_existing_owner import (
+            begin_original_native_stage, original_native_terminal_off,
+        )
+        binding=getattr(host,"_research_native_stage_binding",None)
+        if binding is None:
+            if not off:
+                return await _halt(host,port,"Native_first_SET_requires_fresh_OFF",
+                                   observed_output_on=output_is_on)
+            try:
+                await begin_original_native_stage(
+                    host,stage=stage,program=program,port=port,
+                    native_live=native_live,voltage=voltage,current=current,
+                    temp_ext=temp_ext,ah=ah,now_s=wall)
+            except Exception as exc:
+                import logging
+                logging.getLogger(__name__).exception("Original Native first enable uncertain")
+                return await _halt(
+                    host,port,"original_Native_enable_unconfirmed:"+type(exc).__name__,
+                    observed_output_on=output_is_on)
+            return {}
+        if (binding.session_id!=host._v2_trace_session_id
+                or binding.stage_id!=stage["id"] or binding.visit!=visit):
+            return await _halt(host,port,"original_Native_stage_binding_changed",
+                               observed_output_on=output_is_on)
+        if host.current_stage==host.STAGE_DONE:
+            # No D18 success from mere Done or an OFF-request ACK.
+            # The ORIGINAL Normal charge dispatcher must have committed
+            # its separate Native R18 OFF observation through its CAS.
+            try:
+                from runtime.charge.persistence import SESSION_FILE
+                terminal=original_native_terminal_off(
+                    host,path=SESSION_FILE,native_off=off,now_s=wall)
+            except (OSError,ValueError,TypeError):
+                terminal=None
+            if terminal is None:
+                return {"log_event":"RESEARCH_NATIVE_TERMINAL_OFF_REVIEW_PENDING"}
+            host._research_native_terminal_off=terminal
+            outcome="COMPLETED"
+            completed=True
+        else:
+            # Same original model stage runtime including Cooling, MAIN,
+            # preexisting Native recipe parameters, and all its protections.
+            # The flag bypasses only D34's outer router for THIS nested call.
+            # The cursor remains attached so all canonical writes retain it.
+            from application.charge_session_tick import run_charge_session_tick
+            if getattr(host,"_research_native_delegating",False):
+                return await _halt(host,port,"recursive_native_stage_owner",
+                                   observed_output_on=output_is_on)
+            host._research_native_delegating=True
+            try:
+                actions=await run_charge_session_tick(
+                    host,voltage,current,temp_ext,is_cv,ah,output_is_on,
+                    manual_off_active=manual_off_active,is_cc=is_cc,
+                    manual_active=manual_active,native_live=native_live,
+                    main_sample_transition=main_sample_transition)
+            except Exception as exc:
+                import logging
+                logging.getLogger(__name__).exception("Original Native method tick uncertain")
+                return await _halt(host,port,
+                                   "original_Native_method_tick_failed:"+type(exc).__name__,
+                                   observed_output_on=output_is_on)
+            finally:
+                host._research_native_delegating=False
+            if actions.get("emergency_stop"):
+                return await _halt(host,port,
+                                   "original_Native_method_safety_stop",
+                                   observed_output_on=output_is_on)
+            if actions.get("turn_off") and not actions.get(
+                    "normal_completion_off_proof_required"):
+                # Original cooling/recovery SAFE_WAIT may deliberately
+                # turn OFF, but D34 only admits NORMAL full Native charge.
+                if host.current_stage not in (
+                        host.STAGE_COOLING,host.STAGE_SAFE_WAIT):
+                    return await _halt(host,port,
+                        "original_Native_unreviewed_OFF",
+                        observed_output_on=output_is_on)
+            for key,field in (("set_voltage","voltage_v"),
+                              ("set_current","current_a")):
+                maximum=stage["limits"].get(field)
+                value=actions.get(key)
+                if (maximum is not None and value is not None
+                        and (type(value) not in (int,float)
+                             or value>maximum)):
+                    return await _halt(host,port,
+                        "original_Native_workpoint_exceeds_stage_ceiling",
+                        observed_output_on=output_is_on)
+            return actions
     elif operation=="rest":
         if stage.get("completion") is not None:
             if analysis.status in ("GOAL_REACHED","PLANNED_DOSE","NO_EFFECT"):
@@ -465,7 +564,15 @@ async def run_existing_research_tick(
             if operation=="diagnostics" and host._research_initial_review_id
             else "existing_start:qualified_registry_and_telemetry"
             if operation=="diagnostics" else None),
-        "charge_method_completed":operation=="step" and outcome is None,
+        "charge_method_completed":(
+            (operation=="step" and outcome is None)
+            or (operation=="native" and completed
+                and getattr(host,"_research_native_terminal_off",None) is not None)),
+        "research_native_off_reference":(
+            host._research_native_terminal_off["off_witness"]
+            if operation=="native" and
+            getattr(host,"_research_native_terminal_off",None) is not None
+            else None),
         "research_outcome":outcome,
         "research_off_receipt":receipt if operation=="step" else None,
         "research_samples":samples,
@@ -501,6 +608,11 @@ async def run_existing_research_tick(
             "discharge":(
                 paired_tick.metadata()
                 if paired_terminal is not None else None),
+            "native_model_terminal":(
+                dict(host._research_native_terminal_off)
+                if operation=="native" and
+                getattr(host,"_research_native_terminal_off",None) is not None
+                else None),
         },
     }
     decision=complete_reviewed_step(cursor,**flags)
@@ -511,6 +623,13 @@ async def run_existing_research_tick(
         return await _halt(host,port,decision.reason,
                            observed_output_on=output_is_on)
     host._research_sequence_cursor=decision.cursor
+    if operation=="native":
+        # The original Normal owner is now DONE and independent OFF is
+        # recorded. Return to the non-energizing research substrate; it
+        # is *never* allowed to enter ordinary profile ticks here.
+        host._native_recipe_session_selection=None
+        host._research_native_stage_binding=None
+        host.current_stage=host.STAGE_PREP
     host._research_stage_binding=None
     host._research_stage_key=None
     # Atomically persist D18 progress in the existing charge_session writer.
