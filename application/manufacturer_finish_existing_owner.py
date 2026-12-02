@@ -10,8 +10,11 @@ constructed FinishObservation during virtual software acceptance.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable
+from application.finish_native_evidence import (
+    NativeFinishWindow, qualify_native_finish_protections,
+)
 
 from runtime.charge.evidence.manufacturer_finish_review import (
     ManufacturerFinishReview, FinishRequirement,
@@ -35,6 +38,16 @@ class FinishExistingOwner:
     endpoint_off_verified: bool = False
     # Local Native callback consumption cursor; never restored as RUN authority.
     consumed_native: tuple[int, float] | None = None
+    # Positive producer consumes actual Native cohorts and the original
+    # durable step clock. Admission still requires a separately proved
+    # physical containment/off-time contract from the SAME executor.
+    physical_off_upper_s: float | None = None
+    physical_guard_proven: bool = False
+    # Earliest physically possible ON/SET epoch for this FINISH exposure.
+    # Must be established by the original execution owner before its step
+    # clock; otherwise the current process cannot derive a bounded dose.
+    energization_lower_bound_s: float | None = None
+    native_window: NativeFinishWindow = field(default_factory=NativeFinishWindow)
 
     def __post_init__(self):
         if (not isinstance(self.review, ManufacturerFinishReview)
@@ -94,15 +107,45 @@ class FinishExistingOwner:
             raise RecipeStepStop("SAFETY_STOP")
         program = self.review.program
         # The exact method must define the voltage context and current tail.
-        if (program is None or program.endpoint_voltage_lower_v is None
-                or not isinstance(self.observation_from_owner, Callable)):
+        if program is None or program.endpoint_voltage_lower_v is None:
             raise RecipeStepStop("DATA_INVALID")
         if now_monotonic is None:
             raise RecipeStepStop("DATA_INVALID")
         native_cv=self._prove_native_cohort(
             native_live,now_monotonic=now_monotonic,
             voltage_v=voltage_v,current_a=current_a)
-        observation = self.observation_from_owner()
+        if callable(self.observation_from_owner):
+            # Preserve accepted external evidence providers. Their types and
+            # bounds still pass the original physical FINISH decision owner.
+            observation = self.observation_from_owner()
+        else:
+            step = session.state.step
+            if (step is None or step.step_index != 0
+                    or type(now_s) not in (int,float)):
+                raise RecipeStepStop("DATA_INVALID")
+            from rd6018_telemetry import finite_float
+            temperature = finite_float(native_live.get("temp_ext"))
+            if temperature is None:
+                raise RecipeStepStop("DATA_INVALID")
+            try:
+                observation = self.native_window.observe(
+                    program=program,step_entered_s=step.entered_at_s,
+                    energization_lower_bound_s=self.energization_lower_bound_s,
+                    now_s=now_s,voltage_v=voltage_v,current_a=current_a,
+                    temp_c=temperature,native_cv=native_cv,
+                    through_off_upper_s=self.physical_off_upper_s,
+                    physical_guard_proven=self.physical_guard_proven,
+                    native_protections_qualified=(
+                        qualify_native_finish_protections(
+                            native_live,program=program,
+                            now_monotonic=now_monotonic,
+                            expected_generation=self.consumed_native[0],
+                            expected_stamp=self.consumed_native[1],
+                        )
+                    ),
+                )
+            except ValueError as exc:
+                raise RecipeStepStop("DATA_INVALID") from exc
         decision = decide_finish(program, observation)
         if decision.disposition not in (
                 FinishDisposition.OBSERVE, FinishDisposition.REQUEST_OFF_ENDPOINT):

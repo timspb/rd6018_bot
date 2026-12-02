@@ -92,9 +92,11 @@ class ActualFinishOwnerTests(unittest.IsolatedAsyncioTestCase):
             "battery_voltage":14.,"current":current,"temp_ext":25.,
             "regulation_code":mode,"output_state_code_v2":1,
             "set_voltage_readback_v2":14.,"set_current_readback_v2":iset,
+            "ovp":14.5,"ocp":.6,"protection_code":0,
         }
         alias={"set_voltage_readback_v2":"configured_voltage",
-               "set_current_readback_v2":"configured_current"}
+               "set_current_readback_v2":"configured_current",
+               "ovp":"ovp_readback_v2","ocp":"ocp_readback_v2"}
         return {**fields,"switch":True,
             "_meta":{key:{
                 "source":"esp_native_api", "source_key":alias.get(key,key),
@@ -141,6 +143,104 @@ class ActualFinishOwnerTests(unittest.IsolatedAsyncioTestCase):
         self.stop.assert_called_once_with(clear_session=True)
         self.assertIsNone(self.host._existing_recipe_execution_binding)
         self.assertNotIn("manufacturer_finish_complete",result)
+
+    async def test_actual_native_cv_tail_with_original_runner_clock_reaches_verified_off(self):
+        # No synthetic FinishObservation callback: the existing physical
+        # recipe owner derives every tail sample from successive Native data.
+        self.owner.observation_from_owner=None
+        self.owner.physical_guard_proven=True
+        self.owner.physical_off_upper_s=15.
+        self.owner.energization_lower_bound_s=95.
+        for at in (110.,170.,230.,290.,350.,400.):
+            self.assertEqual(await self.tick(
+                at,.2,native=self.on_native(.2)),{})
+            self.assertEqual(self.port.actions,[])
+        # At 410s the actual, contiguous held tail has reached 300 seconds.
+        result=await self.tick(412.,.2,native=self.on_native(.2))
+        self.assertEqual(result,{})
+        self.assertTrue(self.owner.endpoint_off_verified)
+        self.assertEqual(self.port.actions,[("off",0)])
+        self.assertTrue(load_runner(self.path,self.recipe).step.step_index==1)
+        result=await self.tick(414.,0.,native=self.off_native())
+        self.assertEqual(result["log_event"],"FINISH_ELECTRICAL_ENDPOINT_OFF_CONFIRMED")
+        self.assertEqual(self.port.actions,[("off",0),("off",0)])
+        self.assertTrue(load_runner(self.path,self.recipe).completed)
+
+    async def test_native_derived_finish_uses_actual_virtual_esp_off_receipt(self):
+        import asyncio
+        from tools.rd6018_full_stack_dryrun import VirtualESP,build_port
+        esp=VirtualESP()
+        self.assertTrue(esp.arm_managed())
+        self.assertTrue(await esp.turn_on())
+        esp.commands.clear()
+        esp.rd.writes.clear()
+        self.esp=esp
+        self.port=build_port(esp,quarantine=False)
+        self.binding.port=self.port
+        self.owner.observation_from_owner=None
+        # The independent lease/through-OFF envelope is separately provided
+        # for this virtual physical fixture, NOT guessed from current taper.
+        self.owner.physical_guard_proven=True
+        self.owner.physical_off_upper_s=15.
+        self.owner.energization_lower_bound_s=95.
+        for at in (110.,170.,230.,290.,350.,400.):
+            self.assertEqual(await self.tick(
+                at,.2,native=self.on_native(.2)),{})
+            self.assertEqual(esp.commands,[])
+        async def physical_callback_after_off():
+            await asyncio.sleep(.01)
+            esp.publish()
+        callback=asyncio.create_task(physical_callback_after_off())
+        try:
+            with patch("application.execution_port.NATIVE_OFF_EVIDENCE_TIMEOUT_S",.12):
+                self.assertEqual(await self.tick(
+                    412.,.2,native=self.on_native(.2)),{})
+        finally:
+            await callback
+        self.assertEqual(esp.commands,["OFF"])
+        self.assertEqual(esp.rd.writes,[(18,0)])
+        self.assertTrue(self.owner.endpoint_off_verified)
+        self.assertFalse(esp.rd.fc03(18)[0])
+        callback=asyncio.create_task(physical_callback_after_off())
+        try:
+            with patch("application.execution_port.NATIVE_OFF_EVIDENCE_TIMEOUT_S",.12):
+                final=await self.tick(414.,0.,native=self.off_native())
+        finally:
+            await callback
+        self.assertEqual(final["log_event"],"FINISH_ELECTRICAL_ENDPOINT_OFF_CONFIRMED")
+        self.assertEqual(esp.commands,["OFF","OFF"])
+        self.assertTrue(load_runner(self.path,self.recipe).completed)
+
+    async def test_native_finish_never_invents_through_off_bound(self):
+        self.owner.observation_from_owner=None
+        self.owner.physical_guard_proven=False
+        self.owner.physical_off_upper_s=None
+        rejected=await self.tick(110.,.2,native=self.on_native(.2))
+        self.assertTrue(rejected["turn_off"])
+        self.assertIn("DATA_INVALID",rejected["log_event"])
+        self.assertEqual(self.port.actions,[])
+        self.assertFalse(self.owner.endpoint_off_requested)
+
+    async def test_native_finish_requires_actual_ovp_ocp_and_protection_readbacks(self):
+        for changed in (
+            {"ovp":15.0}, {"ocp":.8}, {"protection_code":1},
+        ):
+            with self.subTest(changed=changed):
+                self.owner.native_window=type(self.owner.native_window)()
+                self.owner.consumed_native=None
+                self.owner.endpoint_off_requested=False
+                self.host._recipe_tick_fault=None
+                self.owner.observation_from_owner=None
+                self.owner.physical_guard_proven=True
+                self.owner.physical_off_upper_s=15.
+                self.owner.energization_lower_bound_s=95.
+                live=self.on_native(.2)
+                live.update(changed)
+                outcome=await self.tick(110.,.2,native=live)
+                self.assertTrue(outcome["turn_off"])
+                self.assertIn("DATA_INVALID",outcome["log_event"])
+                self.assertEqual(self.port.actions,[])
+                self.assertFalse(self.owner.endpoint_off_requested)
 
     async def test_no_physical_evidence_during_finish_stops_with_off_request(self):
         rejected=await self.tick(125.,.2,obs=evidence(physical=False,
