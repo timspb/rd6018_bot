@@ -60,7 +60,8 @@ def route_reviewed_stage(program: Mapping[str,Any], *,
     if measured.status=="UNKNOWN":
         return RouteDecision("WAIT_DATA",None,measured.reason,
                              measured.values)
-    if outcome not in ("COMPLETED","GOAL_REACHED"):
+    if outcome not in ("COMPLETED","GOAL_REACHED","PLANNED_DOSE",
+                       "NO_EFFECT","REPEATS_EXHAUSTED"):
         return RouteDecision("STOP_AND_REVIEW",None,outcome,())
     if visits.get(current_stage,0)<1:
         return RouteDecision("REVIEW_REQUIRED",None,"stage_not_in_original_cursor",())
@@ -102,6 +103,13 @@ def route_reviewed_stage(program: Mapping[str,Any], *,
         return RouteDecision("LIMIT_STOP",None,"program_transition_budget_exhausted",
                              tuple(records))
     if visits.get(target,0)>=stages[target]["max_visits"]:
+        alternate=current.get("on_repeat_exhausted")
+        if (alternate is not None
+                and alternate in {edge["to"] for edge in current["transitions"]}
+                and visits.get(alternate,0)<stages[alternate]["max_visits"]):
+            return RouteDecision("NEXT_REVIEWED_STAGE",alternate,
+                                 "planned_repetitions_finished",
+                                 tuple(records))
         return RouteDecision("LIMIT_STOP",None,"bounded_repeat_exhausted",
                              tuple(records))
     return RouteDecision("NEXT_REVIEWED_STAGE",target,"reviewed_route_selected",

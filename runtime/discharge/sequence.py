@@ -182,6 +182,9 @@ class SequenceCursor:
     # Evidence is attached to the existing cursor, never a new service owner.
     pending_capacity_charge: object | None = None
     pending_capacity_rest: object | None = None
+    # Stage outcomes belong to THIS existing immutable D18 cursor. They are
+    # not a second journal, scheduler or a per-stage START authority.
+    research_stage_history: tuple[dict, ...] = ()
 
     def __post_init__(self):
         if (not isinstance(self.plan, SequencePlan)
@@ -190,6 +193,17 @@ class SequenceCursor:
                 or type(self.completed) is not tuple
                 or not _valid_visited_steps(self.plan,self.position,self.completed)
                 or type(self.halted) is not bool
+                or (self.plan.research_document_json is not None
+                    and (type(self.research_stage_history) is not tuple
+                         or len(self.research_stage_history)!=len(self.completed)
+                         or any(not isinstance(item,dict)
+                                or item.get("stage")!=self.completed[index]
+                                or item.get("outcome") not in (
+                                    "COMPLETED","GOAL_REACHED","PLANNED_DOSE",
+                                    "NO_EFFECT","REPEATS_EXHAUSTED")
+                                for index,item in enumerate(self.research_stage_history))))
+                or (self.plan.research_document_json is None
+                    and bool(self.research_stage_history))
                 or type(self.completed_discharge_sessions) is not tuple
                 or len(self.completed_discharge_sessions)!=_discharge_visits(
                     self.plan,self.position,self.completed)
@@ -249,6 +263,7 @@ class SequenceDecision:
                 "stage_visits":dict(Counter(self.cursor.completed)),
                 "completed_discharge_sessions":list(
                     self.cursor.completed_discharge_sessions),
+                "stage_results":list(self.cursor.research_stage_history),
                 "condition_evaluations":list(self.condition_evaluations),
                 "owner_result_reference":self.cursor.plan.review_reference,
                 "physical_start_authorized":False,
@@ -297,6 +312,8 @@ def complete_reviewed_step(
     research_now_s: float | None = None,
     research_stage_elapsed_s: float | None = None,
     research_program_elapsed_s: float | None = None,
+    research_outcome: str | None = None,
+    research_off_receipt: object | None = None,
 ) -> SequenceDecision:
     """Consume external certified result once; uncertain results latch HOLD.
 
@@ -441,7 +458,22 @@ def complete_reviewed_step(
             return halt("discharge_stop_not_reviewed_program_completion")
     elif step.kind is SequenceStepKind.CHARGE_REVIEW:
         if charge_method_completed is not True:
-            return halt("charge_external_completion_unproven")
+            # Early analytical exposure completion is NOT model full-charge
+            # completion. Only the original port's independently verified OFF
+            # receipt can retire this electrical exposure before a new stage.
+            from runtime.charge.programs.recipe_dispatch import ActionReceipt
+            if (cursor.plan.research_document_json is None
+                    or research_outcome not in (
+                        "GOAL_REACHED","PLANNED_DOSE","NO_EFFECT")
+                    or not isinstance(research_off_receipt,ActionReceipt)
+                    or research_off_receipt.accepted is not True
+                    or research_off_receipt.verified is not True
+                    or research_off_receipt.output_off is not True
+                    or not isinstance(
+                        research_off_receipt.native_off_witness_reference,str)
+                    or not research_off_receipt.native_off_witness_reference.startswith(
+                        "execution-port-off:")):
+                return halt("charge_external_completion_unproven")
         # Only a charge immediately preparing a reviewed CAPACITY test needs
         # independent full-model preparation. Routine service charge is not
         # silently recast as a capacity qualification.
@@ -452,6 +484,8 @@ def complete_reviewed_step(
             and cursor.plan.steps[cursor.position+2].program.mode is DischargeProgram.CAPACITY
         )
         if followed_by_capacity:
+            if charge_method_completed is not True:
+                return halt("CAPACITY_requires_completed_model_charge_not_early_goal")
             from runtime.discharge.charge_preparation import ReviewedFullChargePreparation
             if (not isinstance(full_charge_preparation, ReviewedFullChargePreparation)
                     or not full_charge_preparation.valid_for(cursor.plan.battery_id)):
@@ -487,12 +521,18 @@ def complete_reviewed_step(
             return SequenceDecision(cursor,SequenceStatus.AWAIT_CONDITION,
                                     "local_research_context_not_ready",
                                     step.reference)
+        from runtime.charge.analytics.research_conditions import RESULTS
+        outcome=research_outcome or "COMPLETED"
+        if outcome not in RESULTS or outcome in (
+                "LIMIT","DATA_INVALID","SAFETY_STOP","OPERATOR_STOP",
+                "REVIEW_REQUIRED"):
+            return halt("research_stage_not_safely_completed")
         visits=dict(Counter((*cursor.completed,step.reference)))
         outcomes=dict(research_stage_results)
-        outcomes[step.reference]="COMPLETED"
+        outcomes[step.reference]=outcome
         routing=route_reviewed_stage(
             json.loads(cursor.plan.research_document_json),
-            current_stage=step.reference,outcome="COMPLETED",
+            current_stage=step.reference,outcome=outcome,
             visits=visits,stage_results=outcomes,
             samples=research_samples,now_s=research_now_s,
             stage_elapsed_s=research_stage_elapsed_s,
@@ -509,7 +549,22 @@ def complete_reviewed_step(
             next_position=next(
                 index for index,item in enumerate(cursor.plan.steps)
                 if item.reference==routing.next_stage)
+    history=cursor.research_stage_history
+    if cursor.plan.research_document_json is not None:
+        history=(*history,{
+            "stage":step.reference,"visit":visits[step.reference],
+            "outcome":outcome,"transition_reason":routing.reason,
+            "next_stage":routing.next_stage,
+            "condition_evaluations":list(routing.conditions),
+            "verified_off_reference":(
+                research_off_receipt.native_off_witness_reference
+                if research_off_receipt is not None else None),
+            "discharge_session":(
+                discharge_tick.attempt.session_id if
+                step.kind is SequenceStepKind.DISCHARGE else None),
+        })
     advanced=replace(cursor,position=next_position,
+                     research_stage_history=history,
                      completed=(*cursor.completed,step.reference),
                      pending_capacity_charge=pending_charge,
                      pending_capacity_rest=pending_rest,

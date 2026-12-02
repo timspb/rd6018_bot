@@ -249,6 +249,28 @@ def complete_session_document(host: Any, data: Mapping[str, Any],
         result.pop(SESSION_KEY, None)
     else:
         result[SESSION_KEY] = selected.to_document()
+    # Optional D34 composite projection is part of the ORIGINAL atomic
+    # charge-session write. It never writes a sidecar, starts a loop or
+    # provides restart authority. Absent for every ordinary START.
+    from application.research_program_checkpoint import (
+        SESSION_KEY as RESEARCH_SESSION_KEY, project_research_cursor,
+    )
+    research_snapshot = project_research_cursor(host)
+    prior_research=(previous or {}).get(RESEARCH_SESSION_KEY)
+    if (isinstance(prior_research,Mapping)
+            and prior_research.get("session_id")==
+                getattr(host,"_v2_trace_session_id",None)):
+        if research_snapshot is None:
+            raise ValueError("active research cursor missing from original session")
+        if (prior_research.get("program_snapshot")!=research_snapshot["program_snapshot"]
+                or prior_research.get("stage_results")!=
+                   research_snapshot["stage_results"][
+                       :len(prior_research.get("stage_results",[]))]):
+            raise ValueError("research session revision/history changed")
+    if research_snapshot is None:
+        result.pop(RESEARCH_SESSION_KEY, None)
+    else:
+        result[RESEARCH_SESSION_KEY] = research_snapshot
     session_id = getattr(host, "_v2_trace_session_id", None)
     started = getattr(host, "_v2_trace_started_at", None)
     battery_id = getattr(host, "_v2_battery_id", None)

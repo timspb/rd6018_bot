@@ -47,10 +47,22 @@ def bind_research_sequence(document:dict, *,
                     or binding.get("kind")!=operation
                     or binding.get("version")!=stage["recipe"]["version"]):
                 raise ValueError("exact recipe revision binding missing")
+        if "method_profile" in stage:
+            exact=document["bindings"].get(stage["id"])
+            if not isinstance(exact,dict) or exact.get("kind")!=stage["method_profile"]["kind"]:
+                raise ValueError("exact reviewed method parameters not bound")
         if operation in ("bw_discharge","capacity"):
-            if not isinstance(reviewed_discharge_profiles,Mapping):
-                raise ValueError("independently reviewed discharge methods required")
-            reviewed=reviewed_discharge_profiles.get(stage["method_reference"])
+            if stage.get("method_profile") is not None:
+                from runtime.charge.programs.research_method_bindings import (
+                    deserialize_reviewed_d18,
+                )
+                if exact["kind"]!="d18":
+                    raise ValueError("D18 requires pinned reviewed method")
+                reviewed=deserialize_reviewed_d18(exact["document"])
+            else:
+                if not isinstance(reviewed_discharge_profiles,Mapping):
+                    raise ValueError("independently reviewed discharge methods required")
+                reviewed=reviewed_discharge_profiles.get(stage["method_reference"])
             if (not isinstance(reviewed,ReviewedProgram)
                     or reviewed.battery_id!=canonical["battery_id"]
                     or reviewed.method_reference!=stage["method_reference"]):

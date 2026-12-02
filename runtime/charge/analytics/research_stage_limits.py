@@ -19,6 +19,7 @@ class LimitObservation:
 
 def inspect_stage_measurement_limits(
     stage: Mapping[str, Any], samples, *, now_s: float,
+    scope: Mapping[str,Any]|None=None,
 ) -> LimitObservation:
     """Check declared *additional* observation upper bounds, never actuate."""
     limits=stage["limits"]
@@ -45,6 +46,9 @@ def inspect_stage_measurement_limits(
             sample for sample in samples
             if (isinstance(sample,Mapping) and sample.get("source") in sources
                 and sample.get("quality")=="qualified"
+                and (scope is None or all(
+                    sample.get(key)==scope.get(key)
+                    for key in ("session","stage","visit")))
                 and type(sample.get("timestamp_s")) in (int,float)
                 and isfinite(sample["timestamp_s"])
                 and now_s-max_gap<=sample["timestamp_s"]<=now_s

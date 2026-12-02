@@ -64,6 +64,7 @@ def validate_research_program(document: Mapping[str,Any]) -> dict:
                 or not set(step).issubset({
                     "id","operation","limits","recipe","method_reference",
                     "max_visits","transitions","observation_field",
+                    "completion","on_repeat_exhausted","method_profile",
                 })):
             raise ValueError(f"stage {index}: unsupported structure")
         identity=step["id"]
@@ -101,12 +102,47 @@ def validate_research_program(document: Mapping[str,Any]) -> dict:
                 raise ValueError(f"stage {identity}: reviewed method reference required")
         elif "method_reference" in step:
             raise ValueError("unnecessary method_reference")
+        if "method_profile" in step:
+            method=step["method_profile"]
+            if (operation not in ("main","mix","desulf","finish",
+                                 "bw_discharge","capacity")
+                    or type(method) is not dict
+                    or set(method)!={"kind","document"}
+                    or method["kind"] not in ("native","finish","d18")
+                    or type(method["document"]) is not dict):
+                raise ValueError(f"stage {identity}: invalid typed method_profile")
         if operation=="manual":
             if (type(step.get("observation_field")) is not str
                     or not step["observation_field"].startswith("sg_cell_")):
                 raise ValueError("manual stage requires bank SG measurement field")
         elif "observation_field" in step:
             raise ValueError("manual field only for manual observations")
+        if "completion" in step:
+            completion=step["completion"]
+            if (type(completion) is not dict or not completion
+                    or not set(completion).issubset({"goal","dose","no_effect_after_s"})):
+                raise ValueError(f"stage {identity}: unsupported active completion")
+            if "goal" in completion:
+                validate_condition(completion["goal"])
+            if "dose" in completion:
+                dose=completion["dose"]
+                if (type(dose) is not dict or set(dose)!={"field","gte"}
+                        or dose["field"] not in (
+                            "charge_ah","charge_wh","discharge_ah","discharge_wh")):
+                    raise ValueError(f"stage {identity}: invalid actual dose")
+                _positive_number(dose["gte"],"planned dose")
+            if "no_effect_after_s" in completion:
+                if "goal" not in completion:
+                    raise ValueError("no-effect requires actual goal predicate")
+                if _positive_number(completion["no_effect_after_s"],
+                                    "no effect deadline")>clean_limits["max_s"]:
+                    raise ValueError("no-effect deadline exceeds stage max_s")
+            if not ({"goal","dose"} & set(completion)):
+                raise ValueError("completion requires a goal or planned dose")
+        if "on_repeat_exhausted" in step and (
+                type(step["on_repeat_exhausted"]) is not str
+                or not step["on_repeat_exhausted"]):
+            raise ValueError("repeat exhaustion needs a named assessment stage")
         transitions=step.get("transitions")
         if transitions is None:
             transitions=([{"to":stages[index+1]["id"]}] if index+1<len(stages) else [])
@@ -128,6 +164,11 @@ def validate_research_program(document: Mapping[str,Any]) -> dict:
         compiled.append({**step,"limits":clean_limits,
                          "max_visits":max_visits,"transitions":transitions})
     for stage in compiled:
+        if "on_repeat_exhausted" in stage and (
+                stage["on_repeat_exhausted"] not in ids
+                or stage["on_repeat_exhausted"]==compiled[0]["id"]
+                or stage["on_repeat_exhausted"]==stage["id"]):
+            raise ValueError("repeat exhaustion target is invalid")
         for edge in stage["transitions"]:
             if edge["to"] not in ids:
                 raise ValueError(f"stage {stage['id']}: missing route target")
@@ -194,6 +235,10 @@ def pin_program_dependencies(document, step_library, native_library):
             bindings[stage["id"]]={"kind":"native","name":stage["recipe"]["name"],
                                    "version":stage["recipe"]["version"],
                                    "document":draft.as_document()}
+        if "method_profile" in stage:
+            from .research_method_bindings import snapshot_method
+            bindings[stage["id"]]=snapshot_method(
+                stage,native_library,battery_id=normalized["battery_id"])
     return {**normalized,"bindings":bindings}
 
 

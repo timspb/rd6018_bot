@@ -1,0 +1,117 @@
+"""D34 research cursor projection into the SINGLE canonical charge session.
+
+The existing session_atomic.complete_session_document invokes this pure
+projection before its original atomic write. No second DB, writer, journal or
+execution authority; a restored snapshot is READ-ONLY, never auto-resumed.
+"""
+from __future__ import annotations
+
+from collections import Counter
+import json
+from typing import Any,Mapping
+
+from runtime.discharge.sequence import SequenceCursor
+
+SESSION_KEY="research_composite_session_v1"
+
+
+def project_research_cursor(host:Any)->dict|None:
+    cursor=getattr(host,"_research_sequence_cursor",None)
+    if cursor is None:
+        return None
+    if not isinstance(cursor,SequenceCursor) or cursor.plan.research_document_json is None:
+        raise ValueError("unrecognized research cursor attached to charge owner")
+    owner_sid=getattr(host,"_v2_trace_session_id",None)
+    owner_bid=getattr(host,"_v2_battery_id",None)
+    if (type(owner_sid) is not str or not owner_sid
+            or owner_bid!=cursor.plan.battery_id):
+        raise ValueError("research cursor differs from original charge session identity")
+    document=json.loads(cursor.plan.research_document_json)
+    if document.get("battery_id")!=owner_bid:
+        raise ValueError("research snapshot battery changed")
+    decision=cursor.plan.steps[cursor.position] if (
+        cursor.position<len(cursor.plan.steps)) else None
+    return {
+        "schema":1,"session_id":owner_sid,"battery_id":owner_bid,
+        "program_id":document["id"],"program_version":document["version"],
+        "program_snapshot":document,   # complete frozen method/revision bindings
+        "cursor_position":cursor.position,
+        "current_stage":decision.reference if decision else None,
+        "completed":list(cursor.completed),
+        "stage_results":list(cursor.research_stage_history),
+        "stage_visits":dict(Counter(cursor.completed)),
+        "completed_discharge_sessions":list(cursor.completed_discharge_sessions),
+        "halted":cursor.halted,
+        "finished":decision is None and not cursor.halted,
+        "resumed_automatically":False,
+        "physical_output_state_verified_now":False,
+        "allow_hardware_activation":False,
+    }
+
+
+def inspect_research_checkpoint(original_document:Mapping[str,Any],
+                                *,session_id:str,
+                                expected_program:Mapping[str,Any]|None=None)->dict:
+    """Read persisted owner evidence. Never promote stale data to current R18."""
+    if type(original_document) is not dict:
+        raise ValueError("canonical original charge session document required")
+    frozen=original_document.get(SESSION_KEY)
+    if type(frozen) is not dict:
+        return {"session":session_id,"status":"NOT_FOUND","events":[]}
+    required={"schema","session_id","battery_id","program_id","program_version",
+              "program_snapshot","cursor_position","current_stage","completed",
+              "stage_results","stage_visits","completed_discharge_sessions",
+              "halted","finished","resumed_automatically",
+              "physical_output_state_verified_now","allow_hardware_activation"}
+    if (set(frozen)!=required or frozen["schema"]!=1
+            or frozen["session_id"]!=session_id
+            or original_document.get("v2_trace_session_id")!=session_id
+            or original_document.get("v2_battery_id")!=frozen["battery_id"]):
+        raise ValueError("session-bound composite snapshot identity mismatch")
+    program=frozen["program_snapshot"]
+    if (type(program) is not dict
+            or program.get("id")!=frozen["program_id"]
+            or program.get("version")!=frozen["program_version"]
+            or program.get("battery_id")!=frozen["battery_id"]
+            or (expected_program is not None and program!=expected_program)):
+        raise ValueError("composite immutable program snapshot changed")
+    from runtime.charge.programs.research_program_schema import (
+        validate_research_program,
+    )
+    canonical=validate_research_program({
+        k:v for k,v in program.items() if k!="bindings"})
+    if canonical!={k:v for k,v in program.items() if k!="bindings"}:
+        raise ValueError("noncanonical saved composition")
+    if type(frozen["completed"]) is not list or type(frozen["stage_results"]) is not list:
+        raise ValueError("composite history malformed")
+    if len(frozen["completed"])!=len(frozen["stage_results"]):
+        raise ValueError("composite stage results detached from visits")
+    for index,item in enumerate(frozen["stage_results"]):
+        if (type(item) is not dict or item.get("stage")!=frozen["completed"][index]
+                or type(item.get("visit")) is not int or item["visit"]<1):
+            raise ValueError("composite stage history mismatch")
+    if (frozen["resumed_automatically"] is not False
+            or frozen["allow_hardware_activation"] is not False
+            or frozen["physical_output_state_verified_now"] is not False):
+        raise ValueError("stale research snapshot cannot authorize actuation")
+    return {
+        "session":session_id,
+        "status":("RECIPE_SEQUENCE_FINISHED" if frozen["finished"] is True
+                  else "STOP_AND_REVIEW" if frozen["halted"] is True
+                  else "RESTORED_INACTIVE_OR_RUNNING_UNVERIFIED"),
+        "program_id":frozen["program_id"],
+        "version":frozen["program_version"],
+        "battery_id":frozen["battery_id"],
+        "current_stage":frozen["current_stage"],
+        "stage_visits":frozen["stage_visits"],
+        "events":frozen["stage_results"],
+        "event_count":len(frozen["stage_results"]),
+        "exact_recipe_bindings":program["bindings"],
+        "physical_output_off_confirmed_now":False,
+        "physical_start_authorized":False,
+        "chemical_goal_qualified":False,
+    }
+
+
+__all__=["SESSION_KEY","project_research_cursor",
+         "inspect_research_checkpoint"]

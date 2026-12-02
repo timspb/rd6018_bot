@@ -145,7 +145,23 @@ def execute(args):
     lib, native = _libraries(root)
     composite = ResearchProgramLibrary(lib,native)
     if action in ("history", "status", "result"):
-        report = inspect_recipe_run(lib, args.session_id)
+        if args.kind == "step":
+            report = inspect_recipe_run(lib, args.session_id)
+        else:
+            from runtime.charge.programs.research_session_readback import (
+                inspect_existing_research_session,
+            )
+            expected_program=None
+            if args.kind == "composite":
+                if args.program_id is None or args.program_version is None:
+                    raise ValueError("composite result needs exact published program identity")
+                expected_program=composite.load(
+                    args.program_id,args.program_version)
+            if args.session_file is None or not args.session_file.is_absolute():
+                raise ValueError("native/composite requires explicit absolute canonical --session-file")
+            report=inspect_existing_research_session(
+                path=args.session_file,kind=args.kind,
+                session_id=args.session_id,program=expected_program)
         if action != "history":
             report.pop("events", None)
         return report
@@ -295,6 +311,13 @@ def run(argv=None):
             cmd.add_argument("--tick-s", type=int, default=2)
         if action in ("status", "history", "result"):
             cmd.add_argument("--session-id", required=True)
+            cmd.add_argument("--kind", choices=("step","native","composite"),
+                             default="step")
+            cmd.add_argument("--session-file", type=Path,
+                             help="existing canonical charge_session.json")
+            cmd.add_argument("--program-id", type=str,
+                             help="exact immutable program for composite results")
+            cmd.add_argument("--program-version", type=int)
     args = parser.parse_args(argv)
     try:
         print(json.dumps(execute(args), ensure_ascii=False, allow_nan=False, sort_keys=True))
