@@ -95,3 +95,25 @@ The observer service is rd6018-wake-observer.service. Its spool and state live u
 The observer code, configuration and systemd unit are staged on node104 and pass the offline startup check. The universal Gateway on VM110 listens on 192.168.1.110:8765; node104 has verified TCP connectivity and HTTP /healthz returns 200. The R7.2 producer binding for rd6018/node104 already points to the current chat route.
 
 Activation: observer service is enabled and active on node104. The existing producer credential was transferred in memory from VM110's protected Gateway environment over the pinned D061 SSH connection into root-owned /etc/rd6018-wake-observer.env (mode 0600); the token is not stored in this repository or chat. The observer reaches the private Gateway at 192.168.1.110:8765 and receives HTTP 202 acceptance. The guard-read isolation defect was fixed: only CAP_DAC_READ_SEARCH is granted, unreadable guard state is explicit unknown, and unknown can never emit recovery. Current live snapshot correctly reports guard_state=quarantined and fault_code=guard_readback_fault. Gateway acceptance is confirmed, but R7.2 host receipt/ACK remains HOLD (last_ack=null); do not replay events with unknown_host_receipt. Detailed evidence: reports/RD6018_OBSERVER_ACTIVATION_GUARD_READ_FIX_20261110.txt.
+
+### D33 optional research analysis (source candidate)
+
+The same observer service accepts a configurable summary interval >=900s
+(default 1800s), and report_idle=true for explicit observation sessions.
+When no research scope is configured, research analysis is disabled.
+An optional research object requires epoch, start_utc, voltage_min,
+voltage_max, window_s, slope_limit and spread_limit, with optional
+max_gap_s and max_age_s. These are explicit experimental parameters, not
+universal lead-acid charge thresholds. Epoch is a pseudonymous observation
+scope, not a physical device generation. Do not copy live case identifiers
+or settings into source defaults.
+The existing spool and producer route carry compact research_* fields and
+research.charge_signal_ceased/resumed and research.plateau_candidate.
+These are observed-current signals, not proof of physical output OFF,
+free CV, full charge or usable capacity. Incremental history is read-only;
+no new recorder or device control path. D063 managed relaxation retains
+its original recorder. BW600 is a separate optional consumer of the
+canonical RD decoder, not a second connection or protocol implementation.
+Physical FX acceptance and actual BW telemetry are still required.
+Existing critical notifications and hardware lease are unchanged.
+Installation and live chat delivery are separate acceptance steps.

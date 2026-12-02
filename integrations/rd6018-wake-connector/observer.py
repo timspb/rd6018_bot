@@ -1,4 +1,4 @@
-"""Read-only node104 observer: urgent transitions, 30-minute summaries, Gateway producer."""
+"""Read-only node104 observer: urgent transitions, configurable periodic summaries, Gateway producer."""
 from __future__ import annotations
 import argparse
 import json
@@ -16,7 +16,8 @@ from pathlib import Path
 from connector import EventEnvelope, Outbox, GatewayAcceptance, safe_payload
 
 PRODUCER = "rd6018/node104"
-MIN_SUMMARY_S = 1800
+MIN_SUMMARY_S = 900
+DEFAULT_SUMMARY_S = 1800
 POLL_S = 20
 STALE_S = 300
 START_OUTPUT_CONFIRM_TIMEOUT_S = 120
@@ -204,7 +205,7 @@ class GatewayClient:
 def emit(outbox,event_type,key,now,measurements,severity="info"):
     return outbox.enqueue(EventEnvelope.for_occurrence(event_type,key,now,measurements,severity),now)
 
-def tick(box,previous,now,service,samples,error_stream,summary_interval_s=MIN_SUMMARY_S):
+def tick(box,previous,now,service,samples,error_stream,summary_interval_s=DEFAULT_SUMMARY_S, *, report_idle=False):
     """Pure-ish event policy, testable without devices or transport."""
     state=dict(previous or {})
     guard_state=samples.get("guard_state","unknown")
@@ -325,8 +326,8 @@ def tick(box,previous,now,service,samples,error_stream,summary_interval_s=MIN_SU
                 and guard_state=="ok" and service=="running")
     if now-last_summary>=summary_interval_s:
         # Quarantine has its own urgent alert. Suppress fault-bearing summaries
-        # until recovery; routine healthy summaries remain every 30 minutes.
-        if guard_state!="quarantined" and not quiet_idle and "start_pending_since" not in state:
+        # until recovery; routine healthy summaries follow the configured interval.
+        if guard_state!="quarantined" and (report_idle or not quiet_idle) and "start_pending_since" not in state:
             slot=int(now//summary_interval_s)
             emit(box,"charger.heartbeat","summary:"+str(slot),now,samples)
         state["last_summary_at"]=now
@@ -336,12 +337,24 @@ def tick(box,previous,now,service,samples,error_stream,summary_interval_s=MIN_SU
 def run(config,once=False,offline=False):
     data=json.loads(Path(config).read_text(encoding="utf-8"))
     poll=int(data.get("poll_interval_s",POLL_S))
-    summary=int(data.get("summary_interval_s",MIN_SUMMARY_S))
+    summary=int(data.get("summary_interval_s",DEFAULT_SUMMARY_S))
+    report_idle=data.get("report_idle",False)
+    if type(report_idle) is not bool:
+        raise ValueError("report_idle must be boolean")
     if not 5<=poll<=60 or summary<MIN_SUMMARY_S:
         raise ValueError("invalid observer sampling or summary interval")
+    research=None
+    if "research" in data:
+        from research_events import ResearchScope
+        research=ResearchScope.parse(data["research"])
     box=Outbox(Path(data["spool_path"]),max_events=2000,max_age_s=14*86400)
     previous=box.load_state("observer") or {}
     client=None if offline else GatewayClient(os.environ["RD6018_WAKE_GATEWAY_URL"],os.environ["RD6018_WAKE_GATEWAY_TOKEN"])
+    research_previous=box.load_state("research") or {}
+    history=None
+    if research is not None:
+        from incremental_history import IncrementalHistory
+        history=IncrementalHistory(DB,research)
     stopping=False
     def stop(*_):
         nonlocal stopping
@@ -353,7 +366,19 @@ def run(config,once=False,offline=False):
             now=time.time()
             sample=snapshot(now)
             errors=journal_errors(previous.get("last_journal_at",now-2),now)
-            updated=tick(box,previous,now,sample.get("service_state","unknown"),sample,errors,summary)
+            if research is not None:
+                from research_events import project, transitions
+                try:
+                    report=history.poll(now)
+                    projection=project(research,report,now)
+                except Exception:
+                    projection=project(research,None,now)
+                research_previous,events=transitions(research_previous,projection,max_gap_s=research.max_gap_s)
+                for kind,key,payload,severity in events:
+                    emit(box,kind,key,now,payload,severity)
+                box.save_state(research_previous,"research")
+                sample=safe_payload({**sample,**projection})
+            updated=tick(box,previous,now,sample.get("service_state","unknown"),sample,errors,summary,report_idle=report_idle)
             box.save_state(updated,"observer")
             previous=updated
             if client:

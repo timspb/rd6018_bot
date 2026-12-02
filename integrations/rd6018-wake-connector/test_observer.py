@@ -29,6 +29,24 @@ class ObserverTests(unittest.TestCase):
         self.assertEqual(len(messages),2)
         self.assertGreaterEqual((1794301800-1794300000),MIN_SUMMARY_S)
 
+    def test_requested_15_minute_observation_includes_rest(self):
+        idle={**self.sample,"current_a":0.0,"program_active":False,"output_state":False}
+        state={}
+        for offset in range(0,1801,20):
+            state=tick(self.box,state,NOW+offset,"running",idle,[],900,report_idle=True)
+        events=[e for e in self.box.pending(100) if e.event_type=="charger.heartbeat"]
+        self.assertEqual(len(events),3)
+        self.assertEqual(MIN_SUMMARY_S,900)
+
+    def test_observation_keeps_quarantine_suppression(self):
+        sample={**self.sample,"guard_state":"quarantined","fault_code":"guard_readback_fault"}
+        state={}
+        for offset in range(0,1801,20):
+            state=tick(self.box,state,NOW+offset,"running",sample,[],900,report_idle=True)
+        events=self.box.pending(100)
+        self.assertEqual(sum(e.event_type=="charger.guard_fault" for e in events),1)
+        self.assertEqual(sum(e.event_type=="charger.heartbeat" for e in events),0)
+
     def test_retired_idle_with_zero_current_emits_no_heartbeats(self):
         idle={**self.sample,"current_a":0.0,"program_active":False,
               "output_state":False}

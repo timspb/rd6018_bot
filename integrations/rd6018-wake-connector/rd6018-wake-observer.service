@@ -1,5 +1,5 @@
 [Unit]
-Description=RD6018 read-only event observer (30-minute summaries, urgent alarms)
+Description=RD6018 read-only event observer (configurable summaries, urgent alarms)
 After=network-online.target rd6018-bot.service
 Wants=network-online.target
 
