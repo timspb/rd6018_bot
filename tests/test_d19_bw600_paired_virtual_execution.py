@@ -145,13 +145,16 @@ class FakePairedRig:
         )
 
     async def step(self, goal, *, admitted=True):
-        async def perform():
-            f = await self.facts(admitted=admitted)
-            request = propose_next(goal, f)
-            if (self.pending_switch is not None and request in (
-                    Request.OPEN_PATH, Request.CLOSE_PATH,
-                    Request.RD_ON, Request.BW_ON)):
-                request = Request.HOLD
+        # Exercise the actual reusable application adapter, not a local fake
+        # decision loop. Physical effects below are the synthetic provider.
+        from application.bw600_guarded_operation import (
+            advance_paired_existing_owner,
+        )
+        async def read_facts():
+            model_admitted=(admitted and
+                (goal!="DISCHARGE" or self.mode_readback_proven))
+            return await self.facts(admitted=model_admitted)
+        async def dispatch(request):
             self.events.append(request.value)
             if request is Request.RD_OFF:
                 await self.port.request_verified_off()
@@ -160,21 +163,23 @@ class FakePairedRig:
             elif request is Request.STOP_ALL:
                 await self.stop_all()
             elif request in (Request.OPEN_PATH, Request.CLOSE_PATH):
-                # Simulated switch command ACK is not physical readback.
                 self.revision += 1
-                self.path = (ChargePath.OPEN if request is Request.OPEN_PATH
-                             else ChargePath.CLOSED)
-                self.pending_switch = self.path
+                self.path=(ChargePath.OPEN if request is Request.OPEN_PATH
+                           else ChargePath.CLOSED)
+                self.pending_switch=self.path
             elif request is Request.RD_ON:
                 await self.port.request_verified_on()
             elif request is Request.BW_ON:
-                if not self.mode_readback_proven:
-                    return Request.HOLD
-                self.bw = OutputState.ON
-            self.assert_exclusive()
-            return request
-
-        return await self.lock.run(perform)
+                self.bw=OutputState.ON
+        request=await advance_paired_existing_owner(
+            port=self.port,goal=goal,read_facts=read_facts,
+            dispatch=dispatch,
+            pending_switch=lambda:self.pending_switch is not None,
+        )
+        if request in (Request.WAIT,Request.HOLD):
+            self.events.append(request.value)
+        self.assert_exclusive()
+        return request
 
     def assert_exclusive(self):
         assert not (self.esp.rd.fc03(18)[0] == 1
