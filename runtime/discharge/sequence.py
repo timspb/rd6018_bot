@@ -21,6 +21,9 @@ class SequenceStepKind(str, Enum):
     DISCHARGE = "DISCHARGE"
     CHARGE_REVIEW = "CHARGE_REVIEW"
     REST_REVIEW = "REST_REVIEW"
+    ANALYSIS_REVIEW = "ANALYSIS_REVIEW"
+    MANUAL_MEASUREMENT = "MANUAL_MEASUREMENT"
+    TREATMENT_EXECUTION = "TREATMENT_EXECUTION"
     TREATMENT_REVIEW = "TREATMENT_REVIEW"
     TREATMENT_COMPLETION = "TREATMENT_COMPLETION"
     SERVICE_DISPOSITION = "SERVICE_DISPOSITION"
@@ -29,6 +32,7 @@ class SequenceStepKind(str, Enum):
 class SequenceStatus(str, Enum):
     NEXT_STEP_REVIEW = "NEXT_STEP_REVIEW"
     AWAIT_PHYSICAL_OFF = "AWAIT_PHYSICAL_OFF"
+    AWAIT_CONDITION = "AWAIT_CONDITION"
     STOP_AND_REVIEW = "STOP_AND_REVIEW"
     FINISHED = "FINISHED"
 
@@ -57,6 +61,9 @@ class SequencePlan:
     review_reference: str
     steps: tuple[SequenceStep, ...]
     max_discharge_attempts: int
+    # Optional immutable research composition snapshot, not another executor.
+    # D18's existing cursor remains the only step-order owner.
+    research_document_json: str | None = None
 
     def __post_init__(self):
         if (not isinstance(self.battery_id, str)
@@ -70,6 +77,20 @@ class SequencePlan:
                 or type(self.max_discharge_attempts) is not int
                 or self.max_discharge_attempts <= 0):
             raise ValueError("sequence_plan_invalid")
+        if self.research_document_json is not None:
+            import json
+            from runtime.charge.programs.research_program_schema import (
+                validate_research_program,
+            )
+            if type(self.research_document_json) is not str:
+                raise ValueError("invalid pinned research composition")
+            doc=json.loads(self.research_document_json)
+            canonical=validate_research_program({
+                k:v for k,v in doc.items() if k!="bindings"})
+            if (doc["battery_id"]!=self.battery_id
+                    or tuple(s["id"] for s in canonical["stages"])!=
+                       tuple(s.reference for s in self.steps)):
+                raise ValueError("research program stages do not bind D18 sequence")
         loads = [s for s in self.steps if s.kind is SequenceStepKind.DISCHARGE]
         if (len(loads) > self.max_discharge_attempts
                 or any(s.program.battery_id != self.battery_id for s in loads)):
@@ -110,6 +131,44 @@ class SequencePlan:
             raise ValueError("last_discharge_requires_post_off_review")
 
 
+def _valid_visited_steps(plan,position,completed):
+    if plan.research_document_json is None:
+        return completed==tuple(s.reference for s in plan.steps[:position])
+    if not isinstance(completed,tuple):
+        return False
+    import json
+    from collections import Counter
+    document=json.loads(plan.research_document_json)
+    expected={s.reference:s for s in plan.steps}
+    bounds={s["id"]:s["max_visits"] for s in document["stages"]}
+    counts=Counter(completed)
+    if not completed:
+        return position==0
+    if completed[0]!=plan.steps[0].reference:
+        return False
+    if (len(completed)>document["limits"]["max_transitions"]
+            or any(key not in expected or count>bounds[key]
+                   for key,count in counts.items())):
+        return False
+    allowed={step["id"]:{edge["to"] for edge in step["transitions"]}
+             for step in document["stages"]}
+    if any(nxt not in allowed[current]
+           for current,nxt in zip(completed,completed[1:])):
+        return False
+    last=completed[-1]
+    if position==len(plan.steps):
+        return not allowed[last]
+    return (position>0 and plan.steps[position].reference in allowed[last])
+
+
+def _discharge_visits(plan,position,completed):
+    if plan.research_document_json is None:
+        return sum(plan.steps[i].kind is SequenceStepKind.DISCHARGE
+                   for i in range(position))
+    kinds={s.reference:s.kind for s in plan.steps}
+    return sum(kinds.get(ref) is SequenceStepKind.DISCHARGE for ref in completed)
+
+
 @dataclass(frozen=True)
 class SequenceCursor:
     plan: SequencePlan
@@ -129,13 +188,11 @@ class SequenceCursor:
                 or type(self.position) is not int
                 or self.position < 0 or self.position > len(self.plan.steps)
                 or type(self.completed) is not tuple
-                or self.completed != tuple(s.reference for s in
-                    self.plan.steps[:self.position])
+                or not _valid_visited_steps(self.plan,self.position,self.completed)
                 or type(self.halted) is not bool
                 or type(self.completed_discharge_sessions) is not tuple
-                or len(self.completed_discharge_sessions)!=sum(
-                    self.plan.steps[i].kind is SequenceStepKind.DISCHARGE
-                    for i in range(self.position))
+                or len(self.completed_discharge_sessions)!=_discharge_visits(
+                    self.plan,self.position,self.completed)
                 or len(set(self.completed_discharge_sessions))!=len(
                     self.completed_discharge_sessions)
                 or any(not isinstance(value,str) or not value.strip()
@@ -168,9 +225,12 @@ class SequenceDecision:
     reason: str
     next_reference: str | None
     may_actuate: bool = False
+    # Values from the pure, local research condition evaluator; never
+    # synthetic evidence of physical completion or actuator authority.
+    condition_evaluations: tuple[dict, ...] = ()
 
     def metadata(self) -> dict:
-        return {
+        response={
             "status": self.status.value,
             "reason": self.reason,
             "next_reference": self.next_reference,
@@ -178,6 +238,22 @@ class SequenceDecision:
             "may_actuate": False,
             "physical_admission": "EXTERNAL_SINGLE_OWNER_REQUIRED",
         }
+        if self.cursor.plan.research_document_json is not None:
+            import json
+            from collections import Counter
+            doc=json.loads(self.cursor.plan.research_document_json)
+            response.update({
+                "program_id":doc["id"],"program_version":doc["version"],
+                "battery_id":doc["battery_id"],
+                "exact_recipe_bindings":doc["bindings"],
+                "stage_visits":dict(Counter(self.cursor.completed)),
+                "completed_discharge_sessions":list(
+                    self.cursor.completed_discharge_sessions),
+                "condition_evaluations":list(self.condition_evaluations),
+                "owner_result_reference":self.cursor.plan.review_reference,
+                "physical_start_authorized":False,
+            })
+        return response
 
 
 def inspect_sequence(cursor: SequenceCursor) -> SequenceDecision:
@@ -216,6 +292,11 @@ def complete_reviewed_step(
     service_retired: bool | None = None,
     diagnostic_decision_reference: str | None = None,
     treatment_diagnosis_reference: str | None = None,
+    research_samples: tuple[dict, ...] | None = None,
+    research_stage_results: dict[str, str] | None = None,
+    research_now_s: float | None = None,
+    research_stage_elapsed_s: float | None = None,
+    research_program_elapsed_s: float | None = None,
 ) -> SequenceDecision:
     """Consume external certified result once; uncertain results latch HOLD.
 
@@ -248,7 +329,9 @@ def complete_reviewed_step(
             return halt("dual_physical_off_or_exposure_unproven",True)
     elif step.kind in (SequenceStepKind.CHARGE_REVIEW,
                        SequenceStepKind.REST_REVIEW,
-                       SequenceStepKind.TREATMENT_COMPLETION):
+                       SequenceStepKind.TREATMENT_COMPLETION,
+                       SequenceStepKind.TREATMENT_EXECUTION,
+                       SequenceStepKind.MANUAL_MEASUREMENT):
         if independent_rd_off is not True:
             return halt("charge_rest_or_treatment_rd_physical_off_unproven",True)
     if independent_review_accepted is not True:
@@ -265,6 +348,30 @@ def complete_reviewed_step(
                 or treatment_diagnosis_reference is None
                 or treatment_diagnosis_reference != cursor.diagnostic_decision_reference):
             return halt("treatment_not_selected_from_independent_diagnosis")
+    elif step.kind is SequenceStepKind.TREATMENT_EXECUTION:
+        if (treatment_completed is not True
+                or not isinstance(treatment_completion_reference,str)
+                or not treatment_completion_reference.strip()):
+            return halt("treatment_method_completion_unproven")
+    elif step.kind is SequenceStepKind.MANUAL_MEASUREMENT:
+        import json
+        doc=json.loads(cursor.plan.research_document_json or "{}")
+        stage=next((x for x in doc.get("stages",())
+                    if x["id"]==step.reference),None)
+        field=stage.get("observation_field") if stage else None
+        if not (field and research_samples is not None
+                and any(item.get("source")=="operator"
+                        and item.get("quality")=="qualified"
+                        and field in item.get("values",{})
+                        for item in research_samples)):
+            return SequenceDecision(cursor,SequenceStatus.AWAIT_CONDITION,
+                                    "manual_measurement_not_recorded",
+                                    step.reference)
+    elif step.kind is SequenceStepKind.ANALYSIS_REVIEW:
+        if research_samples is None or research_stage_results is None:
+            return SequenceDecision(cursor,SequenceStatus.AWAIT_CONDITION,
+                                    "local_analytical_results_missing",
+                                    step.reference)
     elif step.kind is SequenceStepKind.TREATMENT_COMPLETION:
         # Choice and actual completion are separate events. The independent
         # stage owner must report completion and physical OFF; selecting a
@@ -278,6 +385,10 @@ def complete_reviewed_step(
         if service_retired is not True:
             return halt("post_discharge_charge_or_retirement_decision_required")
     elif step.kind is SequenceStepKind.DISCHARGE:
+        if (cursor.plan.research_document_json is not None
+                and step.program.mode is DischargeProgram.CAPACITY
+                and cursor.pending_capacity_rest is None):
+            return halt("capacity_requires_prepared_charge_and_rest")
         from runtime.discharge.offline_monitor import (
             DischargeTick, finalize_observed_discharge,
         )
@@ -363,7 +474,42 @@ def complete_reviewed_step(
             pending_rest = postcharge_rest_review
     else:
         return halt("unreviewed_sequence_step_kind")
-    advanced=replace(cursor,position=cursor.position+1,
+    next_position=cursor.position+1
+    if cursor.plan.research_document_json is not None:
+        import json
+        from collections import Counter
+        from runtime.charge.programs.research_program_routing import (
+            route_reviewed_stage,
+        )
+        if (research_samples is None or research_stage_results is None
+                or research_now_s is None or research_stage_elapsed_s is None
+                or research_program_elapsed_s is None):
+            return SequenceDecision(cursor,SequenceStatus.AWAIT_CONDITION,
+                                    "local_research_context_not_ready",
+                                    step.reference)
+        visits=dict(Counter((*cursor.completed,step.reference)))
+        outcomes=dict(research_stage_results)
+        outcomes[step.reference]="COMPLETED"
+        routing=route_reviewed_stage(
+            json.loads(cursor.plan.research_document_json),
+            current_stage=step.reference,outcome="COMPLETED",
+            visits=visits,stage_results=outcomes,
+            samples=research_samples,now_s=research_now_s,
+            stage_elapsed_s=research_stage_elapsed_s,
+            program_elapsed_s=research_program_elapsed_s)
+        if routing.status=="WAIT_DATA":
+            return SequenceDecision(cursor,SequenceStatus.AWAIT_CONDITION,
+                                    routing.reason,step.reference,
+                                    condition_evaluations=routing.conditions)
+        if routing.status not in ("NEXT_REVIEWED_STAGE","FINISHED"):
+            return halt("research_transition_"+routing.reason)
+        if routing.status=="FINISHED":
+            next_position=len(cursor.plan.steps)
+        else:
+            next_position=next(
+                index for index,item in enumerate(cursor.plan.steps)
+                if item.reference==routing.next_stage)
+    advanced=replace(cursor,position=next_position,
                      completed=(*cursor.completed,step.reference),
                      pending_capacity_charge=pending_charge,
                      pending_capacity_rest=pending_rest,
@@ -376,7 +522,10 @@ def complete_reviewed_step(
                           discharge_tick.attempt.session_id)
                          if step.kind is SequenceStepKind.DISCHARGE
                          else cursor.completed_discharge_sessions))
-    return inspect_sequence(advanced)
+    reviewed=inspect_sequence(advanced)
+    if cursor.plan.research_document_json is not None:
+        return replace(reviewed,condition_evaluations=routing.conditions)
+    return reviewed
 
 
 __all__ = ["SequenceStepKind","SequenceStatus","SequenceStep",

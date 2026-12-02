@@ -1,0 +1,23 @@
+{
+  "id": "nir_charge",
+  "version": 1,
+  "steps": [
+    {
+      "action": "set",
+      "params": {
+        "voltage_v": 14.4,
+        "current_a": 1.5
+      },
+      "until": {
+        "after_seconds": 3
+      }
+    },
+    {
+      "action": "off",
+      "params": {},
+      "until": {
+        "after_seconds": 1
+      }
+    }
+  ]
+}

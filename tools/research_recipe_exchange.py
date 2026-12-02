@@ -29,6 +29,10 @@ from runtime.charge.programs.recipe_studio_native_catalog import native_studio_c
 from runtime.charge.programs.recipe_catalog import RecipeCatalog
 from runtime.charge.programs.recipe_exchange_status import inspect_recipe_run
 from runtime.charge.programs.recipe_exposure_plan import planned_exposure
+from runtime.charge.programs.research_program_schema import (
+    validate_research_program, _OPERATIONS,
+)
+from runtime.charge.programs.research_program_library import ResearchProgramLibrary
 from application.start_recipe_selection import select_user_recipe_for_start
 
 
@@ -86,6 +90,19 @@ def _capabilities():
             "manual_measurement_direct_predicates": False,
         },
         "native": native_studio_catalog(),
+        "composite": {
+            "stage_operations": sorted(_OPERATIONS),
+            "max_stages": 64,
+            "max_transitions": 1000,
+            "max_visits_per_stage": 20,
+            "conditions": ["all", "any", "hold_s", "slope_gte", "slope_lte",
+                           "span_lte", "charge_ah", "discharge_ah",
+                           "charge_wh", "discharge_wh",
+                           "previous_stage_status", "operator_sg"],
+            "local_logic": "pure; invoked by original D18 sequence owner",
+            "installed_physical_driver": False,
+            "bw600_physical": "A1_A7_REQUIRED",
+        },
         "selection": "existing START owner; battery/model limits rechecked",
         "publication_transport": "operator-executed CLI stdin or file; no new API",
         "publication_expected_previous": True,
@@ -126,6 +143,7 @@ def execute(args):
         return _capabilities()
     root = args.library_root.resolve(strict=True)
     lib, native = _libraries(root)
+    composite = ResearchProgramLibrary(lib,native)
     if action in ("history", "status", "result"):
         report = inspect_recipe_run(lib, args.session_id)
         if action != "history":
@@ -133,6 +151,30 @@ def execute(args):
         return report
     if action in ("validate", "publish"):
         document = _json_document(args)
+        if args.kind == "composite":
+            reviewed=validate_research_program(document)
+            # Even validate must resolve each referenced existing executable
+            # revision; no fabricated native/step capability.
+            from runtime.charge.programs.research_program_schema import pin_program_dependencies
+            pinned=pin_program_dependencies(reviewed,lib,native)
+            status="VALIDATED"
+            if action=="publish":
+                _expected_previous(composite,reviewed["id"],reviewed["version"],
+                                   args.expected_previous)
+                try:
+                    pinned=composite.save(document)
+                    status="PUBLISHED"
+                except (ValueError,FileExistsError):
+                    if composite.load(reviewed["id"],reviewed["version"])!=pinned:
+                        raise ValueError("published composite version differs")
+                    status="ALREADY_PUBLISHED"
+                if composite.load(reviewed["id"],reviewed["version"])!=pinned:
+                    raise ValueError("composite readback mismatch")
+            return {"status":status,"kind":"composite","id":reviewed["id"],
+                    "version":reviewed["version"],"stage_count":len(reviewed["stages"]),
+                    "bindings":pinned["bindings"],
+                    "physical_start_authorized":False,
+                    "live_composition_executor_installed":False}
         is_native = args.kind == "native"
         if is_native:
             reviewed = inspect_native_document(document)
@@ -182,6 +224,11 @@ def execute(args):
                 "planned_exposure": planned_exposure(recipe),
                 "physical_start_authorized": False}
     if action == "readback":
+        if args.kind=="composite":
+            doc=composite.load(args.recipe_id,args.version)
+            return {"status":"READBACK","kind":"composite",
+                    "document":doc,"physical_start_authorized":False,
+                    "live_composition_executor_installed":False}
         target = native if args.kind == "native" else lib
         doc = load_document(target, args.kind, args.recipe_id, args.version)
         summary = {"status": "READBACK", "kind": args.kind, "document": doc,
@@ -191,6 +238,19 @@ def execute(args):
             summary["archived"] = (lib.root / args.recipe_id / ".archived").exists()
         return summary
     if action == "prepare":
+        if args.kind == "composite":
+            doc=composite.load(args.recipe_id,args.version)
+            return {"status":"PREPARED_SOURCE_ONLY","kind":"composite",
+                    "id":doc["id"],"version":doc["version"],
+                    "battery_id":doc["battery_id"],
+                    "stage_order":[s["id"] for s in doc["stages"]],
+                    "stage_owners":[{"id":s["id"],"operation":s["operation"]}
+                                    for s in doc["stages"]],
+                    "bindings":doc["bindings"],
+                    "limits":doc["limits"],
+                    "physical_start_authorized":False,
+                    "local_hardware_composition_ready":False,
+                    "next_required":"bind reviewed stages through original D18 cursor and ExecutionPort"}
         return _preview(lib, args.recipe_id, args.version)
     if action == "simulate":
         recipe = select_user_recipe_for_start(
@@ -215,7 +275,7 @@ def run(argv=None):
         cmd = commands.add_parser(action)
         cmd.add_argument("--library-root", required=True, type=Path)
         if action in ("validate", "publish"):
-            cmd.add_argument("--kind", choices=("step", "native"), default="step")
+            cmd.add_argument("--kind", choices=("step", "native", "composite"), default="step")
             origin = cmd.add_mutually_exclusive_group(required=True)
             origin.add_argument("--file", type=Path)
             origin.add_argument("--stdin", action="store_true",
@@ -224,8 +284,10 @@ def run(argv=None):
                 cmd.add_argument("--expected-previous", type=int,
                                  help="optimistic revision of existing library")
         if action == "readback":
-            cmd.add_argument("--kind", choices=("step", "native"), default="step")
+            cmd.add_argument("--kind", choices=("step", "native", "composite"), default="step")
         if action in ("readback", "prepare", "simulate"):
+            if action=="prepare":
+                cmd.add_argument("--kind",choices=("step","composite"),default="step")
             cmd.add_argument("--id", dest="recipe_id", required=True)
             cmd.add_argument("--version", type=int, required=True)
         if action == "simulate":

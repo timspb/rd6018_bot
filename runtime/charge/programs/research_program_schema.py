@@ -1,0 +1,201 @@
+"""D34 typed *composition*, not a second charger/executor/DSL.
+
+Stages reference immutable existing step/native recipes and D18 reviewed
+discharge programs. A stage is never an actuator command. Routing consumes
+independent stage results and locally qualified observations only.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from math import isfinite
+import re
+from typing import Any, Mapping
+
+from runtime.charge.analytics.research_conditions import validate_condition
+
+_ID = re.compile(r"[A-Za-z0-9_-]{1,80}\Z")
+_PURPOSES = frozenset({"routine","diagnostic","recovery","research"})
+_OPERATIONS = frozenset({
+    "diagnostics","step","native","main","finish","mix","desulf",
+    "rest","manual","analysis","bw_discharge","capacity","disposition",
+})
+_OWNER_OPERATIONS = frozenset({"step","native","main","finish","mix","desulf",
+                                "bw_discharge","capacity"})
+_RECIPE_OPERATIONS = frozenset({"step","native"})
+_LIMITS = frozenset({"max_s","max_sample_gap_s","voltage_v","current_a",
+                     "temperature_c","charge_ah","charge_wh",
+                     "discharge_ah","discharge_wh"})
+
+
+def _positive_number(value,label):
+    if type(value) not in (int,float) or not isfinite(value) or value<=0:
+        raise ValueError(f"{label}: positive finite limit required")
+    return float(value)
+
+
+def validate_research_program(document: Mapping[str,Any]) -> dict:
+    """Return canonical bounded composition; no hardware admission or IO."""
+    if type(document) is not dict or set(document)!={
+        "id","version","battery_id","purpose","limits","stages"}:
+        raise ValueError("expected id/version/battery_id/purpose/limits/stages")
+    name,version,battery,purpose=(document[k] for k in (
+        "id","version","battery_id","purpose"))
+    if (_ID.fullmatch(name) is None if type(name) is str else True):
+        raise ValueError("invalid research program id")
+    if type(version) is not int or version<1:
+        raise ValueError("invalid program version")
+    if type(battery) is not str or not battery.strip() or len(battery)>128:
+        raise ValueError("battery identity required")
+    if purpose not in _PURPOSES:
+        raise ValueError("invalid purpose")
+    budget=document["limits"]
+    if (type(budget) is not dict or set(budget)!={"max_total_s","max_transitions"}
+            or type(budget["max_transitions"]) is not int
+            or not 1<=budget["max_transitions"]<=1000):
+        raise ValueError("bounded total transitions required")
+    _positive_number(budget["max_total_s"],"max_total_s")
+    stages=document["stages"]
+    if type(stages) is not list or not 1<=len(stages)<=64:
+        raise ValueError("bounded nonempty stages required")
+    ids=set()
+    compiled=[]
+    for index,step in enumerate(stages):
+        if (type(step) is not dict or not {"id","operation","limits"}.issubset(step)
+                or not set(step).issubset({
+                    "id","operation","limits","recipe","method_reference",
+                    "max_visits","transitions","observation_field",
+                })):
+            raise ValueError(f"stage {index}: unsupported structure")
+        identity=step["id"]
+        if (type(identity) is not str or _ID.fullmatch(identity) is None
+                or identity in ids):
+            raise ValueError(f"stage {index}: duplicate/invalid id")
+        ids.add(identity)
+        operation=step["operation"]
+        if operation not in _OPERATIONS:
+            raise ValueError(f"stage {identity}: unsupported operation")
+        limits=step["limits"]
+        if (type(limits) is not dict or "max_s" not in limits
+                or not set(limits).issubset(_LIMITS)):
+            raise ValueError(f"stage {identity}: max_s and supported bounds required")
+        clean_limits={k:_positive_number(v,k) for k,v in limits.items()}
+        if (set(limits)-{"max_s","max_sample_gap_s"}
+                and "max_sample_gap_s" not in limits):
+            raise ValueError(f"stage {identity}: measurement limit needs freshness")
+        max_visits=step.get("max_visits",1)
+        if type(max_visits) is not int or not 1<=max_visits<=20:
+            raise ValueError(f"stage {identity}: invalid maximum visits")
+        if operation in _RECIPE_OPERATIONS:
+            recipe=step.get("recipe")
+            if (type(recipe) is not dict or set(recipe)!={"name","version"}
+                    or type(recipe["name"]) is not str
+                    or _ID.fullmatch(recipe["name"]) is None
+                    or type(recipe["version"]) is not int
+                    or recipe["version"]<1):
+                raise ValueError(f"stage {identity}: exact immutable recipe revision required")
+        elif "recipe" in step:
+            raise ValueError(f"stage {identity}: this module uses existing method owner, not a generic SET")
+        if operation in ("main","finish","mix","desulf","bw_discharge","capacity"):
+            if (type(step.get("method_reference")) is not str
+                    or not step["method_reference"].strip()):
+                raise ValueError(f"stage {identity}: reviewed method reference required")
+        elif "method_reference" in step:
+            raise ValueError("unnecessary method_reference")
+        if operation=="manual":
+            if (type(step.get("observation_field")) is not str
+                    or not step["observation_field"].startswith("sg_cell_")):
+                raise ValueError("manual stage requires bank SG measurement field")
+        elif "observation_field" in step:
+            raise ValueError("manual field only for manual observations")
+        transitions=step.get("transitions")
+        if transitions is None:
+            transitions=([{"to":stages[index+1]["id"]}] if index+1<len(stages) else [])
+        if type(transitions) is not list or len(transitions)>12:
+            raise ValueError(f"stage {identity}: bounded route choices required")
+        otherwise=0
+        for edge in transitions:
+            if type(edge) is not dict or set(edge) not in (
+                    {"to"},{"to","when"}):
+                raise ValueError(f"stage {identity}: invalid route")
+            if type(edge["to"]) is not str:
+                raise ValueError("invalid route target")
+            if "when" in edge:
+                validate_condition(edge["when"])
+            else:
+                otherwise+=1
+        if otherwise>1 or (transitions and otherwise!=1):
+            raise ValueError(f"stage {identity}: explicit fallback route required")
+        compiled.append({**step,"limits":clean_limits,
+                         "max_visits":max_visits,"transitions":transitions})
+    for stage in compiled:
+        for edge in stage["transitions"]:
+            if edge["to"] not in ids:
+                raise ValueError(f"stage {stage['id']}: missing route target")
+            if edge["to"]==compiled[0]["id"]:
+                raise ValueError("initial diagnosis cannot be implicitly re-entered")
+    # Require program-ordered, explicit charge/rest preparation for any
+    # advertised CAPACITY step. The D18 owner still verifies physical proof.
+    for index,stage in enumerate(compiled):
+        if stage["operation"]=="capacity" and (
+                index<2 or compiled[index-1]["operation"]!="rest"
+                or compiled[index-2]["operation"] not in (
+                    "main","native","finish","step")):
+            raise ValueError("CAPACITY requires explicit model charge and REST")
+    # Conservative route-level restriction: no direct bypass into a
+    # CAPACITY stage without the preceding REST evidence path.
+    for index,stage in enumerate(compiled):
+        if stage["operation"]=="capacity":
+            predecessors={s["id"] for s in compiled for edge in s["transitions"]
+                          if edge["to"]==stage["id"]}
+            if predecessors!={compiled[index-1]["id"]}:
+                raise ValueError("CAPACITY transition must follow REST review")
+    # All stages must be reachable from the first stage.
+    seen={compiled[0]["id"]}
+    changed=True
+    while changed:
+        before=len(seen)
+        seen|={edge["to"] for s in compiled if s["id"] in seen
+               for edge in s["transitions"]}
+        changed=len(seen)!=before
+    if seen!=ids:
+        raise ValueError("unreachable program stage")
+    if compiled[0]["operation"]!="diagnostics":
+        raise ValueError("every service program starts with diagnostics")
+    if any(s["operation"] in ("capacity","bw_discharge") for s in compiled):
+        if not any(s["operation"] in ("main","native","disposition") and
+                   not s["transitions"] for s in compiled):
+            raise ValueError("discharge needs explicit final charge/disposition")
+    return {
+        "id":name,"version":version,"battery_id":battery,"purpose":purpose,
+        "limits":{"max_total_s":float(budget["max_total_s"]),
+                  "max_transitions":budget["max_transitions"]},
+        "stages":compiled,
+    }
+
+
+def pin_program_dependencies(document, step_library, native_library):
+    """Freeze exact recipe revisions in the immutable composite document."""
+    normalized=validate_research_program(document)
+    bindings={}
+    for stage in normalized["stages"]:
+        if stage["operation"]=="step":
+            recipe=step_library.load(stage["recipe"]["name"],
+                                     stage["recipe"]["version"])
+            from runtime.charge.programs.recipe_preflight import inspect_recipe
+            if not inspect_recipe(recipe).admissible_structure or recipe.draft_only:
+                raise ValueError("selected step recipe cannot execute")
+            bindings[stage["id"]]={"kind":"step","id":recipe.recipe_id,
+                                   "version":recipe.version,"digest":recipe.digest}
+        elif stage["operation"]=="native":
+            from runtime.charge.programs.native_recipe_session import require_supported_native_execution
+            draft=native_library.load(stage["recipe"]["name"],
+                                      stage["recipe"]["version"])
+            require_supported_native_execution(draft)
+            bindings[stage["id"]]={"kind":"native","name":stage["recipe"]["name"],
+                                   "version":stage["recipe"]["version"],
+                                   "document":draft.as_document()}
+    return {**normalized,"bindings":bindings}
+
+
+__all__=["validate_research_program","pin_program_dependencies",
+         "_OPERATIONS"]

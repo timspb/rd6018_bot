@@ -1,0 +1,97 @@
+{
+  "id": "nir_coupled_test",
+  "version": 2,
+  "battery_id": "synthetic:lab",
+  "purpose": "research",
+  "limits": {
+    "max_total_s": 2000,
+    "max_transitions": 24
+  },
+  "stages": [
+    {
+      "id": "diagnose",
+      "operation": "diagnostics",
+      "limits": {
+        "max_s": 60
+      }
+    },
+    {
+      "id": "charge",
+      "operation": "step",
+      "recipe": {
+        "name": "nir_charge",
+        "version": 1
+      },
+      "limits": {
+        "max_s": 100,
+        "current_a": 2,
+        "max_sample_gap_s": 10
+      },
+      "max_visits": 2
+    },
+    {
+      "id": "rest",
+      "operation": "rest",
+      "limits": {
+        "max_s": 300
+      },
+      "max_visits": 2
+    },
+    {
+      "id": "load",
+      "operation": "bw_discharge",
+      "method_reference": "D18:approved-method-only",
+      "limits": {
+        "max_s": 200,
+        "discharge_ah": 3,
+        "max_sample_gap_s": 10
+      },
+      "max_visits": 2
+    },
+    {
+      "id": "evaluate",
+      "operation": "analysis",
+      "limits": {
+        "max_s": 30
+      },
+      "max_visits": 2,
+      "transitions": [
+        {
+          "to": "charge",
+          "when": {
+            "all": [
+              {
+                "field": "discharge_ah",
+                "source": "bw600",
+                "op": "gte",
+                "value": 1.7,
+                "max_gap_s": 10
+              },
+              {
+                "field": "temperature_c",
+                "source": "native_rd",
+                "op": "lte",
+                "value": 30,
+                "max_gap_s": 10
+              }
+            ]
+          }
+        },
+        {
+          "to": "finish"
+        }
+      ]
+    },
+    {
+      "id": "finish",
+      "operation": "native",
+      "recipe": {
+        "name": "nir_native",
+        "version": 1
+      },
+      "limits": {
+        "max_s": 600
+      }
+    }
+  ]
+}

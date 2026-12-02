@@ -1,0 +1,10 @@
+{
+  "name": "nir_native",
+  "version": 1,
+  "draft": {
+    "schema": 1,
+    "base_recipe_id": "native_efb_normal",
+    "execution_kind": "native_authority",
+    "overrides": {}
+  }
+}
