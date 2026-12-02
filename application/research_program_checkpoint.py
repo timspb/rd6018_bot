@@ -68,6 +68,11 @@ def project_research_cursor(host:Any)->dict|None:
     current=cursor.plan.steps[cursor.position] if (
         cursor.position<len(cursor.plan.steps)) else None
     pending=getattr(host,"_research_off_pending",None)
+    native_pending=getattr(host,"_research_native_enable_pending",None)
+    if native_pending is not None and (
+            type(native_pending) is not dict or
+            set(native_pending)!={"session_id","stage_id","visit","command"}):
+        raise ValueError("invalid original Native ON pending evidence")
     if pending is not None and (
             type(pending) is not dict
             or set(pending)!={"action_id","stage","visit","reason"}):
@@ -84,6 +89,8 @@ def project_research_cursor(host:Any)->dict|None:
         "completed_discharge_sessions":list(cursor.completed_discharge_sessions),
         "observed_program_dose":_observed_totals(cursor.research_stage_history),
         "pending_off_command":dict(pending) if pending is not None else None,
+        "pending_native_enable_command":(
+            dict(native_pending) if native_pending is not None else None),
         "halted":cursor.halted,
         "finished":current is None and not cursor.halted,
         "resumed_automatically":False,
@@ -106,7 +113,9 @@ def inspect_research_checkpoint(original_document:Mapping[str,Any],
               "halted","finished","resumed_automatically",
               "physical_output_state_verified_now","allow_hardware_activation"}
     extended={"observed_program_dose","pending_off_command"}
-    if (set(frozen) not in (original,original|extended) or frozen["schema"]!=1
+    native_extended=extended|{"pending_native_enable_command"}
+    if (set(frozen) not in (original,original|extended,
+                           original|native_extended) or frozen["schema"]!=1
             or frozen["session_id"]!=session_id
             or original_document.get("v2_trace_session_id")!=session_id
             or original_document.get("v2_battery_id")!=frozen["battery_id"]):
@@ -142,13 +151,19 @@ def inspect_research_checkpoint(original_document:Mapping[str,Any],
             frozen["observed_program_dose"]!=computed):
         raise ValueError("composite observed totals mismatch")
     pending=frozen.get("pending_off_command")
+    native_pending=frozen.get("pending_native_enable_command")
+    if native_pending is not None and (
+            type(native_pending) is not dict or
+            set(native_pending)!={"session_id","stage_id","visit","command"}):
+        raise ValueError("persisted physical Native ON pending malformed")
     if pending is not None and (
             type(pending) is not dict
             or set(pending)!={"action_id","stage","visit","reason"}):
         raise ValueError("persisted physical OFF pending malformed")
     return {
         "session":session_id,
-        "status":("RECONCILE_UNCERTAIN_OFF" if pending is not None
+        "status":("RECONCILE_UNCERTAIN_ON" if native_pending is not None
+                  else "RECONCILE_UNCERTAIN_OFF" if pending is not None
                   else "RECIPE_SEQUENCE_FINISHED" if frozen["finished"] is True
                   else "STOP_AND_REVIEW" if frozen["halted"] is True
                   else "RESTORED_INACTIVE_OR_RUNNING_UNVERIFIED"),
@@ -161,6 +176,7 @@ def inspect_research_checkpoint(original_document:Mapping[str,Any],
         "event_count":len(frozen["stage_results"]),
         "observed_program_dose":computed,
         "pending_off_command":pending,
+        "pending_native_enable_command":native_pending,
         "exact_recipe_bindings":program["bindings"],
         "physical_output_off_confirmed_now":False,
         "physical_start_authorized":False,

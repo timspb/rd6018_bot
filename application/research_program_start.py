@@ -52,11 +52,30 @@ def prepare_research_start(app,pending):
     # actual hardware methods are never converted into inactive 'success'.
     for stage in program["stages"]:
         if stage["operation"] not in (
-                "diagnostics","step","rest","analysis","manual","disposition",
+                "diagnostics","step","native","rest","analysis","manual","disposition",
                 "bw_discharge","capacity"):
             raise ValueError(
                 "composite method has no original runtime stage binding: "
                 +stage["operation"])
+        if stage["operation"]=="native":
+            from application.research_native_existing_owner import (
+                resolve_original_native_stage,
+            )
+            resolve_original_native_stage(
+                stage,program,
+                library=NativeRecipeDraftLibrary(
+                    catalog.library.root.parent/"native_recipe_drafts"),
+                profile=pending.profile,intent=pending.intent)
+            # A complete NORMAL Native charge owns its internal PREP/MAIN
+            # and terminal OFF, not a bespoke phase handoff in D34. Repeated
+            # or neighboring energized stages need an independent model
+            # handoff owner and are refused until implemented.
+            if (stage["max_visits"]!=1 or stage.get("completion") is not None
+                    or any(s["operation"] in (
+                        "step","native","main","finish","mix","desulf")
+                        for s in program["stages"] if s is not stage)):
+                raise ValueError(
+                    "Native model stage requires one full NORMAL owner, then passive review")
         if stage["operation"] in ("bw_discharge","capacity") and (
                 stage.get("method_profile",{}).get("kind")!="d18"):
             raise ValueError("physical D18 method requires exact pinned parameters")
@@ -199,6 +218,8 @@ async def start_research_nonenergizing(
         host._research_trace_id=trace_id or (
             "research:"+host._v2_trace_session_id)
         host._research_recipe_library=app._user_recipe_catalog.library
+        host._research_native_library=NativeRecipeDraftLibrary(
+            app._user_recipe_catalog.library.root.parent/"native_recipe_drafts")
         host._research_cap_current=app._cap_current
         host._research_execution_port=port
         host._research_discharge_owner=getattr(app,"_research_discharge_owner",None)
@@ -224,6 +245,8 @@ async def start_research_nonenergizing(
         host._research_discharge_tick=None
         host._research_last_off_receipt=None
         host._research_off_pending=None
+        host._research_native_enable_pending=None
+        host._research_native_stage_binding=None
         if service_review.review_id is not None:
             from runtime.charge.evidence.service_assessment import bind_service_review
             host._service_review_binding=bind_service_review(

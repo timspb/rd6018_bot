@@ -933,9 +933,11 @@ async def data_logger() -> None:
                     # through the SAME charge_session_tick/ExecutionPort. The
                     # ordinary MAIN ratchet must never issue competing SET
                     # while the D18 research cursor owns the active session.
-                    outcome = (None if getattr(
-                        charge_controller,"_research_sequence_cursor",None) is not None
-                        else await run_main_guard_cycle(
+                    from application.research_native_existing_owner import (
+                        original_main_guard_owns_current_stage,
+                    )
+                    outcome = (None if not original_main_guard_owns_current_stage(
+                        charge_controller) else await run_main_guard_cycle(
                             app=sys.modules[__name__],
                             port=_runtime_execution_port(),
                             controller=charge_controller,

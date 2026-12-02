@@ -314,6 +314,7 @@ def complete_reviewed_step(
     research_program_elapsed_s: float | None = None,
     research_outcome: str | None = None,
     research_off_receipt: object | None = None,
+    research_native_off_reference: str | None = None,
     research_visit_observation: dict | None = None,
 ) -> SequenceDecision:
     """Consume external certified result once; uncertain results latch HOLD.
@@ -562,7 +563,12 @@ def complete_reviewed_step(
                 if isinstance(research_visit_observation,dict) else None),
             "verified_off_reference":(
                 research_off_receipt.native_off_witness_reference
-                if research_off_receipt is not None else None),
+                if research_off_receipt is not None else
+                research_native_off_reference
+                if charge_method_completed is True
+                and isinstance(research_native_off_reference,str)
+                and research_native_off_reference.startswith("execution-port-off:")
+                else None),
             "discharge_session":(
                 discharge_tick.attempt.session_id if
                 step.kind is SequenceStepKind.DISCHARGE else None),
