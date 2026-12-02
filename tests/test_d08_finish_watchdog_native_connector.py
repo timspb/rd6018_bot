@@ -83,6 +83,29 @@ class WatchdogNativeActionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(cleared)
         self.assertFalse(cleared["armed"])
 
+    async def test_clear_requires_same_request_and_zero_remaining(self):
+        await execute_finish_watchdog_action(
+            self.t,action="arm",request_id="finish-session-1",budget_ms=45000)
+        original=self.t.execute_service
+        def changed_request(service,payload):
+            original(service,payload)
+            self.t.states["finish_watchdog_request"]="unrelated"
+        self.t.client.execute_service=changed_request
+        result=await execute_finish_watchdog_action(
+            self.t,action="clear",request_id="finish-session-1")
+        self.assertIsNone(result)
+
+    async def test_clear_rejects_nonzero_remaining_even_after_new_generation(self):
+        await execute_finish_watchdog_action(
+            self.t,action="arm",request_id="finish-session-1",budget_ms=45000)
+        original=self.t.execute_service
+        def stale_remaining(service,payload):
+            original(service,payload)
+            self.t.states["finish_watchdog_remaining"]=3.0
+        self.t.client.execute_service=stale_remaining
+        self.assertIsNone(await execute_finish_watchdog_action(
+            self.t,action="clear",request_id="finish-session-1"))
+
     async def test_missing_fresh_native_never_grants_arm(self):
         self.t.age=20.
         self.assertIsNone(await read_finish_watchdog_native(self.t))

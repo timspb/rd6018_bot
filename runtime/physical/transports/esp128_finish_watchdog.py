@@ -132,10 +132,13 @@ async def execute_finish_watchdog_action(
                     and observed["generation"]>prior["generation"]
                     and observed["tripped"] is False
                     and (observed["armed"] is (action=="arm"))
-                    and (action=="clear" or (
-                        observed["request_id"]==request_id
-                        and (action=="recover" or (
-                            0<observed["remaining_s"]<=budget_ms/1000))))):
+                    # Even CLEAR must retain the exact ARM identity. A newer
+                    # callback for another request is not our acknowledgement.
+                    and observed["request_id"]==request_id
+                    and ((action=="arm" and
+                          0<observed["remaining_s"]<=budget_ms/1000)
+                         or (action!="arm" and
+                             observed["remaining_s"]==0))):
                 return observed
             await asyncio.sleep(.2)
     except (OSError,RuntimeError,asyncio.TimeoutError):
