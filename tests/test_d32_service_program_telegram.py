@@ -192,6 +192,38 @@ class ServiceProgramTelegramTests(unittest.IsolatedAsyncioTestCase):
                           cb.message.answer.await_args.args[0])
             self.assertNotIn("START authorized",cb.message.answer.await_args.args[0])
 
+    async def test_selected_charge_preparation_card_is_read_only_and_battery_scoped(self):
+        from application.service_charge_preparation_status import (
+            ChargePreparationStatus,
+        )
+        expected = ChargePreparationStatus(
+            battery_id=self.identity.battery_id,
+            status="SEPARATE_FINISH_NOT_OBSERVED",
+            reason="manufacturer_finish_not_observed",
+            terminal_off_historically_witnessed=True,
+            model_method_reference="manual:independent:edition-7",
+            manufacturer_finish_requirement="SEPARATE_FINISH_REQUIRED",
+        )
+        with patch(
+            "application.service_charge_preparation_query.query_selected_charge_preparation",
+            new=AsyncMock(return_value=expected),
+        ) as query:
+            choice=SimpleNamespace(
+                data="battery_service:preparation",
+                from_user=SimpleNamespace(id=32954),
+                answer=AsyncMock(), message=SimpleNamespace(answer=AsyncMock()))
+            await self.app.router.callbacks["battery_program_choice"](choice)
+            choice.answer.assert_awaited_once()
+            query.assert_awaited_once_with(self.identity)
+            rendered=choice.message.answer.await_args.args[0]
+            self.assertIn("FINISH", rendered)
+            self.assertIn("НЕ РАЗРЕШЁН", rendered)
+            self.assertIn("manual:independent:edition-7", rendered)
+            markup=choice.message.answer.await_args.kwargs["reply_markup"]
+            callbacks=[b.callback_data for row in markup.inline_keyboard for b in row]
+            self.assertIn("battery_service:preparation", callbacks)
+            self.assertNotIn("v2_battery_start", callbacks)
+
     async def test_goal_buttons_read_real_diagnostic_and_existing_capacity_card(self):
         with patch("runtime.ui.telegram.service_program_route.query_initial_service_for_operator",
                    new=AsyncMock(return_value=self.assessment)):

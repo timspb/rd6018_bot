@@ -71,6 +71,10 @@ def service_goal_markup(*, chosen_goal: str | None = None,
         rows.append([InlineKeyboardButton(
             text="История зарядных циклов АКБ",
             callback_data="battery_service:cycles")])
+    if chosen_goal in GOALS:
+        rows.append([InlineKeyboardButton(
+            text="Готовность к контрольному разряду",
+            callback_data="battery_service:preparation")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -154,7 +158,7 @@ def install_service_program_route(app: Any):
                         "Выберите цель обслуживания выбранной АКБ.",
                         reply_markup=service_goal_markup(), parse_mode=None)
                 return
-            if goal in ("inspect","history","rest","cycles"):
+            if goal in ("inspect","history","rest","cycles","preparation"):
                 record=selected_battery_for_user(uid)
                 if record is None:
                     await call.message.answer(
@@ -187,6 +191,15 @@ def install_service_program_route(app: Any):
                         record_rest=await latest_relaxation_by_battery(
                             record.identity.battery_id)
                         rendered=format_relaxation_summary(record_rest)
+                    elif goal=="preparation":
+                        from application.service_charge_preparation_query import (
+                            query_selected_charge_preparation,
+                        )
+                        from runtime.ui.telegram.charge_preparation_view import (
+                            render_charge_preparation_status,
+                        )
+                        status=await query_selected_charge_preparation(record.identity)
+                        rendered=render_charge_preparation_status(status)
                     else:
                         from battery_registry import list_recovery_cycles
                         from runtime.ui.telegram.service_program_view import (
