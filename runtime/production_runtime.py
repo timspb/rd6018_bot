@@ -929,17 +929,23 @@ async def data_logger() -> None:
                 # physical action. Emergency verified OFF remains independent.
                 async with _runtime_execution_port()._guard_owner_lock:
                     prev_stage = charge_controller.current_stage
-                    outcome = await run_main_guard_cycle(
-                        app=sys.modules[__name__],
-                        port=_runtime_execution_port(),
-                        controller=charge_controller,
-                        shadow=_main_guard_shadow,
-                        live=live,
-                        session_path=SESSION_FILE,
-                        now_epoch_s=now_ts,
-                        manual_active=manual_active,
-                        manual_off_condition=_has_manual_off_condition(),
-                    )
+                    # Composite charging owns its exact per-stage methods
+                    # through the SAME charge_session_tick/ExecutionPort. The
+                    # ordinary MAIN ratchet must never issue competing SET
+                    # while the D18 research cursor owns the active session.
+                    outcome = (None if getattr(
+                        charge_controller,"_research_sequence_cursor",None) is not None
+                        else await run_main_guard_cycle(
+                            app=sys.modules[__name__],
+                            port=_runtime_execution_port(),
+                            controller=charge_controller,
+                            shadow=_main_guard_shadow,
+                            live=live,
+                            session_path=SESSION_FILE,
+                            now_epoch_s=now_ts,
+                            manual_active=manual_active,
+                            manual_off_condition=_has_manual_off_condition(),
+                        ))
                     if outcome is not None:
                         if outcome.verified:
                             logger.info(

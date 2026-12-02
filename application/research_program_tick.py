@@ -1,0 +1,494 @@
+"""D34 composite stages in the ONE existing charge-session tick and D18 cursor.
+
+Not a new background loop, telemetry reader, command executor or session store.
+Every electrical operation is the original recipe owner/ExecutionPort; every
+reviewed stage transition is the original D18 SequenceCursor. On any unknown
+actuation outcome we stop further commands and ask the original port for OFF.
+"""
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import replace
+from hashlib import sha256
+import json
+import time
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+from application.recipe_existing_session import (
+    prepare_existing_recipe_binding,advance_in_existing_session,
+    verify_recipe_pause,
+)
+from application.recipe_execution_adapter import (
+    RecipeExecutionIdentity,execute_recipe_action,
+)
+from application.recipe_session_lifecycle import RecipeSession
+from runtime.charge.analytics.research_active_stage import inspect_active_stage
+from runtime.charge.programs.recipe_dispatch import PendingAction,ActionReceipt
+from runtime.discharge.sequence import (
+    SequenceStatus,SequenceCursor,complete_reviewed_step,inspect_sequence,
+)
+from application.research_program_observation import (
+    rd_native_observation,bw_discharge_observation,
+)
+from runtime.telemetry.accumulator import (
+    recovery_exposure_sample,summarize_recovery_exposure,
+)
+
+
+def _stage(host):
+    cursor=host._research_sequence_cursor
+    if not isinstance(cursor,SequenceCursor) or cursor.plan.research_document_json is None:
+        raise ValueError("unbound original D18 research cursor")
+    doc=json.loads(cursor.plan.research_document_json)
+    step=cursor.plan.steps[cursor.position] if cursor.position<len(cursor.plan.steps) else None
+    if step is None:
+        return doc,None,0
+    visit=Counter(cursor.completed)[step.reference]+1
+    return doc,next(s for s in doc["stages"] if s["id"]==step.reference),visit
+
+
+def _off_evidence(native_live,output_is_on,now):
+    try:
+        verify_recipe_pause(native_live or {},output_is_on,now_monotonic=now)
+        return True
+    except Exception:
+        return False
+
+
+async def _off_via_existing_port(host,port,stage,visit,*,reason):
+    """Single exact OFF request through the existing recipe ExecutionPort.
+
+    Canonical checkpoint records intent BEFORE any physical command.
+    Unknown outcomes latch pending; never replay an OFF as a new stage START.
+    """
+    if getattr(host,"_research_off_pending",None) is not None:
+        raise RuntimeError("previous composite OFF outcome unconfirmed")
+    action_id=sha256(json.dumps(
+        {"session":host._v2_trace_session_id,"stage":stage["id"],
+         "visit":visit,"reason":reason},sort_keys=True).encode()).hexdigest()
+    pending=PendingAction("research-stage:"+stage["id"],0,action_id,"off",{})
+    host._research_off_pending={
+        "action_id":action_id,"stage":stage["id"],"visit":visit,"reason":reason}
+    host._save_session(
+        float(getattr(host,"_research_last_voltage",0.)),
+        float(getattr(host,"_research_last_current",0.)),
+        float(getattr(host,"_research_last_ah",0.)))
+    identity=RecipeExecutionIdentity(host._v2_trace_session_id,
+                                     host._research_trace_id)
+    receipt=await execute_recipe_action(
+        port=port,pending=pending,identity=identity,
+        safety_context=host._research_safety_context,strict_off_proof=True)
+    if (not receipt.accepted or not receipt.verified
+            or not receipt.output_off
+            or not isinstance(receipt.native_off_witness_reference,str)
+            or not receipt.native_off_witness_reference.startswith(
+                "execution-port-off:")):
+        raise RuntimeError("composite physical OFF not independently proved")
+    host._research_last_off_receipt=receipt
+    host._research_off_pending=None
+    host._save_session(
+        host._research_last_voltage,host._research_last_current,
+        host._research_last_ah)
+    return receipt
+
+
+async def _halt(host,port,reason,*,observed_output_on,requires_off=True):
+    """Fail closed without completing a scientific goal or enabling next stage."""
+    from dataclasses import replace
+    if requires_off:
+        try:
+            await port.request_verified_off()
+        except BaseException:
+            pass
+    cursor=host._research_sequence_cursor
+    host._research_sequence_cursor=replace(cursor,halted=True)
+    host._research_stage_binding=None
+    try:
+        host._save_session(
+            host._research_last_voltage,host._research_last_current,
+            host._research_last_ah)
+    except Exception:
+        port.session_recovery_guard.quarantine(
+            "research_composite_halt_session_save_uncertain")
+    return {"turn_off":True,"log_event":"RESEARCH_STOP | "+str(reason),
+            "notify":"Составная программа остановлена: "+str(reason)}
+
+
+async def run_existing_research_tick(
+    host:Any,*,port:Any,native_live:dict|None,
+    voltage:float,current:float,temp_ext:float|None,ah:float,
+    output_is_on:bool|None,now_monotonic:float|None=None,
+    now_s:float|None=None,
+)->dict:
+    """Called by the existing charge tick UNDER its single execution lock."""
+    now=time.monotonic() if now_monotonic is None else float(now_monotonic)
+    wall=time.time() if now_s is None else float(now_s)
+    host._research_last_voltage=float(voltage)
+    host._research_last_current=float(current)
+    host._research_last_ah=float(ah)
+    cursor=getattr(host,"_research_sequence_cursor",None)
+    if cursor is None:
+        raise ValueError("original research START absent")
+    if cursor.halted:
+        return {}
+    if getattr(host,"_research_off_pending",None) is not None:
+        return await _halt(host,port,"pending_physical_off_reconciliation",
+                           observed_output_on=output_is_on)
+    if (not host.is_active or not isinstance(getattr(host,"_research_started_monotonic",None),(int,float))
+            or getattr(host,"_v2_trace_session_id",None)!=getattr(
+                host,"_research_session_id",None)):
+        return await _halt(host,port,"original_session_binding_lost",
+                           observed_output_on=output_is_on)
+    decision=inspect_sequence(cursor)
+    if decision.status is SequenceStatus.FINISHED:
+        host.stop(clear_session=False)
+        return {"log_event":"RESEARCH_PROGRAM_FINISHED"}
+    if decision.status is not SequenceStatus.NEXT_STEP_REVIEW:
+        return await _halt(host,port,"research_cursor_unqualified",
+                           observed_output_on=output_is_on)
+    program,stage,visit=_stage(host)
+    scope={"session":host._v2_trace_session_id,"stage":stage["id"],"visit":visit}
+    previous=getattr(host,"_research_stage_key",None)
+    key=(cursor.position,stage["id"],visit)
+    if previous!=key:
+        if stage["operation"] in (
+                "step","native","main","finish","mix","desulf",
+                "bw_discharge","capacity"):
+            # A registry disposition may be superseded after initial START.
+            # Reuse the ORIGINAL service review owner before each new power
+            # stage; do not make D34's schedule an independent admission.
+            from application.start_service_review import revalidate_bound_service_review
+            denied=await revalidate_bound_service_review(host)
+            if denied is not None:
+                return await _halt(host,port,"start_service_review_superseded:"+denied,
+                                   observed_output_on=output_is_on)
+        host._research_stage_key=key
+        host._research_stage_started_monotonic=now
+        host._research_stage_samples=[]
+        host._research_last_off_receipt=None
+        host._research_stage_binding=None
+        host._research_stage_exposure=[]
+        host._research_stage_exposure_summary=None
+    elapsed=max(0.,now-host._research_stage_started_monotonic)
+    total=max(0.,now-host._research_started_monotonic)
+    if total>=program["limits"]["max_total_s"] or elapsed>=stage["limits"]["max_s"]:
+        return await _halt(host,port,"declared_research_time_limit",
+                           observed_output_on=output_is_on)
+    qualified=rd_native_observation(
+        native_live or {},now_monotonic=now,**{
+        "session_id":scope["session"],"stage_id":scope["stage"],"visit":visit})
+    if qualified is not None:
+        if stage["operation"]=="step":
+            # Use canonical qualified original Native exposure/integrator,
+            # NEVER the lifetime RD counters or a duplicate accumulator.
+            exposure=recovery_exposure_sample(
+                native_live or {},
+                segment=(scope["session"],scope["stage"],scope["visit"]),
+                now_monotonic=now)
+            host._research_stage_exposure.append(exposure)
+            if len(host._research_stage_exposure)>2400:
+                return await _halt(host,port,"stage_exposure_memory_limit",
+                                   observed_output_on=output_is_on)
+            report=summarize_recovery_exposure(
+                host._research_stage_exposure,
+                max_gap_s=stage["limits"].get("max_sample_gap_s",10.))
+            host._research_stage_exposure_summary=report
+            if (exposure["valid"] and not exposure["interrupted"]
+                    and report["accepted_intervals"]>0):
+                qualified["values"]["charge_ah"]=report["estimated_ah"]
+                qualified["values"]["charge_wh"]=report["estimated_wh"]
+        host._research_stage_samples.append(qualified)
+        # Exact stage-only in-memory window, from existing Native callbacks;
+        # no new reader or persistent database.
+        max_window=max([
+            stage["limits"].get("max_sample_gap_s",10.),
+            stage.get("completion",{}).get("goal",{}).get("window_s",0.)
+            if "all" not in stage.get("completion",{}).get("goal",{})
+            else stage["limits"].get("max_s",0.),
+            stage.get("completion",{}).get("goal",{}).get("hold_s",0.)
+            if "all" not in stage.get("completion",{}).get("goal",{})
+            else stage["limits"].get("max_s",0.),
+        ])
+        host._research_stage_samples=[
+            s for s in host._research_stage_samples
+            if now-s["timestamp_s"]<=max_window+stage["limits"].get(
+                "max_sample_gap_s",10.)]
+        if len(host._research_stage_samples)>2400:
+            return await _halt(host,port,"analytical_observation_budget_exhausted",
+                               observed_output_on=output_is_on)
+    samples=tuple(host._research_stage_samples)
+    results={item["stage"]:item["outcome"]
+             for item in cursor.research_stage_history}
+    off=_off_evidence(native_live,output_is_on,now)
+    operation=stage["operation"]
+    was_energized=operation in ("step","main","finish","mix","desulf","native")
+    if (not was_energized and not off):
+        return await _halt(host,port,"RD_OFF_not_currently_qualified",
+                           observed_output_on=output_is_on)
+    if qualified is None and was_energized:
+        return await _halt(host,port,"required_native_observation_unavailable",
+                           observed_output_on=output_is_on)
+
+    # D18's existing paired owner drives load transitions and its ORIGINAL
+    # offline reducer. No research-layer BW driver, background task or manual
+    # fabrication of a stage-completed result. Production has no A1-A7
+    # accepted owner, and such a START is rejected before admission.
+    paired_terminal=None
+    paired_tick=None
+    if operation in ("bw_discharge","capacity"):
+        if (operation=="capacity"
+                and (cursor.pending_capacity_charge is None
+                     or cursor.pending_capacity_rest is None)):
+            # Sequence order is NOT proof of a physically completed model
+            # charge or comparable REST. Deny before paired owner can ON.
+            return await _halt(
+                host,port,"CAPACITY_real_charge_REST_preparation_unproven",
+                observed_output_on=output_is_on)
+        owner=getattr(host,"_research_discharge_owner",None)
+        if (owner is None or getattr(owner,"port",None) is not port
+                or getattr(owner,"physical_acceptance_proven",False) is not True):
+            return await _halt(host,port,"paired_owner_identity_missing",
+                               observed_output_on=output_is_on)
+        try:
+            from runtime.discharge.offline_monitor import DischargeTick
+            from application.research_discharge_handoff import (
+                D18PairedTerminal,validate_original_paired_terminal,
+            )
+            stage_program=cursor.plan.steps[cursor.position].program
+            result=await owner.advance(
+                session_id=scope["session"],stage_id=scope["stage"],
+                visit=visit,program=stage_program,
+                preparation_charge=cursor.pending_capacity_charge,
+                preparation_rest=cursor.pending_capacity_rest,
+                now_monotonic=now)
+            if isinstance(result,DischargeTick):
+                paired_tick=result
+            elif isinstance(result,D18PairedTerminal):
+                paired_terminal=validate_original_paired_terminal(
+                    result,owner=owner,port=port,
+                    session_id=scope["session"],stage_id=scope["stage"],
+                    visit=visit,reviewed_program=stage_program)
+                paired_tick=paired_terminal.tick
+            elif result is not None:
+                raise ValueError("untyped original D18 paired event")
+            if paired_tick is not None:
+                sample=bw_discharge_observation(
+                    paired_tick,session_id=scope["session"],
+                    stage_id=scope["stage"],visit=visit)
+                if sample is None:
+                    raise ValueError("D18 required qualified measurement missing")
+                host._research_stage_samples.append(sample)
+                samples=tuple(host._research_stage_samples)
+        except Exception as exc:
+            import logging
+            logging.getLogger(__name__).exception("Original D18 paired owner failed")
+            return await _halt(host,port,
+                               "paired_D18_owner_uncertain:"+type(exc).__name__,
+                               observed_output_on=output_is_on)
+    # Real active stage safety/analytic budget evaluated BEFORE the existing
+    # recipe runner can generate another physical SET/ON.
+    if operation=="step" and getattr(host,"_research_stage_binding",None) is None:
+        # The CV/tail endpoint is necessarily UNKNOWN before first ON; this
+        # must not suppress a separately admitted first SET. Hard active
+        # measurement bounds still run before energization. Exact fresh R18
+        # OFF is required; the ordinary recipe adapter also independently
+        # checks its own owner port before enabling.
+        from runtime.charge.analytics.research_stage_limits import (
+            inspect_stage_measurement_limits,
+        )
+        pre=inspect_stage_measurement_limits(
+            stage,samples,now_s=now,scope=scope)
+        if pre.status!="WITHIN" or not off:
+            return await _halt(host,port,"first_SET_native_preflight_failed",
+                               observed_output_on=output_is_on)
+        from runtime.charge.analytics.research_active_stage import ActiveStageDecision
+        analysis=ActiveStageDecision("RUNNING","pre_first_SET",False)
+    elif operation in ("bw_discharge","capacity") and paired_tick is None:
+        # Physical switching/pre-load review takes ticks; no D18 sample can
+        # exist before BW is ON. This is NOT a missing sensor permission to
+        # energize: the paired owner checks its own independent interlocks.
+        from runtime.charge.analytics.research_active_stage import ActiveStageDecision
+        analysis=ActiveStageDecision("RUNNING","D18_owner_preload",False)
+    else:
+        analysis=inspect_active_stage(
+            stage,program_max_s=program["limits"]["max_total_s"],
+            samples=samples,now_s=now,stage_elapsed_s=elapsed,
+            program_elapsed_s=total,stage_results=results,scope=scope)
+    if analysis.status in ("LIMIT","DATA_INVALID"):
+        return await _halt(host,port,analysis.reason,
+                           observed_output_on=output_is_on)
+    outcome=None
+    receipt=getattr(host,"_research_last_off_receipt",None)
+    completed=False
+    if operation=="diagnostics":
+        # The ONE START has already performed an up-to-date battery registry
+        # review and independent physically OFF preflight. This is not a
+        # second manual START or a fabricated capacity measurement.
+        if getattr(host,"_research_diagnostics_accepted",False) is not True:
+            return {"log_event":"RESEARCH_DIAGNOSTIC_PENDING"}
+        if elapsed<stage.get("working_s",0):
+            return {}
+        completed=True
+    elif operation=="step":
+        binding=getattr(host,"_research_stage_binding",None)
+        if binding is None:
+            library=host._research_recipe_library
+            from application.recipe_execution_adapter import RecipeExecutionIdentity
+            identity=RecipeExecutionIdentity(
+                host._v2_trace_session_id,host._research_trace_id)
+            root=Path(library.root)/"_runs"/host._v2_trace_session_id.replace(":","_")/(
+                stage["id"]+"_"+str(visit))
+            binding=prepare_existing_recipe_binding(
+                catalog=type("_Source",(),{"library":library})(),
+                recipe_id=stage["recipe"]["name"],
+                version=stage["recipe"]["version"],port=port,
+                identity=identity,safety_context=host._research_safety_context,
+                voltage_ceiling_v=host._research_voltage_ceiling_v,
+                state_path=root/"runner.json",journal_path=root/"events.jsonl")
+            host._research_stage_binding=binding
+        if analysis.status in ("GOAL_REACHED","PLANNED_DOSE","NO_EFFECT"):
+            if not isinstance(receipt,ActionReceipt) or not receipt.output_off:
+                try:
+                    receipt=await _off_via_existing_port(
+                        host,port,stage,visit,reason=analysis.status)
+                except BaseException:
+                    return await _halt(host,port,"active_endpoint_OFF_uncertain",
+                                       observed_output_on=output_is_on)
+            outcome=analysis.status
+            completed=True
+        else:
+            if binding.session.state.completed:
+                if not isinstance(receipt,ActionReceipt) or not receipt.output_off:
+                    return await _halt(host,port,"recipe_terminal_OFF_missing",
+                                       observed_output_on=output_is_on)
+                completed=True
+            else:
+                values={"voltage":voltage,"current":current}
+                if temp_ext is not None:
+                    values["temperature"]=temp_ext
+                try:
+                    updated,command_receipt=await advance_in_existing_session(
+                        binding.session,host=SimpleNamespace(_cap_current=host._research_cap_current),port=port,
+                        now_s=wall,measurements=values,
+                        safety_context=binding.safety_context,
+                        voltage_ceiling_v=binding.voltage_ceiling_v,
+                        state_path=binding.state_path,
+                        journal_path=binding.journal_path,strict_off_proof=True)
+                except Exception as exc:
+                    import logging
+                    logging.getLogger(__name__).exception("Original Step owner failed")
+                    return await _halt(
+                        host,port,"original_recipe_execution_uncertain:"+type(exc).__name__,
+                        observed_output_on=output_is_on)
+                binding.session=updated
+                if command_receipt is not None:
+                    if not command_receipt.verified:
+                        return await _halt(host,port,"recipe_pending_action_unverified",
+                                           observed_output_on=output_is_on)
+                    if command_receipt.output_off:
+                        if not command_receipt.native_off_witness_reference:
+                            return await _halt(host,port,"recipe_native_OFF_unverified",
+                                               observed_output_on=output_is_on)
+                        host._research_last_off_receipt=command_receipt
+                return {}
+    elif operation=="rest":
+        if stage.get("completion") is not None:
+            if analysis.status in ("GOAL_REACHED","PLANNED_DOSE","NO_EFFECT"):
+                if elapsed>=stage.get("working_s",0):
+                    outcome=analysis.status
+                    completed=True
+        elif elapsed>=stage.get("working_s",stage["limits"]["max_s"]):
+            completed=True
+    elif operation=="analysis":
+        if elapsed>=stage.get("working_s",0):
+            completed=True
+    elif operation=="disposition":
+        if elapsed>=stage.get("working_s",0):
+            completed=True
+    elif operation=="manual":
+        # Existing manual SG owner must supply exactly bound sample; not an
+        # invented bank result. Do not autoadvance without an operator record.
+        return {"log_event":"RESEARCH_MANUAL_MEASUREMENT_PENDING"}
+    elif operation in ("bw_discharge","capacity"):
+        if paired_terminal is None:
+            return {}
+        completed=True
+        outcome="COMPLETED"
+    else:
+        return await _halt(host,port,"unsupported_research_stage_owner",
+                           observed_output_on=output_is_on)
+    if not completed:
+        return {}
+    flags={
+        "step_reference":stage["id"],
+        "independent_rd_off":(True if operation=="step"
+                              and isinstance(receipt,ActionReceipt)
+                              and receipt.output_off else off),
+        "independent_review_accepted":True,
+        "diagnostics_accepted":operation=="diagnostics",
+        "diagnostic_decision_reference":(
+            str(host._research_initial_review_id)
+            if operation=="diagnostics" and host._research_initial_review_id
+            else "existing_start:qualified_registry_and_telemetry"
+            if operation=="diagnostics" else None),
+        "charge_method_completed":operation=="step" and outcome is None,
+        "research_outcome":outcome,
+        "research_off_receipt":receipt if operation=="step" else None,
+        "research_samples":samples,
+        "research_stage_results":results,
+        "research_now_s":now,
+        "research_stage_elapsed_s":elapsed,
+        "research_program_elapsed_s":total,
+        "rest_comparable":operation=="rest",
+        "service_retired":operation=="disposition",
+        "discharge_result":(
+            paired_terminal.tick.decision.result
+            if paired_terminal is not None else None),
+        "discharge_decision":(
+            paired_terminal.tick.decision if paired_terminal is not None else None),
+        "discharge_tick":(
+            paired_terminal.tick if paired_terminal is not None else None),
+        "independent_bw_off":(
+            paired_terminal is not None if operation in ("bw_discharge","capacity")
+            else True),
+        "physical_load_off":(
+            paired_terminal is not None if operation in ("bw_discharge","capacity")
+            else True),
+        "exposure_bounded_until_off":(
+            paired_terminal is not None if operation in ("bw_discharge","capacity")
+            else True),
+        "research_visit_observation":{
+            "last_qualified_measurement":(
+                qualified if qualified is not None else None),
+            "charge_exposure":(
+                host._research_stage_exposure_summary
+                if operation=="step" else None),
+            "discharge":(
+                paired_tick.metadata()
+                if paired_terminal is not None else None),
+        },
+    }
+    decision=complete_reviewed_step(cursor,**flags)
+    if decision.status is SequenceStatus.AWAIT_CONDITION:
+        return {"log_event":"RESEARCH_WAIT_CONDITION"}
+    if decision.status not in (
+            SequenceStatus.NEXT_STEP_REVIEW,SequenceStatus.FINISHED):
+        return await _halt(host,port,decision.reason,
+                           observed_output_on=output_is_on)
+    host._research_sequence_cursor=decision.cursor
+    host._research_stage_binding=None
+    host._research_stage_key=None
+    # Atomically persist D18 progress in the existing charge_session writer.
+    try:
+        host._save_session(voltage,current,ah)
+    except BaseException:
+        return await _halt(host,port,"research_transition_checkpoint_failed",
+                           observed_output_on=output_is_on)
+    if decision.status is SequenceStatus.FINISHED:
+        host.stop(clear_session=False)
+        return {"log_event":"RESEARCH_PROGRAM_FINISHED",
+                "notify":"Составная программа завершена; результат доступен через D34."}
+    return {"log_event":"RESEARCH_STAGE_ADVANCED "+stage["id"]+
+            " -> "+str(decision.next_reference)}

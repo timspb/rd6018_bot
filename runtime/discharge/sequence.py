@@ -314,6 +314,7 @@ def complete_reviewed_step(
     research_program_elapsed_s: float | None = None,
     research_outcome: str | None = None,
     research_off_receipt: object | None = None,
+    research_visit_observation: dict | None = None,
 ) -> SequenceDecision:
     """Consume external certified result once; uncertain results latch HOLD.
 
@@ -556,6 +557,9 @@ def complete_reviewed_step(
             "outcome":outcome,"transition_reason":routing.reason,
             "next_stage":routing.next_stage,
             "condition_evaluations":list(routing.conditions),
+            "observed":(
+                dict(research_visit_observation)
+                if isinstance(research_visit_observation,dict) else None),
             "verified_off_reference":(
                 research_off_receipt.native_off_witness_reference
                 if research_off_receipt is not None else None),

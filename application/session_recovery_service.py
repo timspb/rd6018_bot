@@ -119,6 +119,12 @@ class SessionRecoveryService:
         Runtime effects are returned in order so the runtime remains the owner
         of logging, notifications and its shared checkpoint timestamp.
         """
+        if getattr(controller,"_research_sequence_cursor",None) is not None:
+            # Research initial diagnostics/REST must remain electrically OFF
+            # until their ORIGINAL stage owner selects an admitted SET.
+            # Ordinary unexpected output is handled by the same research tick.
+            return SessionRecoveryCycleResult(
+                RecoveryRoute.NONE,(),observation.output_on)
         cold_start = not getattr(
             controller, "_d125_startup_observation_seen", False
         )

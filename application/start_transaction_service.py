@@ -328,6 +328,17 @@ async def start_profile_transactional_result(app: Any, event: Any, pending: Any)
         await message.answer("START: " + disposition)
         return outcome(False, disposition)
 
+    if getattr(pending,"research_program_id",None) is not None:
+        # Same serialized START owner, same preflight/lease/registry guard.
+        # Composite begins with diagnostics/R18 OFF, NOT the ordinary
+        # physical enable that precedes a standalone recipe first SET.
+        from application.research_program_start import (
+            start_research_nonenergizing,
+        )
+        return await start_research_nonenergizing(
+            app,event,pending,port=port,snapshot=snapshot,live=live,
+            service_review=service_review,review_scope=review_scope)
+
     battery_v = snapshot.battery_voltage_v
     current = snapshot.current_a
     temp_ext = snapshot.temp_ext_c
@@ -620,6 +631,11 @@ async def start_profile_transactional_result(app: Any, event: Any, pending: Any)
         live_controller._model_finish_continuation_active = False
         live_controller._recipe_tick_fault = None
         live_controller._native_recipe_session_selection = None
+        # A previous COMPLETED/STOPPED D34 research cursor is historical
+        # session data, not a mutable owner of this NEW ordinary START.
+        # Only the original previous session retirement and START_PENDING
+        # commit may replace its old canonical evidence. Never auto-resume.
+        live_controller._research_sequence_cursor = None
         live_controller.configure_recovery_context(
             battery_id=pending.battery_id, intent=pending.intent,
             condition_before=pending.condition,

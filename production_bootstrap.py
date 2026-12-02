@@ -285,6 +285,8 @@ def install_production(app: Any, *, install_ui: bool = True) -> None:
                 "user_recipe_version": pending.recipe_version,
                 "native_recipe_name": pending.native_recipe_name,
                 "native_recipe_version": pending.native_recipe_version,
+                "research_program_id": pending.research_program_id,
+                "research_program_version": pending.research_program_version,
             },
         )
         try:

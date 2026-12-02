@@ -64,7 +64,7 @@ def validate_research_program(document: Mapping[str,Any]) -> dict:
                 or not set(step).issubset({
                     "id","operation","limits","recipe","method_reference",
                     "max_visits","transitions","observation_field",
-                    "completion","on_repeat_exhausted","method_profile",
+                    "completion","on_repeat_exhausted","method_profile","working_s",
                 })):
             raise ValueError(f"stage {index}: unsupported structure")
         identity=step["id"]
@@ -83,6 +83,11 @@ def validate_research_program(document: Mapping[str,Any]) -> dict:
         if (set(limits)-{"max_s","max_sample_gap_s"}
                 and "max_sample_gap_s" not in limits):
             raise ValueError(f"stage {identity}: measurement limit needs freshness")
+        if "working_s" in step:
+            if _positive_number(step["working_s"],"working_s")>clean_limits["max_s"]:
+                raise ValueError(f"stage {identity}: working time exceeds max_s")
+            if operation not in ("rest","diagnostics","analysis","disposition"):
+                raise ValueError("working_s is only applicable to passive stages")
         max_visits=step.get("max_visits",1)
         if type(max_visits) is not int or not 1<=max_visits<=20:
             raise ValueError(f"stage {identity}: invalid maximum visits")

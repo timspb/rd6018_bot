@@ -1,18 +1,54 @@
-"""D34 research cursor projection into the SINGLE canonical charge session.
+"""Original charge-session D34 D18 cursor projection; ONE atomic writer.
 
 The existing session_atomic.complete_session_document invokes this pure
-projection before its original atomic write. No second DB, writer, journal or
-execution authority; a restored snapshot is READ-ONLY, never auto-resumed.
+projection BEFORE its canonical write. No second DB or actuator. A restored
+snapshot can be READ, never physically resumed or used as fresh R18 proof.
 """
 from __future__ import annotations
 
 from collections import Counter
 import json
+from math import isfinite
 from typing import Any,Mapping
 
 from runtime.discharge.sequence import SequenceCursor
 
 SESSION_KEY="research_composite_session_v1"
+
+
+def _observed_totals(stage_results):
+    """Sum only existing owner-integrated observed intervals, by direction."""
+    fields=("charge_ah","charge_wh","discharge_ah","discharge_wh")
+    total={key:0. for key in fields}
+    qualified_counts={"charge":0,"discharge":0}
+    for item in stage_results:
+        observed=item.get("observed")
+        if not isinstance(observed,Mapping):
+            continue
+        charged=observed.get("charge_exposure")
+        if isinstance(charged,Mapping):
+            for target,source in (("charge_ah","estimated_ah"),
+                                  ("charge_wh","estimated_wh")):
+                value=charged.get(source)
+                if type(value) not in (int,float) or not isfinite(value) or value<0:
+                    raise ValueError("unqualified owner RD observed dose")
+                total[target]+=float(value)
+            qualified_counts["charge"]+=int(charged.get("accepted_intervals",0))
+        discharged=observed.get("discharge")
+        if isinstance(discharged,Mapping):
+            for target,source in (("discharge_ah","observed_ah"),
+                                  ("discharge_wh","observed_wh")):
+                value=discharged.get(source)
+                if type(value) not in (int,float) or not isfinite(value) or value<0:
+                    raise ValueError("unqualified owner D18 observed dose")
+                total[target]+=float(value)
+            qualified_counts["discharge"]+=1
+    return {"observed_"+key:total[key] for key in fields} | {
+        "rd_accepted_intervals":qualified_counts["charge"],
+        "d18_qualified_visits":qualified_counts["discharge"],
+        "full_exposure_coverage_proven":False,
+        "capacity_from_unknown_soc":False,
+    }
 
 
 def project_research_cursor(host:Any)->dict|None:
@@ -29,20 +65,27 @@ def project_research_cursor(host:Any)->dict|None:
     document=json.loads(cursor.plan.research_document_json)
     if document.get("battery_id")!=owner_bid:
         raise ValueError("research snapshot battery changed")
-    decision=cursor.plan.steps[cursor.position] if (
+    current=cursor.plan.steps[cursor.position] if (
         cursor.position<len(cursor.plan.steps)) else None
+    pending=getattr(host,"_research_off_pending",None)
+    if pending is not None and (
+            type(pending) is not dict
+            or set(pending)!={"action_id","stage","visit","reason"}):
+        raise ValueError("invalid original OFF pending evidence")
     return {
         "schema":1,"session_id":owner_sid,"battery_id":owner_bid,
         "program_id":document["id"],"program_version":document["version"],
         "program_snapshot":document,   # complete frozen method/revision bindings
         "cursor_position":cursor.position,
-        "current_stage":decision.reference if decision else None,
+        "current_stage":current.reference if current else None,
         "completed":list(cursor.completed),
         "stage_results":list(cursor.research_stage_history),
         "stage_visits":dict(Counter(cursor.completed)),
         "completed_discharge_sessions":list(cursor.completed_discharge_sessions),
+        "observed_program_dose":_observed_totals(cursor.research_stage_history),
+        "pending_off_command":dict(pending) if pending is not None else None,
         "halted":cursor.halted,
-        "finished":decision is None and not cursor.halted,
+        "finished":current is None and not cursor.halted,
         "resumed_automatically":False,
         "physical_output_state_verified_now":False,
         "allow_hardware_activation":False,
@@ -52,18 +95,18 @@ def project_research_cursor(host:Any)->dict|None:
 def inspect_research_checkpoint(original_document:Mapping[str,Any],
                                 *,session_id:str,
                                 expected_program:Mapping[str,Any]|None=None)->dict:
-    """Read persisted owner evidence. Never promote stale data to current R18."""
     if type(original_document) is not dict:
         raise ValueError("canonical original charge session document required")
     frozen=original_document.get(SESSION_KEY)
     if type(frozen) is not dict:
         return {"session":session_id,"status":"NOT_FOUND","events":[]}
-    required={"schema","session_id","battery_id","program_id","program_version",
+    original={"schema","session_id","battery_id","program_id","program_version",
               "program_snapshot","cursor_position","current_stage","completed",
               "stage_results","stage_visits","completed_discharge_sessions",
               "halted","finished","resumed_automatically",
               "physical_output_state_verified_now","allow_hardware_activation"}
-    if (set(frozen)!=required or frozen["schema"]!=1
+    extended={"observed_program_dose","pending_off_command"}
+    if (set(frozen) not in (original,original|extended) or frozen["schema"]!=1
             or frozen["session_id"]!=session_id
             or original_document.get("v2_trace_session_id")!=session_id
             or original_document.get("v2_battery_id")!=frozen["battery_id"]):
@@ -94,9 +137,19 @@ def inspect_research_checkpoint(original_document:Mapping[str,Any],
             or frozen["allow_hardware_activation"] is not False
             or frozen["physical_output_state_verified_now"] is not False):
         raise ValueError("stale research snapshot cannot authorize actuation")
+    computed=_observed_totals(frozen["stage_results"])
+    if ("observed_program_dose" in frozen and
+            frozen["observed_program_dose"]!=computed):
+        raise ValueError("composite observed totals mismatch")
+    pending=frozen.get("pending_off_command")
+    if pending is not None and (
+            type(pending) is not dict
+            or set(pending)!={"action_id","stage","visit","reason"}):
+        raise ValueError("persisted physical OFF pending malformed")
     return {
         "session":session_id,
-        "status":("RECIPE_SEQUENCE_FINISHED" if frozen["finished"] is True
+        "status":("RECONCILE_UNCERTAIN_OFF" if pending is not None
+                  else "RECIPE_SEQUENCE_FINISHED" if frozen["finished"] is True
                   else "STOP_AND_REVIEW" if frozen["halted"] is True
                   else "RESTORED_INACTIVE_OR_RUNNING_UNVERIFIED"),
         "program_id":frozen["program_id"],
@@ -106,6 +159,8 @@ def inspect_research_checkpoint(original_document:Mapping[str,Any],
         "stage_visits":frozen["stage_visits"],
         "events":frozen["stage_results"],
         "event_count":len(frozen["stage_results"]),
+        "observed_program_dose":computed,
+        "pending_off_command":pending,
         "exact_recipe_bindings":program["bindings"],
         "physical_output_off_confirmed_now":False,
         "physical_start_authorized":False,

@@ -1,0 +1,281 @@
+"""Non-energizing composite START inside the existing serialized START owner.
+
+Reuse existing START_PENDING CAS, detached canonical projection, original
+charge session and current owner lock. No second hardware admission mechanism,
+scheduler or auto-resume. First physical enable is owned by a later original
+charge-session tick, only when a reviewed electrical stage is reached.
+"""
+from __future__ import annotations
+
+import asyncio
+import tempfile
+import time
+import uuid
+from pathlib import Path
+from dataclasses import dataclass
+from typing import Any
+
+from application.start_transaction_adapter import (
+    StartTransactionOutcome,StartPersistenceStatus,
+)
+from runtime.charge.persistence import (
+    StartPendingAction,StartPendingStatus,
+    begin_start_pending,finish_start_pending,read_start_pending,
+    project_session_document,
+)
+from runtime.charge.session import new_trace_identity
+from runtime.discharge.sequence import SequenceCursor
+from runtime.charge.programs.research_program_library import ResearchProgramLibrary
+from runtime.charge.programs.native_recipe_draft_library import NativeRecipeDraftLibrary
+from application.research_program_sequence import bind_research_sequence
+from application.start_transaction_validation import canonical_candidate_readback_matches
+
+
+@dataclass(frozen=True)
+class ResearchStartPreparation:
+    program: dict
+    plan: Any
+
+
+def prepare_research_start(app,pending):
+    if (getattr(pending,"recipe_id",None) is not None
+            or getattr(pending,"native_recipe_name",None) is not None):
+        raise ValueError("composite, Step and Native START selections are mutually exclusive")
+    catalog=app._user_recipe_catalog
+    program=ResearchProgramLibrary(
+        catalog.library,
+        NativeRecipeDraftLibrary(catalog.library.root.parent/"native_recipe_drafts"),
+    ).load(pending.research_program_id,pending.research_program_version)
+    if program["battery_id"]!=pending.battery_id:
+        raise ValueError("research program bound to another registered battery")
+    # Positive producer is deliberately narrower than schema. Unsupported
+    # actual hardware methods are never converted into inactive 'success'.
+    for stage in program["stages"]:
+        if stage["operation"] not in (
+                "diagnostics","step","rest","analysis","manual","disposition",
+                "bw_discharge","capacity"):
+            raise ValueError(
+                "composite method has no original runtime stage binding: "
+                +stage["operation"])
+        if stage["operation"] in ("bw_discharge","capacity") and (
+                stage.get("method_profile",{}).get("kind")!="d18"):
+            raise ValueError("physical D18 method requires exact pinned parameters")
+        if stage["operation"]=="step":
+            # Parent START must not accept a FINISH preview lacking independent
+            # watchdog/through-OFF proof.
+            recipe=catalog.library.load(
+                stage["recipe"]["name"],stage["recipe"]["version"])
+            # A method-specific scientific current/voltage ceiling is also
+            # an admission ceiling for every future SET, not merely a
+            # measurement limit checked AFTER the first energized tick.
+            # The physical recipe envelope remains independently tighter.
+            for instruction in recipe.steps:
+                if instruction["action"]!="set":
+                    continue
+                params=instruction["params"]
+                if ("current_a" in stage["limits"]
+                        and params["current_a"]>stage["limits"]["current_a"]):
+                    raise ValueError("pinned Step Iset exceeds research stage current bound")
+                if ("voltage_v" in stage["limits"]
+                        and params["voltage_v"]>stage["limits"]["voltage_v"]):
+                    raise ValueError("pinned Step Uset exceeds research stage battery U bound")
+                if ("output_voltage_v" in stage["limits"]
+                        and params["voltage_v"]>stage["limits"]["output_voltage_v"]):
+                    raise ValueError("pinned Step Uset exceeds research stage output U bound")
+            from application.manufacturer_finish_existing_owner import (
+                requires_physical_finish_admission,
+            )
+            if requires_physical_finish_admission(recipe):
+                raise ValueError("model FINISH requires separate original physical owner")
+    plan=bind_research_sequence(program,reviewed_discharge_profiles={})
+    return ResearchStartPreparation(program,plan)
+
+
+async def start_research_nonenergizing(
+    app,event,pending,*,port,snapshot,live,service_review,review_scope,
+)->StartTransactionOutcome:
+    """Called ONLY under the same START owner-wide lock and common preflight."""
+    message=getattr(event,"message",None) or event
+    context=getattr(event,"context",None)
+    trace_id=str(getattr(context,"trace_id","") or "")
+    def denied(reason,*,uncertain=False,off=False):
+        return StartTransactionOutcome(
+            trace_id=trace_id,started=False,contained=uncertain,
+            session_contained=uncertain,output_off_confirmed=off,
+            persistence_status=(StartPersistenceStatus.OUTCOME_UNCERTAIN if uncertain
+                                else StartPersistenceStatus.NOT_ATTEMPTED),
+            reason=reason)
+    from runtime.charge import persistence as session_persistence
+    session_path=session_persistence.SESSION_FILE
+    try:
+        prepared=prepare_research_start(app,pending)
+        if any(s["operation"] in ("capacity","bw_discharge")
+               for s in prepared.program["stages"]):
+            paired=getattr(app,"_research_discharge_owner",None)
+            if (paired is None or getattr(paired,"port",None) is not port
+                    or getattr(paired,"physical_acceptance_proven",False) is not True
+                    or not callable(getattr(paired,"advance",None))):
+                raise ValueError("paired D18/BW owner is not accepted for this original START")
+        # Reuse the preflighted registered-battery disposition from the outer
+        # START transaction; the same original port proves Output OFF.
+        if snapshot.output_on or not service_review.allowed:
+            raise ValueError("research admission requires existing OFF and service review")
+        now=float(app.time.time())
+        host=app.charge_controller
+        candidate=type(host)(
+            app.hass,getattr(host,"notify",None),
+            host_configuration=host.host_configuration,
+            battery_id=pending.battery_id,recovery_intent=pending.intent,
+            condition_before=pending.condition,
+        )
+        candidate.configure_recovery_context(
+            battery_id=pending.battery_id,intent=pending.intent,
+            condition_before=pending.condition)
+        identity=new_trace_identity(candidate,now=now)
+        candidate.start(pending.profile,int(round(pending.capacity_ah)),
+                        now_s=now,clear_session=False,trace_identity=identity)
+        candidate._research_sequence_cursor=SequenceCursor(prepared.plan)
+        candidate._research_initial_review_id=service_review.review_id
+        if service_review.review_id is not None:
+            from runtime.charge.evidence.service_assessment import bind_service_review
+            candidate._service_review_binding=bind_service_review(
+                candidate,review_id=service_review.review_id,scope=review_scope)
+        # Project the *same* original data before START_PENDING; never project
+        # a pending wrapper as if it were the preceding canonical session.
+        path=Path(session_path)
+        before=path.read_bytes() if path.exists() else None
+        with tempfile.TemporaryDirectory(prefix="rd6018-research-start-") as root:
+            projected=Path(root)/"charge_session.json"
+            if before is not None:
+                projected.write_bytes(before)
+            candidate_doc=project_session_document(
+                candidate,snapshot.battery_voltage_v,snapshot.current_a,
+                float(app._safe_float(live.get("ah"))),
+                session_file=str(projected),now_s=now,new_start_target=True)
+        if candidate_doc is None or (
+                path.read_bytes() if path.exists() else None)!=before:
+            raise RuntimeError("composite detached projection changed canonical preimage")
+        if not host.is_active and getattr(host,"_main_current_guard",None) is not None:
+            from application.start_transaction_service import (
+                retire_previous_guard_for_start,
+            )
+            if not retire_previous_guard_for_start(host,session_file=path):
+                raise RuntimeError("previous guarded owner not safely retired")
+    except (ValueError,TypeError,KeyError,OSError,RuntimeError,AttributeError) as exc:
+        await message.answer("Составной START отклонён до Output ON: "+str(exc),
+                             parse_mode=None)
+        return denied(str(exc))
+
+    transaction_id=uuid.uuid4().hex
+    begin=begin_start_pending(
+        candidate_doc,transaction_id=transaction_id,path=session_path)
+    if begin.status is not StartPendingStatus.COMMITTED:
+        port.session_recovery_guard.quarantine("research_start_pending_unsettled")
+        return denied("research_start_pending_not_committed",uncertain=True)
+    raw,wrapper,error=read_start_pending(session_path)
+    if error or wrapper!=begin.pending or raw!=begin.pending_raw:
+        port.session_recovery_guard.quarantine("research_start_pending_readback")
+        return denied("research_start_pending_readback_unverified",uncertain=True)
+
+    def rollback():
+        result=finish_start_pending(
+            raw,wrapper,action=StartPendingAction.ROLLBACK,path=session_path)
+        actual=path.read_bytes() if path.exists() else None
+        return (result.status is StartPendingStatus.COMMITTED and actual==before)
+    try:
+        host._existing_recipe_execution_binding=None
+        host._native_recipe_session_selection=None
+        host._step_recipe_session_identity=None
+        host._research_sequence_cursor=None
+        host.configure_recovery_context(
+            battery_id=pending.battery_id,intent=pending.intent,
+            condition_before=pending.condition)
+        host.start(pending.profile,int(round(pending.capacity_ah)),
+                   now_s=now,clear_session=False,trace_identity=identity)
+        host._research_sequence_cursor=SequenceCursor(prepared.plan)
+        host._research_initial_review_id=service_review.review_id
+        host._research_diagnostics_accepted=True
+        host._research_session_id=host._v2_trace_session_id
+        host._research_trace_id=trace_id or (
+            "research:"+host._v2_trace_session_id)
+        host._research_recipe_library=app._user_recipe_catalog.library
+        host._research_cap_current=app._cap_current
+        host._research_execution_port=port
+        host._research_discharge_owner=getattr(app,"_research_discharge_owner",None)
+        from application.recipe_policy import chemistry_for_profile
+        from pb_domain import ChargeContext,BatteryIdentity
+        from recipe_engine import select_recipe_envelope
+        envelope=select_recipe_envelope(ChargeContext(
+            identity=BatteryIdentity(
+                battery_id=pending.battery_id,
+                chemistry=chemistry_for_profile(pending.profile),
+                nominal_capacity_ah=float(pending.capacity_ah)),
+            intent=pending.intent,condition=pending.condition),
+            expert_high_voltage=False)
+        host._research_voltage_ceiling_v=float(envelope.voltage_ceiling_v)
+        from application.execution_intent.models import SafetyContext
+        host._research_safety_context=SafetyContext(
+            telemetry_state="FRESH",lease_state="V2_PHYSICAL_OWNER",
+            verification_state="REQUIRED",limits_reference="recipe_envelope")
+        host._research_started_monotonic=time.monotonic()
+        host._research_stage_started_monotonic=host._research_started_monotonic
+        host._research_stage_binding=None
+        host._research_stage_samples=[]
+        host._research_discharge_tick=None
+        host._research_last_off_receipt=None
+        host._research_off_pending=None
+        if service_review.review_id is not None:
+            from runtime.charge.evidence.service_assessment import bind_service_review
+            host._service_review_binding=bind_service_review(
+                host,review_id=service_review.review_id,scope=review_scope)
+        with tempfile.TemporaryDirectory(prefix="rd6018-research-live-") as root:
+            projected=Path(root)/"charge_session.json"
+            if before is not None:
+                projected.write_bytes(before)
+            live_doc=project_session_document(
+                host,snapshot.battery_voltage_v,snapshot.current_a,
+                float(app._safe_float(live.get("ah"))),
+                session_file=str(projected),now_s=now,new_start_target=True)
+        if live_doc!=candidate_doc:
+            raise RuntimeError("research detached/live start mismatch")
+        committed=finish_start_pending(
+            raw,wrapper,candidate_doc,action=StartPendingAction.COMMIT,
+            path=session_path)
+        check,still_pending,read_error=read_start_pending(session_path)
+        if (committed.status is not StartPendingStatus.COMMITTED
+                or not canonical_candidate_readback_matches(
+                    candidate_doc,generation=wrapper["generation"],
+                    observed_raw=check,pending_envelope=still_pending,
+                    read_error=read_error)):
+            raise RuntimeError("nonenergizing START commit/readback uncertain")
+    except BaseException as exc:
+        # Never roll back unknown physical state; no enable was issued here.
+        try:
+            host.stop(clear_session=False)
+        except Exception:
+            pass
+        host._research_sequence_cursor=None
+        confirmed=rollback()
+        if not confirmed:
+            port.session_recovery_guard.quarantine(
+                "research_start_commit_or_rollback_uncertain")
+        if isinstance(exc,asyncio.CancelledError):
+            raise
+        await message.answer(
+            "Составной START остановлен до Output ON: "+str(exc),
+            parse_mode=None)
+        # A successful CAS rollback proves file bytes, not a NEW physical
+        # Output OFF receipt. The original preflight observed OFF but did
+        # not execute an independent disable transaction.
+        return denied(str(exc),uncertain=not confirmed,off=False)
+
+    await message.answer(
+        f"Программа {prepared.program['id']} v{prepared.program['version']} "
+        f"принята в штатную сессию {host._v2_trace_session_id}. "
+        "Начальная диагностика при Output OFF; физическое включение "
+        "только при подтверждённом допуске соответствующего этапа.",
+        parse_mode=None)
+    return StartTransactionOutcome(
+        trace_id=trace_id,started=True,output_off_confirmed=False,
+        persistence_status=StartPersistenceStatus.COMMITTED,
+        reason="research_composite_nonenergizing_started")

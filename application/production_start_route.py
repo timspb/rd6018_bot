@@ -58,6 +58,16 @@ class ProductionStartRouteAdapter:
         if name is not None and (not isinstance(name, str) or not name.strip()
                                  or type(version) is not int or version < 1):
             return ProductionStartRouteResult(False, trace_id, "invalid_native_recipe_identity")
+        research_id = intent.parameters.get("research_program_id")
+        research_version = intent.parameters.get("research_program_version")
+        if (research_id is None)!=(research_version is None):
+            return ProductionStartRouteResult(False, trace_id, "invalid_research_program_identity")
+        if research_id is not None and (
+                type(research_id) is not str or not research_id
+                or type(research_version) is not int or research_version<1
+                or any(intent.parameters.get(key) is not None for key in (
+                    "user_recipe_id","native_recipe_name"))):
+            return ProductionStartRouteResult(False, trace_id, "invalid_research_program_identity")
 
         try:
             request = self._request_from_intent(intent)
@@ -84,6 +94,8 @@ class ProductionStartRouteAdapter:
                     "user_recipe_version": intent.parameters.get("user_recipe_version"),
                     "native_recipe_name": intent.parameters.get("native_recipe_name"),
                     "native_recipe_version": intent.parameters.get("native_recipe_version"),
+                    "research_program_id": intent.parameters.get("research_program_id"),
+                    "research_program_version": intent.parameters.get("research_program_version"),
                 },
             }
             if self.mode is ProductionStartMode.ACTIVE:
@@ -123,5 +135,6 @@ class ProductionStartRouteAdapter:
             operator=intent.user,
             context={"source": intent.source, **{key: values.get(key) for key in (
                 "user_recipe_id", "user_recipe_version", "native_recipe_name", "native_recipe_version",
+                "research_program_id", "research_program_version",
             )}},
         )

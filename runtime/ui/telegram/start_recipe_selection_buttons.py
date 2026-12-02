@@ -38,6 +38,31 @@ def _recipe_preview_keyboard(app, start_callback: str) -> InlineKeyboardMarkup:
             choices.append(InlineKeyboardButton(
                 text=f"Рецепт {name} v{version}", callback_data=data,
             ))
+    # Published D34 compositions: only a few most recent choices in the
+    # EXISTING preview; no separate multi-button research workbench.
+    from runtime.charge.programs.research_program_library import ResearchProgramLibrary
+    research=ResearchProgramLibrary(
+        catalog.library,NativeRecipeDraftLibrary(
+            catalog.library.root.parent / "native_recipe_drafts"))
+    if research.root.is_dir():
+        offered=0
+        for program_dir in sorted(research.root.iterdir()):
+            if not program_dir.is_dir() or offered>=3:
+                continue
+            try:
+                versions=research.versions(program_dir.name)
+                if not versions:
+                    continue
+                revision=versions[-1]
+                program=research.load(program_dir.name,revision)
+                key=f"v2_research_pick:{program_dir.name}:{revision}"
+                if len(key.encode("utf-8"))<=64:
+                    choices.append(InlineKeyboardButton(
+                        text=f"Исследование {program_dir.name} v{revision}",
+                        callback_data=key))
+                    offered+=1
+            except (ValueError,OSError,KeyError):
+                continue
     # Saved native recipe copies reuse the same pending START transaction.
     native_store = NativeRecipeDraftLibrary(
         catalog.library.root.parent / "native_recipe_drafts"
@@ -71,6 +96,42 @@ def install_start_recipe_selection_routes(
 ) -> None:
     """Register existing recipe choices on the shared pending START state."""
 
+    @app.router.callback_query(F.data.startswith("v2_research_pick:"))
+    async def pick_research_program_handler(call):
+        if not await app._check_chat_and_respond(call):
+            return
+        user_id=call.from_user.id if call.from_user else 0
+        pending=pending_start.get(user_id)
+        catalog=getattr(app,"_user_recipe_catalog",None)
+        if pending is None or catalog is None:
+            await acknowledge(call,"Сначала выберите АКБ и режим",
+                              show_alert=True)
+            return
+        try:
+            from runtime.charge.programs.research_program_library import ResearchProgramLibrary
+            _,name,version_text=str(call.data).split(":")
+            version=int(version_text)
+            research=ResearchProgramLibrary(
+                catalog.library,NativeRecipeDraftLibrary(
+                    catalog.library.root.parent/"native_recipe_drafts"))
+            doc=research.load(name,version)
+            if doc["battery_id"]!=pending.battery_id:
+                raise ValueError("Исследовательская программа создана для другой АКБ")
+            # All methods are still fully revalidated by ONE actual START;
+            # this UI selection is data-only and cannot energize RD/BW.
+        except (ValueError,OSError,KeyError,FileNotFoundError) as exc:
+            await acknowledge(call,str(exc)[:180],show_alert=True)
+            return
+        pending_start[user_id]=replace(
+            pending,recipe_id=None,recipe_version=None,
+            native_recipe_name=None,native_recipe_version=None,
+            research_program_id=name,research_program_version=version)
+        await acknowledge(call)
+        await answer(
+            call,f"Выбрана исследовательская программа {name} v{version}. "
+                 "START запустит одну штатную сессию с начальной диагностикой при Output OFF.",
+            reply_markup=preview_keyboard("v2_battery_start"))
+
     @app.router.callback_query(F.data.startswith("v2_native_pick:"))
     async def pick_native_recipe_handler(call):
         if not await app._check_chat_and_respond(call):
@@ -97,6 +158,7 @@ def install_start_recipe_selection_routes(
         pending_start[user_id] = replace(
             pending, recipe_id=None, recipe_version=None,
             native_recipe_name=name, native_recipe_version=version,
+            research_program_id=None,research_program_version=None,
         )
         await acknowledge(call)
         await answer(
@@ -130,6 +192,7 @@ def install_start_recipe_selection_routes(
         pending_start[user_id] = replace(
             pending, recipe_id=name, recipe_version=version,
             native_recipe_name=None, native_recipe_version=None,
+            research_program_id=None,research_program_version=None,
         )
         await acknowledge(call)
         await answer(

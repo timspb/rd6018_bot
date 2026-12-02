@@ -98,6 +98,11 @@ def restore_session(
             return False, None
         if _pending_start_document(data):
             return False, "A START transaction envelope requires reconciliation; automatic restore is disabled."
+        # D34 composition never resumes physical effects from a saved cursor.
+        # The attached original session remains inspectable via D34 readback.
+        from application.research_program_checkpoint import SESSION_KEY as RESEARCH_SESSION_KEY
+        if RESEARCH_SESSION_KEY in data:
+            return False, "Research composite requires new original START; automatic physical restore is disabled."
         interruption = validate_interruption_marker(data)
         if interruption == "interrupted":
             return False, "This charge session was interrupted by process restart; automatic restore is disabled."

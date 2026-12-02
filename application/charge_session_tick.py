@@ -93,6 +93,18 @@ async def run_charge_session_tick(
         invalidate_rest_observation(host)
         host.last_update_time = time.time()
         return {}
+    if getattr(host,"_research_sequence_cursor",None) is not None:
+        # D34 shares this original session tick and ExecutionPort lock.
+        # Absolutely no fall-through into ordinary auto/PREP/MAIN selection.
+        from application.research_program_tick import run_existing_research_tick
+        from application.execution_port import get_or_create_execution_port
+        port=getattr(host,"_research_execution_port",None)
+        if port is None:
+            return {"turn_off":True,"log_event":"RESEARCH_STOP | execution_port_missing"}
+        return await run_existing_research_tick(
+            host,port=port,native_live=native_live,
+            voltage=voltage,current=current,temp_ext=temp_ext,ah=ah,
+            output_is_on=output_is_on)
     recipe_binding = getattr(host, "_existing_recipe_execution_binding", None)
     step_identity = getattr(host,"_step_recipe_session_identity",None)
     if step_identity is not None and host.is_active:

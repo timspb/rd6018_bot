@@ -97,6 +97,8 @@ class PendingStart:
     recipe_version: int | None = None
     native_recipe_name: str | None = None
     native_recipe_version: int | None = None
+    research_program_id: str | None = None
+    research_program_version: int | None = None
 
 
 _pending_profile: Dict[int, str] = {}
@@ -109,6 +111,10 @@ def selected_program_for_user(user_id: int) -> Optional[str]:
     user_id = int(user_id)
     pending = _pending_start.get(user_id)
     if pending is not None:
+        if pending.research_program_id is not None:
+            return (f"{pending.profile} {pending.capacity_ah:g} Ah · "
+                    f"исследование {pending.research_program_id} "
+                    f"v{pending.research_program_version}")
         return f"{pending.profile} {pending.capacity_ah:g} Ah · {intent_label(pending.intent)}"
     profile = _pending_profile.get(user_id)
     if profile:

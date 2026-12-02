@@ -30,6 +30,44 @@ class ActiveStageDecision:
     may_actuate: bool = False
 
 
+def _qualified_window_warming(rule,*,samples,now_s,stage_elapsed_s,results,scope):
+    """Distinguish a not-yet-full window from missing active metrology.
+
+    A running CV hold initially has too few observations, which is not a
+    sensor loss. But stale values, missing regulation fields and epoch jumps
+    remain DATA_INVALID; this never extends a declared stage time ceiling.
+    """
+    if "all" in rule or "any" in rule:
+        children=rule["all"] if "all" in rule else rule["any"]
+        return all(_qualified_window_warming(
+            child,samples=samples,now_s=now_s,stage_elapsed_s=stage_elapsed_s,
+            results=results,scope=scope) for child in children)
+    evaluated=evaluate_condition(
+        rule,samples=samples,now_s=now_s,stage_results=results,scope=scope)
+    if evaluated.matched is not None:
+        return True
+    if "field" not in rule or evaluated.reason not in (
+            "history_window_gap","trend_needs_two_samples",
+            "trend_timestamp_variance_missing"):
+        return False
+    duration=max(rule.get("hold_s",0.),rule.get("window_s",0.))
+    if duration<=0 or stage_elapsed_s>duration+rule["max_gap_s"]:
+        return False
+    # Fresh actual field from THIS exact session, stage, visit and epoch.
+    # A missing CV/output-state field is never accepted as warmup.
+    return any(
+        item.get("quality")=="qualified"
+        and item.get("source")==rule["source"]
+        and (scope is None or all(item.get(k)==scope[k]
+                                  for k in ("session","stage","visit")))
+        and isinstance(item.get("values"),Mapping)
+        and type(item["values"].get(rule["field"])) in (int,float)
+        and isfinite(item["values"][rule["field"]])
+        and type(item.get("timestamp_s")) in (int,float)
+        and now_s-rule["max_gap_s"]<=item["timestamp_s"]<=now_s
+        for item in samples if isinstance(item,Mapping))
+
+
 def inspect_active_stage(stage: Mapping[str,Any], *,
                          program_max_s:float,
                          samples, now_s:float, stage_elapsed_s:float,
@@ -91,6 +129,13 @@ def inspect_active_stage(stage: Mapping[str,Any], *,
                 "DATA_INVALID" if is_power else "AWAIT_DATA",
                 "actual_dose_unqualified",is_power,tuple(evidence))
     if goal is not None and goal.matched is None:
+        if _qualified_window_warming(
+                completion["goal"],samples=samples,now_s=now_s,
+                stage_elapsed_s=stage_elapsed_s,results=stage_results,
+                scope=scope):
+            return ActiveStageDecision("RUNNING",
+                                       "qualified_analytical_window_warming",
+                                       False,tuple(evidence))
         return ActiveStageDecision(
             "DATA_INVALID" if is_power else "AWAIT_DATA",
             "required_analytical_data_unqualified",is_power,tuple(evidence))
