@@ -102,6 +102,12 @@ async def revalidate_bound_service_review(host: Any) -> str | None:
         scope = step.scope if step is not None else recipe_scope(
             native_name=native.name if native is not None else None,
             native_version=native.version if native is not None else None)
+        if native is not None and binding.scope=="default":
+            from application.research_mix_existing_owner import (
+                scoped_research_mix_objective,
+            )
+            if scoped_research_mix_objective(host,binding,native):
+                scope="default"
         if (binding.session_id != host._v2_trace_session_id
                 or binding.battery_id != host._v2_battery_id
                 or binding.intent != host._v2_intent.value or binding.scope != scope):

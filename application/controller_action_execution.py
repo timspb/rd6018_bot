@@ -196,6 +196,23 @@ async def execute_controller_action_batch(
         if (not isinstance(witness,str)
                 or not witness.startswith("execution-port-off:")):
             raise RuntimeError("MIX SAFE_WAIT OFF identity unavailable")
+        # Original physical MIX OFF was independently confirmed by the
+        # single ExecutionPort, not by a D34 phase or an OFF-request ACK.
+        # Only a SAME-session D34 active Native MIX cohort can consume it.
+        if getattr(controller,"_research_mix_live_proof",None) is not None:
+            from application.research_mix_existing_owner import (
+                record_original_mix_verified_off,
+            )
+            if record_original_mix_verified_off(
+                    controller,physical_off_witness=witness):
+                try:
+                    controller._save_session(
+                        float(battery_v),float(current),float(ah))
+                except BaseException:
+                    controller._research_mix_completed=None
+                    logger.exception(
+                        "Original D34 MIX OFF was verified but its "
+                        "single canonical session checkpoint failed")
         from math import isfinite
         observed=execution.mix_final_off_observed_upper_s
         suffix=(f" | measured_off_response_upper_s={observed:.3f}"
