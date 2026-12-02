@@ -140,3 +140,46 @@ No manually fabricated D18 stage-completed outcome.
 check final commit ID, full targeted test count and latest GitHub CI
 in `docs/V3_PROJECT_RUNBOOK.md` and
 `docs/assistant/RD6018_CURRENT_CHECKPOINT.md`.
+
+
+## D34.3.1 source follow-up — actual manual SG stage / original START backward compatibility
+
+After D34.3 commit `88a5769e`, GitHub CI matrix 3.10/3.11/3.12
+exercised 5219 tests and found THREE unrelated historical-callback
+compatibility regressions, not physical failures: the old Step/Native
+`OperatorIntent` had two new `research_*` keys with `None` and an old
+registered-handler test did not yet expect the new, actually implemented
+`pick_research_program_handler`. Fixed source without weakening the
+original contract: `production_bootstrap.py` adds research fields ONLY
+when an explicit research program is chosen, and
+`runtime.ui.telegram.start_recipe_selection_buttons` retains old pending
+START dataclass compatibility while independently clearing D34 selection
+on real new wizard objects. The existing strict handler test now expects
+the real third callback. Historical Step/Native payloads unchanged.
+
+**Manual SG stage positive**: `application.research_program_tick` now
+uses the **existing** `battery_diagnostics_store.list_specific_gravity`
+and `application.research_program_observation.operator_sg_observation`
+inside the existing local charge tick, never D33/Wake/second DB. The
+staged record must belong to this exact published battery and must have
+`measured_at >= this exact visit entered_at_wall_s`; stale previous
+measurements do not end a new manual visit. Its six independent cell slots,
+sample temperature, original wall timestamp, native manual source reference
+and stage/session/visit scope are carried into original D18
+`SequenceCursor` and original canonical D34 Result. Without the real
+requested cell's SG value D18 keeps waiting and has no physical enable.
+No chemistry-specific SG correction or universal target added.
+
+`tests/test_d34_single_start_manual_sg.py` creates the existing
+`battery_specific_gravity` table in temporary test SQLite through
+`init_battery_diagnostics_store`, publishes one immutable program,
+starts via original `start_profile_transactional_result`, verifies an
+old SG record does NOT advance, records a fresh six-cell temperature-bound
+reading via `record_specific_gravity`, and verifies automatic D18 manual
+stage -> analysis -> disposition and D34 Result, all with **no** RD
+physical commands. Local targeted old callback + manual SG 18/18 PASS
+after source fix. Original uninterrupted CASE-002 not contacted.
+
+Remaining P0/P1 functional boundaries: model MAIN/FINISH/MIX/DESULF
+per-stage owner, real BW A1–A7, actual completed full charge + matching
+REST before CAPACITY; source-only SG does NOT establish any of these.

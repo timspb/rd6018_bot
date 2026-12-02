@@ -81,7 +81,11 @@ class RecipeSelectionIngressTests(unittest.IsolatedAsyncioTestCase):
             preview_keyboard=lambda callback: ("preview", callback),
         )
         self.assertEqual(
-            set(router.handlers), {"pick_native_recipe_handler", "pick_recipe_handler"}
+            set(router.handlers), {
+                "pick_native_recipe_handler",
+                "pick_recipe_handler",
+                "pick_research_program_handler",
+            }
         )
 
         replacement_catalog = Catalog("replacement")

@@ -86,6 +86,13 @@ def _recipe_preview_keyboard(app, start_callback: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
+def _reset_research_selection(pending):
+    """Preserve old pending START shapes while new wizards clear D34 choice."""
+    if hasattr(pending,"research_program_id"):
+        return {"research_program_id":None,"research_program_version":None}
+    return {}
+
+
 def install_start_recipe_selection_routes(
     app,
     *,
@@ -158,7 +165,7 @@ def install_start_recipe_selection_routes(
         pending_start[user_id] = replace(
             pending, recipe_id=None, recipe_version=None,
             native_recipe_name=name, native_recipe_version=version,
-            research_program_id=None,research_program_version=None,
+            **_reset_research_selection(pending),
         )
         await acknowledge(call)
         await answer(
@@ -192,7 +199,7 @@ def install_start_recipe_selection_routes(
         pending_start[user_id] = replace(
             pending, recipe_id=name, recipe_version=version,
             native_recipe_name=None, native_recipe_version=None,
-            research_program_id=None,research_program_version=None,
+            **_reset_research_selection(pending),
         )
         await acknowledge(call)
         await answer(

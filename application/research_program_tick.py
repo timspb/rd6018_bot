@@ -30,7 +30,7 @@ from runtime.discharge.sequence import (
     SequenceStatus,SequenceCursor,complete_reviewed_step,inspect_sequence,
 )
 from application.research_program_observation import (
-    rd_native_observation,bw_discharge_observation,
+    rd_native_observation,bw_discharge_observation,operator_sg_observation,
 )
 from runtime.telemetry.accumulator import (
     recovery_exposure_sample,summarize_recovery_exposure,
@@ -166,6 +166,7 @@ async def run_existing_research_tick(
                                    observed_output_on=output_is_on)
         host._research_stage_key=key
         host._research_stage_started_monotonic=now
+        host._research_stage_started_wall_s=wall
         host._research_stage_samples=[]
         host._research_last_off_receipt=None
         host._research_stage_binding=None
@@ -287,6 +288,30 @@ async def run_existing_research_tick(
             return await _halt(host,port,
                                "paired_D18_owner_uncertain:"+type(exc).__name__,
                                observed_output_on=output_is_on)
+    # Manual SG uses the EXISTING battery-specific diagnostic store.
+    # An observation recorded before THIS visit began is historical context,
+    # never evidence that this program's manual stage was performed.
+    manual_sample=None
+    if operation=="manual":
+        from battery_diagnostics_store import list_specific_gravity
+        try:
+            records=await list_specific_gravity(program["battery_id"],limit=1)
+        except Exception:
+            records=()
+        if records:
+            original=records[-1]
+            if original.measured_at>=host._research_stage_started_wall_s:
+                manual_sample=operator_sg_observation(
+                    original,battery_id=program["battery_id"],
+                    now_wall_s=wall,now_monotonic=now,
+                    max_age_s=stage["limits"]["max_s"],
+                    session_id=scope["session"],stage_id=scope["stage"],
+                    visit=scope["visit"])
+                if (manual_sample is not None and
+                        not any(x.get("source_reference")==manual_sample["source_reference"]
+                                for x in host._research_stage_samples)):
+                    host._research_stage_samples.append(manual_sample)
+                    samples=tuple(host._research_stage_samples)
     # Real active stage safety/analytic budget evaluated BEFORE the existing
     # recipe runner can generate another physical SET/ON.
     if operation=="step" and getattr(host,"_research_stage_binding",None) is None:
@@ -408,9 +433,16 @@ async def run_existing_research_tick(
         if elapsed>=stage.get("working_s",0):
             completed=True
     elif operation=="manual":
-        # Existing manual SG owner must supply exactly bound sample; not an
-        # invented bank result. Do not autoadvance without an operator record.
-        return {"log_event":"RESEARCH_MANUAL_MEASUREMENT_PENDING"}
+        # D18's existing MANUAL_MEASUREMENT review checks the stage-specific
+        # cell and original manually-recorded qualified evidence again.
+        if manual_sample is None:
+            return {"log_event":"RESEARCH_MANUAL_MEASUREMENT_PENDING"}
+        if stage.get("completion") is not None:
+            if analysis.status not in (
+                    "GOAL_REACHED","PLANNED_DOSE","NO_EFFECT"):
+                return {"log_event":"RESEARCH_MANUAL_ANALYSIS_PENDING"}
+            outcome=analysis.status
+        completed=True
     elif operation in ("bw_discharge","capacity"):
         if paired_terminal is None:
             return {}
@@ -461,6 +493,7 @@ async def run_existing_research_tick(
             else True),
         "research_visit_observation":{
             "last_qualified_measurement":(
+                manual_sample if manual_sample is not None else
                 qualified if qualified is not None else None),
             "charge_exposure":(
                 host._research_stage_exposure_summary
