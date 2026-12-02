@@ -161,7 +161,8 @@ api:
             // Explicit post-trip operator recovery, never a heartbeat path.
             // Managed lease must already be disarmed by its existing owner.
             const uint32_t now = millis();
-            if (request_id.rfind("recovery-",0) != 0 ||
+            const std::string recovery_id(request_id.c_str());
+            if (recovery_id.rfind("recovery-",0) != 0 ||
                 request_id.size() > 48 || request_id.size() < 12 ||
                 !id(rd6018_finish_watchdog_tripped) ||
                 !id(rd6018_finish_watchdog_inflight) ||
