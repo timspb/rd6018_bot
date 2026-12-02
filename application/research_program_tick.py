@@ -466,6 +466,20 @@ async def run_existing_research_tick(
                 terminal=None
             if terminal is None:
                 return {"log_event":"RESEARCH_NATIVE_TERMINAL_OFF_REVIEW_PENDING"}
+            if getattr(host,"_research_model_finish_plan",None) is not None:
+                from application.research_finish_existing_owner import (
+                    ResearchFinishResult,
+                )
+                if not isinstance(getattr(host,"_research_finish_completion",None),
+                                  ResearchFinishResult):
+                    return await _halt(host,port,
+                        "original_model_FINISH_terminal_or_watchdog_unconfirmed",
+                        observed_output_on=output_is_on)
+                if (host._research_finish_completion.terminal_off_witness
+                        !=terminal["off_witness"]):
+                    return await _halt(host,port,
+                        "original_model_FINISH_terminal_session_changed",
+                        observed_output_on=output_is_on)
             host._research_native_terminal_off=terminal
             outcome="COMPLETED"
             completed=True
@@ -497,8 +511,9 @@ async def run_existing_research_tick(
                 return await _halt(host,port,
                                    "original_Native_method_safety_stop",
                                    observed_output_on=output_is_on)
-            if actions.get("turn_off") and not actions.get(
-                    "normal_completion_off_proof_required"):
+            if (actions.get("turn_off")
+                    and not actions.get("normal_completion_off_proof_required")
+                    and not actions.get("model_main_finish_off_proof_required")):
                 # Original cooling/recovery SAFE_WAIT may deliberately
                 # turn OFF, but D34 only admits NORMAL full Native charge.
                 if host.current_stage not in (
@@ -517,6 +532,22 @@ async def run_existing_research_tick(
                         "original_Native_workpoint_exceeds_stage_ceiling",
                         observed_output_on=output_is_on)
             return actions
+    elif operation=="finish":
+        # FINISH was already executed by the original D08 MAIN continuation.
+        # This D18 visit independently accepts its completed exact-model
+        # physical receipts and edge-watchdog clearance, never another SET.
+        from application.research_finish_existing_owner import (
+            verified_prior_finish,
+        )
+        result=verified_prior_finish(
+            host,program=program,stage=stage,
+            terminal=getattr(host,"_research_native_terminal_off",None))
+        if result is None or not off:
+            return await _halt(host,port,
+                "original_FINISH_model_completion_not_qualified",
+                observed_output_on=output_is_on)
+        outcome="COMPLETED"
+        completed=True
     elif operation=="rest":
         if stage.get("completion") is not None:
             if analysis.status in ("GOAL_REACHED","PLANNED_DOSE","NO_EFFECT"):
@@ -567,10 +598,12 @@ async def run_existing_research_tick(
         "charge_method_completed":(
             (operation=="step" and outcome is None)
             or (operation=="native" and completed
-                and getattr(host,"_research_native_terminal_off",None) is not None)),
+                and getattr(host,"_research_native_terminal_off",None) is not None)
+            or (operation=="finish" and completed
+                and getattr(host,"_research_finish_completion",None) is not None)),
         "research_native_off_reference":(
             host._research_native_terminal_off["off_witness"]
-            if operation=="native" and
+            if operation in ("native","finish") and
             getattr(host,"_research_native_terminal_off",None) is not None
             else None),
         "research_outcome":outcome,
@@ -610,8 +643,13 @@ async def run_existing_research_tick(
                 if paired_terminal is not None else None),
             "native_model_terminal":(
                 dict(host._research_native_terminal_off)
-                if operation=="native" and
+                if operation in ("native","finish") and
                 getattr(host,"_research_native_terminal_off",None) is not None
+                else None),
+            "model_finish":(
+                host._research_finish_completion.to_document()
+                if operation in ("native","finish") and
+                getattr(host,"_research_finish_completion",None) is not None
                 else None),
         },
     }

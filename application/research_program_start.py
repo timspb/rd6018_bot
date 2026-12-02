@@ -48,15 +48,22 @@ def prepare_research_start(app,pending):
     ).load(pending.research_program_id,pending.research_program_version)
     if program["battery_id"]!=pending.battery_id:
         raise ValueError("research program bound to another registered battery")
+    # Original D08 FINISH can only extend the same whole Native NORMAL;
+    # never manufacture a second independent charge or weaker SET owner.
+    from application.research_finish_existing_owner import reviewed_finish_pair
+    finish_pair=reviewed_finish_pair(program)
     # Positive producer is deliberately narrower than schema. Unsupported
     # actual hardware methods are never converted into inactive 'success'.
     for stage in program["stages"]:
         if stage["operation"] not in (
-                "diagnostics","step","native","rest","analysis","manual","disposition",
-                "bw_discharge","capacity"):
+                "diagnostics","step","native","finish","rest","analysis","manual",
+                "disposition","bw_discharge","capacity"):
             raise ValueError(
                 "composite method has no original runtime stage binding: "
                 +stage["operation"])
+        if stage["operation"]=="finish":
+            if (finish_pair is None or stage is not finish_pair[1]):
+                raise ValueError("unbound original manufacturer FINISH")
         if stage["operation"]=="native":
             from application.research_native_existing_owner import (
                 resolve_original_native_stage,
@@ -72,8 +79,9 @@ def prepare_research_start(app,pending):
             # handoff owner and are refused until implemented.
             if (stage["max_visits"]!=1 or stage.get("completion") is not None
                     or any(s["operation"] in (
-                        "step","native","main","finish","mix","desulf")
+                        "step","native","main","mix","desulf")
                         for s in program["stages"] if s is not stage)):
+
                 raise ValueError(
                     "Native model stage requires one full NORMAL owner, then passive review")
         if stage["operation"] in ("bw_discharge","capacity") and (
@@ -155,6 +163,23 @@ async def start_research_nonenergizing(
                         now_s=now,clear_session=False,trace_identity=identity)
         candidate._research_sequence_cursor=SequenceCursor(prepared.plan)
         candidate._research_initial_review_id=service_review.review_id
+        from application.recipe_policy import chemistry_for_profile
+        from pb_domain import ChargeContext,BatteryIdentity
+        from recipe_engine import select_recipe_envelope
+        envelope=select_recipe_envelope(ChargeContext(
+            identity=BatteryIdentity(
+                battery_id=pending.battery_id,
+                chemistry=chemistry_for_profile(pending.profile),
+                nominal_capacity_ah=float(pending.capacity_ah)),
+            intent=pending.intent,condition=pending.condition),
+            expert_high_voltage=False)
+        from application.research_finish_existing_owner import (
+            preflight_original_research_finish,
+        )
+        finish_plan=await preflight_original_research_finish(
+            program=prepared.program,app=app,pending=pending,
+            candidate=candidate,port=port,started_at_s=now,
+            voltage_ceiling_v=float(envelope.voltage_ceiling_v))
         if service_review.review_id is not None:
             from runtime.charge.evidence.service_assessment import bind_service_review
             candidate._service_review_binding=bind_service_review(
@@ -221,18 +246,15 @@ async def start_research_nonenergizing(
         host._research_native_library=NativeRecipeDraftLibrary(
             app._user_recipe_catalog.library.root.parent/"native_recipe_drafts")
         host._research_cap_current=app._cap_current
+        # The ORIGINAL Step/FINISH owner consults host._cap_current.
+        # Bind the already-authoritative application current cap once;
+        # D34 never supplies an independent or weaker threshold.
+        host._cap_current=app._cap_current
         host._research_execution_port=port
         host._research_discharge_owner=getattr(app,"_research_discharge_owner",None)
-        from application.recipe_policy import chemistry_for_profile
-        from pb_domain import ChargeContext,BatteryIdentity
-        from recipe_engine import select_recipe_envelope
-        envelope=select_recipe_envelope(ChargeContext(
-            identity=BatteryIdentity(
-                battery_id=pending.battery_id,
-                chemistry=chemistry_for_profile(pending.profile),
-                nominal_capacity_ah=float(pending.capacity_ah)),
-            intent=pending.intent,condition=pending.condition),
-            expert_high_voltage=False)
+        host._model_finish_continuation=finish_plan
+        host._research_model_finish_plan=finish_plan
+        host._research_finish_completion=None
         host._research_voltage_ceiling_v=float(envelope.voltage_ceiling_v)
         from application.execution_intent.models import SafetyContext
         host._research_safety_context=SafetyContext(

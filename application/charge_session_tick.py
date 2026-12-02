@@ -333,6 +333,20 @@ async def run_charge_session_tick(
                         "FINISH Output OFF verified; edge watchdog CLEAR is "
                         "unconfirmed. Future ON may remain inhibited. "
                         "Explicit operator reconciliation required.")
+                if getattr(host,"_research_model_finish_plan",None) is not None:
+                    from application.research_finish_existing_owner import (
+                        capture_original_finish_completion,
+                    )
+                    qualified=capture_original_finish_completion(
+                        host,recipe_binding,
+                        watchdog_cleared=watchdog_cleared)
+                    if not qualified:
+                        completed_actions["log_event"]=(
+                            "RESEARCH_MODEL_FINISH_REVIEW_REQUIRED")
+                        completed_actions["notify"]=(
+                            "Original FINISH physical terminal is OFF, but "
+                            "method completion/watchdog proof is incomplete. "
+                            "No subsequent research power stage is admitted.")
                 host._model_finish_continuation_active=False
                 host._existing_recipe_execution_binding=None
                 host.last_update_time=time.time()

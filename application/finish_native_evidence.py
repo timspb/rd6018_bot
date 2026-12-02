@@ -87,24 +87,25 @@ def qualify_native_finish_protections(
     expected_generation: int, expected_stamp: float,
 ) -> bool:
     """Require fresh coherent actual OVP/OCP/protection readbacks."""
-    fields={
-        "ovp": "ovp_readback_v2",
-        "ocp": "ocp_readback_v2",
-        "protection_code": "protection_code",
-    }
+    # R16 is an actual independent protection source; OVP/OCP readback
+    # setpoints are NOT a software charge-admission policy (owner canon).
+    # Physical U/I/T, exact model bounds, and edge watchdog are independently
+    # checked by the existing FinishObservation/ExecutionPort owners.
     raw,qualified=qualify_native_fields(
-        live,fields=fields,now_monotonic=now_monotonic)
+        live,fields={"protection_code":"protection_code"},
+        now_monotonic=now_monotonic)
     if not qualified or type(expected_generation) is not int:
         return False
     if type(expected_stamp) not in (int,float) or not isfinite(expected_stamp):
         return False
-    if any(v["generation"] != expected_generation or
-           abs(v["stamp"]-expected_stamp)>DEFAULT_CRITICAL_MAX_SKEW_S
-           for v in raw.values()):
+    item=raw["protection_code"]
+    if (item["generation"]!=expected_generation
+            or abs(item["stamp"]-expected_stamp)>
+               DEFAULT_CRITICAL_MAX_SKEW_S):
         return False
-    return (0 < raw["ovp"]["value"] <= program.voltage_upper_v
-            and 0 < raw["ocp"]["value"] <= program.current_upper_a
-            and raw["protection_code"]["value"] == 0)
+    # R16=1/2 are observational OVP/OCP status, not software trips.
+    # R16=3 (OPP) and unknown nonzero codes remain independently unsafe.
+    return item["value"] in (0,1,2)
 
 
 __all__=["NativeFinishWindow", "MAX_QUALIFIED_NATIVE_GAP_S",

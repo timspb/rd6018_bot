@@ -263,9 +263,11 @@ class ActualFinishOwnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.port.actions,[])
         self.assertFalse(self.owner.endpoint_off_requested)
 
-    async def test_native_finish_requires_actual_ovp_ocp_and_protection_readbacks(self):
+    async def test_native_finish_requires_actual_hazardous_R16_protection_readbacks(self):
+        # OVP/OCP register thresholds are telemetry, not a software trip
+        # (current owner canon). R16=3 (OPP) and unknown nonzero remain STOP.
         for changed in (
-            {"ovp":15.0}, {"ocp":.8}, {"protection_code":1},
+            {"protection_code":3}, {"protection_code":99},
         ):
             with self.subTest(changed=changed):
                 self.owner.native_window=type(self.owner.native_window)()
