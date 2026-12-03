@@ -80,18 +80,23 @@ class BrowserTests(TestCase):
         self.assertTrue(all(len(item.encode("utf-8"))<=64 for item in callbacks))
         self.assertNotIn("other_00",text)
 
-    def test_preview_only_offers_programmes_for_selected_battery(self):
+    def test_preview_opens_empty_catalogue_for_first_reviewed_publication(self):
         app=SimpleNamespace(_user_recipe_catalog=self.catalog)
         ours=[b.callback_data for row in
               _recipe_preview_keyboard(
                   app,"v2_battery_start",battery_id="battery-a").inline_keyboard
               for b in row]
-        unavailable=[b.callback_data for row in
+        not_yet=[b.callback_data for row in
               _recipe_preview_keyboard(
                   app,"v2_battery_start",battery_id="battery-c").inline_keyboard
               for b in row]
         self.assertIn("v2_research_list:0",ours)
-        self.assertNotIn("v2_research_list:0",unavailable)
+        # D34.33 publishes from the current real manufacturer review only
+        # AFTER opening the existing battery-specific browser.
+        self.assertIn("v2_research_list:0",not_yet)
+        body,_=browser_page(self.catalog,"battery-c")
+        self.assertIn("нет опубликованных составных программ",body)
+        self.assertFalse(published_for_battery(self.catalog,"battery-c"))
 
     def test_other_battery_has_own_pinned_programmes(self):
         ours=published_for_battery(self.catalog,"battery-b")
