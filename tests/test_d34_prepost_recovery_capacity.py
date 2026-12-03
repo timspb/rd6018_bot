@@ -398,7 +398,12 @@ class PrePostComparedWithActualTreatment(IsolatedAsyncioTestCase):
         host=await self.second_comparable_capacity()
         report=host._research_sequence_cursor.research_stage_history[-1][
             "observed"]["capacity_comparison"]
-        self.assertIsNotNone(report["intervening_original_steps"])
+        self.assertEqual(
+            [x["stage_id"] for x in report["intervening_original_steps"]],
+            ["reviewed_desulf"])
+        self.assertEqual(
+            report["intervening_original_steps"][0]["method_kind"],
+            "original_reviewed_budgeted_DESULF")
         self.assertIn("observed_change_assessment",report)
         self.assertEqual(host._research_sequence_cursor.position,9)
 
