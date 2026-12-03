@@ -103,7 +103,8 @@ def assess_initial_service(*, battery: BatteryIdentity, observation: ServiceObse
                            recovery_review: RecoveryReview = RecoveryReview.NOT_REQUESTED,
                            recovery_admitted: bool = False,
                            dangerous_defect: bool | None = None,
-                           defect_reference: str = "") -> ServiceAssessment:
+                           defect_reference: str = "",
+                           reviewed_evidence_current: bool = False) -> ServiceAssessment:
     """Select a conservative service direction from explicit independent evidence.
 
     This is the pre-START decision seam. Values are recorded as observations;
@@ -127,6 +128,8 @@ def assess_initial_service(*, battery: BatteryIdentity, observation: ServiceObse
         raise ValueError("charge need must be explicitly true, false, or unknown")
     if type(diagnostic_admitted) is not bool or type(recovery_admitted) is not bool:
         raise ValueError("diagnostic and recovery admission must be explicit")
+    if type(reviewed_evidence_current) is not bool:
+        raise ValueError("current independent review must be explicit")
     if not isinstance(recovery_review, RecoveryReview):
         raise ValueError("typed recovery review required")
     facts = tuple(name for name, value in (
@@ -143,6 +146,13 @@ def assess_initial_service(*, battery: BatteryIdentity, observation: ServiceObse
     if dangerous_defect is True:
         strategy, confidence = ServiceStrategy.STOP, AssessmentConfidence.MEDIUM
         reasons.append("independently_assessed_dangerous_defect")
+    elif not observation.fresh and not reviewed_evidence_current:
+        # Legacy callers retain the original stale-evidence rule. A current,
+        # exact-battery independently referenced review may advise a next
+        # service choice without requiring a NEW D01 sensor reading.
+        # This flag never becomes START or physical safety admission.
+        strategy, confidence = ServiceStrategy.OBSERVE, AssessmentConfidence.LOW
+        reasons.append("observation_not_fresh")
     elif function is FunctionalAssessment.ADEQUATE and ordinary_charge_needed is False:
         strategy, confidence = ServiceStrategy.USE, AssessmentConfidence.MEDIUM
         reasons.append("function_adequate_no_charge_need")
@@ -166,9 +176,6 @@ def assess_initial_service(*, battery: BatteryIdentity, observation: ServiceObse
         else:
             strategy, confidence = ServiceStrategy.OBSERVE, AssessmentConfidence.LOW
             reasons.append("function_unknown_without_admitted_diagnostic")
-    elif not observation.fresh:
-        strategy, confidence = ServiceStrategy.OBSERVE, AssessmentConfidence.LOW
-        reasons.append("observation_not_fresh")
     elif ordinary_charge_needed is None:
         strategy, confidence = ServiceStrategy.OBSERVE, AssessmentConfidence.LOW
         reasons.append("charge_need_unknown")
