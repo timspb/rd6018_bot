@@ -48,7 +48,8 @@ def independent_main_epoch_evidence(document,old,successor):
         return False
     from runtime.charge.programs.research_postload_step import original_capacity_step_boundary
     if original_capacity_step_boundary(
-            program,history,sessions,stage) is None:
+            program,history,sessions,stage,
+            session_id=old.session_id) is None:
         return False
     current_stage=next((x for x in program["stages"]
                         if isinstance(x,Mapping) and x.get("id")==stage),None)

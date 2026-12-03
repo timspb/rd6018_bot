@@ -11,11 +11,11 @@ from collections.abc import Mapping
 
 
 def postload_step_ids(program, next_native_id):
-    """Statically resolve bounded CAPACITY -> Step* -> independent Native.
+    """Original D18 CAPACITY -> (Step|REST|ANALYSIS|MANUAL)* -> Native.
 
-    The original D18 max_visits/max_transitions enforce finite repetition.
-    Step may end early on its pinned analytic goal when the original
-    ExecutionPort has positively proved physical OFF.
+    Historical public name retained for existing D34.12 integrations.
+    Passive original D18 visits are not artificial recovery treatments;
+    the paired OFF and each original Step terminal have their OWN proofs.
     """
     stages=program.get("stages",())
     if not isinstance(stages,(list,tuple)):
@@ -27,52 +27,62 @@ def postload_step_ids(program, next_native_id):
     index=ids[next_native_id]
     if stages[index].get("operation")!="native":
         return None
-    steps=[]
-    while index>0 and stages[index-1].get("operation")=="step":
+    allowed=("step","rest","analysis","manual")
+    intervening=[]
+    while index>0 and stages[index-1].get("operation") in allowed:
         candidate=stages[index-1]
         if (type(candidate.get("max_visits")) is not int
                 or not 1<=candidate["max_visits"]<=20
-                or candidate.get("recipe") is None):
+                or (candidate["operation"]=="step"
+                    and candidate.get("recipe") is None)):
             return None
-        steps.append(candidate)
+        intervening.append(candidate)
         index-=1
     if index<1 or stages[index-1].get("operation")!="capacity":
         return None
     load=stages[index-1]
     if type(load.get("max_visits")) is not int or load["max_visits"]<1:
         return None
-    chain=[load,*reversed(steps),stages[ids[next_native_id]]]
+    chain=[load,*reversed(intervening),stages[ids[next_native_id]]]
     for before,after in zip(chain,chain[1:]):
         edges=before.get("transitions")
         if not isinstance(edges,list):
             return None
-        if before["operation"]=="step":
-            # The original D18 routing owner may repeat the same Step
-            # when its independent condition says so, but every branch
-            # must remain within that Step or its exact next stage.
-            if (not any(edge=={"to":after["id"]} for edge in edges)
-                    or any(edge.get("to") not in (before["id"],after["id"])
-                           for edge in edges)):
-                return None
-        elif edges!=[{"to":after["id"]}]:
+        # The original D18 stage evaluator decides *whether* to advance.
+        # A reviewed ANALYSIS may route to DISPOSITION instead of another
+        # charge, but never skip required intermediate Step/OFF or review.
+        exits={edge.get("to") for edge in edges if isinstance(edge,Mapping)}
+        allowed_exits={after["id"]}
+        if (before["operation"] in allowed
+                and before.get("max_visits",1)>1):
+            allowed_exits.add(before["id"])
+        if before["operation"]=="analysis":
+            allowed_exits.update(s["id"] for s in stages
+                                 if s.get("operation")=="disposition")
+        if (after["id"] not in exits or not exits<=allowed_exits):
             return None
         incoming=[s for s in stages
-                  if any(edge.get("to")==after["id"] for edge in s["transitions"])]
-        allowed={before["id"]}
-        if after["operation"]=="step":
-            allowed.add(after["id"])  # bounded original Step self-repeat
+                  if any(edge.get("to")==after["id"]
+                         for edge in s["transitions"])]
+        permitted={before["id"]}
+        if (after["operation"] in allowed
+                and after.get("max_visits",1)>1):
+            permitted.add(after["id"])
         incoming_ids={s["id"] for s in incoming}
-        if before["id"] not in incoming_ids or not incoming_ids<=allowed:
+        if before["id"] not in incoming_ids or not incoming_ids<=permitted:
             return None
-    return tuple(s["id"] for s in reversed(steps))
+    return tuple(s["id"] for s in reversed(intervening))
 
 
-def original_capacity_step_boundary(program,history,sessions,next_native_id):
+def original_capacity_step_boundary(program,history,sessions,next_native_id,
+                                    *,session_id=None):
     """Return original COMPLETE FULL D18 result for the actual D18 route.
 
-    Every original Step visit following discharge must have a positive
-    D18 outcome and exact independent physical R18 OFF. NO_EFFECT or an
-    unfinished Step never silently authorises a fresh higher Iset.
+    Original Step visits require their exact independent terminal R18 OFF.
+    Between discharged CAPACITY and the next Native, REST/ANALYSIS/MANUAL
+    must have completed with the original D18 decision and fresh qualified
+    Native R18 OFF. NO_EFFECT or a missing intervening visit never authorises
+    a fresh higher Iset.
     """
     intervening=postload_step_ids(program,next_native_id)
     if intervening is None or not isinstance(history,(tuple,list)):
@@ -134,13 +144,25 @@ def original_capacity_step_boundary(program,history,sessions,next_native_id):
                     "COMPLETED","GOAL_REACHED","PLANNED_DOSE")
                 or event.get("next_stage")!=next_id
                 or type(event.get("visit")) is not int
-                or not 1<=event["visit"]<=stage["max_visits"]
-                or event["visit"]<=preceding_visit
-                or not isinstance(event.get("verified_off_reference"),str)
-                or not event["verified_off_reference"].startswith(
-                    "execution-port-off:")
+                or event["visit"]!=preceding_visit+1
+                or event["visit"]>stage["max_visits"]
                 or not isinstance(event.get("observed"),Mapping)):
             return None
+        if stage["operation"]=="step":
+            if (not isinstance(event.get("verified_off_reference"),str)
+                    or not event["verified_off_reference"].startswith(
+                        "execution-port-off:")):
+                return None
+        else:
+            # Passive stages must have a qualified original Native R18 OFF
+            # for their own exact visit, never inherited from prior Step.
+            from runtime.charge.programs.research_postload_passive import (
+                original_postload_passive_visit,
+            )
+            if not original_postload_passive_visit(
+                    event,stage=stage,visit=event["visit"],
+                    session_id=session_id,battery_id=program["battery_id"]):
+                return None
     if intervening and current!=len(intervening)-1:
         return None
     return first
