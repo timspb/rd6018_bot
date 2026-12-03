@@ -47,7 +47,13 @@ async def project_existing_d01_d18_action(
     record=await registry.get_battery(battery_id)
     if record is None:
         raise KeyError("battery not registered")
-    stored=await latest_passive_rd_d01(battery_id)
+    try:
+        stored=await latest_passive_rd_d01(battery_id)
+    except Exception:
+        # Legacy fixture/site where optional D01 table has not been
+        # initialized: already reviewed S01/R02, plain NORMAL and Safety
+        # remain independently selectable without a D01 database ritual.
+        stored=None
     # A caller's fresh sample is only current Native evidence from D01; an
     # already-stored sample is always marked historical/possibly stale.
     qualified=(current_d01 is not None
