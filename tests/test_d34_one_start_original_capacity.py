@@ -197,7 +197,8 @@ class OriginalCapacitySingleStart(IsolatedAsyncioTestCase):
         self.assertEqual(self.paired.actions.count("BW_ON"),1)
         self.assertEqual(self.paired.actions.count("BW_OFF"),1)
 
-    async def begin_main_only_capacity(self,*,recharge=False,guarded=False,comparative=False):
+    async def begin_main_only_capacity(self,*,recharge=False,guarded=False,
+                                       comparative=False,program_transform=None):
         from battery_registry import record_service_review,latest_service_review
         from pb_domain import ChargeIntent
         from runtime.charge.evidence.manufacturer_finish_review import FinishRequirement
@@ -213,7 +214,9 @@ class OriginalCapacitySingleStart(IsolatedAsyncioTestCase):
         # not evidence that the whole electrochemical charge waveform was run.
         await record_service_review(
             "efb-70",intent=ChargeIntent.NORMAL,recipe_scope="native:nir_native:1",
-            reviewed_at=975.,evidence=replace((await latest_service_review("efb-70")).evidence,
+            reviewed_at=975.,evidence=replace((await latest_service_review(
+                "efb-70",intent=ChargeIntent.NORMAL,
+                recipe_scope="default")).evidence,
                 manufacturer_finish_review=replace(self.reviewed,
                     requirement=FinishRequirement.MAIN_ONLY,program=None)))
         doc=program_document(3)
@@ -235,6 +238,11 @@ class OriginalCapacitySingleStart(IsolatedAsyncioTestCase):
                 original.insert(-1,final_charge)
             doc["limits"]["max_total_s"]=14400.
             doc["limits"]["max_transitions"]=25
+        if program_transform is not None:
+            # One positive physical virtual E2E may insert independently
+            # reviewed original D18 methods between two comparable CAPACITY
+            # visits without a second synthetic START/charge fixture.
+            doc=program_transform(doc)
         self.research.save(doc)
         self.pending.research_program_version=3
         self.app._research_capacity_sources=CapacityPreparationSources(
