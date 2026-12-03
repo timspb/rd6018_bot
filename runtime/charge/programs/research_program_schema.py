@@ -194,7 +194,9 @@ def validate_research_program(document: Mapping[str,Any]) -> dict:
             continue
         config=profile["document"]
         if (step["operation"]!="analysis"
-                or set(config)!={"charge_stage_id","review_scope"}
+                or not {"charge_stage_id","review_scope"}.issubset(config)
+                or not set(config).issubset(
+                    {"charge_stage_id","review_scope","load_test"})
                 or not isinstance(config["charge_stage_id"],str)
                 or not isinstance(config["review_scope"],str)
                 or not config["review_scope"].strip()
@@ -203,6 +205,26 @@ def validate_research_program(document: Mapping[str,Any]) -> dict:
                            and prior["operation"]=="native"
                            for prior in compiled[:index])):
             raise ValueError("post-model function gate needs preceding original Native")
+        if "load_test" in config:
+            method=config["load_test"]
+            source_id=method.get("stage_id") if isinstance(method,dict) else None
+            native_at=next(i for i,s in enumerate(compiled)
+                           if s["id"]==config["charge_stage_id"])
+            source_at=next((i for i,s in enumerate(compiled[:index])
+                            if s["id"]==source_id),None)
+            source=(compiled[source_at] if source_at is not None else None)
+            if (not isinstance(method,dict)
+                    or set(method)!={"stage_id","criterion_reference",
+                                     "minimum_terminal_voltage_v",
+                                     "voltage_uncertainty_v"}
+                    or source is None or source_at<=native_at
+                    or source["operation"]!="bw_discharge"
+                    or source.get("method_profile",{}).get("kind")!="d18"
+                    or source["method_profile"]["document"].get("mode")!="LOAD_TEST"
+                    or not any(s["operation"]=="rest"
+                               for s in compiled[native_at+1:source_at])):
+                raise ValueError(
+                    "function gate needs model NORMAL, REST and reviewed D18 LOAD_TEST")
     # Require program-ordered, explicit charge/rest preparation for any
     # advertised CAPACITY step. The D18 owner still verifies physical proof.
     for index,stage in enumerate(compiled):

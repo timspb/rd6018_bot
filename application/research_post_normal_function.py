@@ -20,6 +20,7 @@ class PostNormalFunctionDecision:
     review_reference: str = ""
     charge_off_witness: str = ""
     charge_off_at_s: float | None = None
+    load_test_evidence: dict | None = None
 
     def to_document(self):
         return {
@@ -29,6 +30,7 @@ class PostNormalFunctionDecision:
             "review_reference": self.review_reference,
             "charge_off_witness": self.charge_off_witness,
             "charge_off_at_s": self.charge_off_at_s,
+            "load_test_evidence": self.load_test_evidence,
             "actuator_grant": False,
             "chemical_restoration_proven": False,
         }
@@ -76,6 +78,8 @@ def _normal_terminal(program, history, *, analysis_stage, session_id):
             or receipt["observed_at_s"] <= 0):
         return None
     previous = charged
+    seen_load=False
+    seen_rest_before_load=False
     for event in history[index + 1:]:
         if not isinstance(event, Mapping):
             return None
@@ -92,6 +96,18 @@ def _normal_terminal(program, history, *, analysis_stage, session_id):
                         method_reference=stage["method_reference"],
                         native_terminal_witness=receipt["off_witness"])):
                 return None
+        elif (stage["operation"]=="bw_discharge"
+              and isinstance(config.get("load_test"),Mapping)
+              and stage["id"]==config["load_test"]["stage_id"]):
+            observed=event.get("observed")
+            discharged=observed.get("discharge") if isinstance(observed,Mapping) else None
+            if (seen_load or not seen_rest_before_load
+                    or event.get("outcome")!="COMPLETED"
+                    or not isinstance(discharged,Mapping)
+                    or discharged.get("off_proven") is not True
+                    or discharged.get("finalized_result")!="PARTIAL"):
+                return None
+            seen_load=True
         elif stage["operation"] in ("rest", "analysis", "manual"):
             from runtime.charge.programs.research_postload_passive import (
                 original_postload_passive_visit,
@@ -100,10 +116,13 @@ def _normal_terminal(program, history, *, analysis_stage, session_id):
                     event, stage=stage, visit=1, session_id=session_id,
                     battery_id=program["battery_id"]):
                 return None
+            if stage["operation"]=="rest" and not seen_load:
+                seen_rest_before_load=True
         else:
             return None
         previous = event
-    if (previous.get("next_stage") != analysis_stage.get("id")
+    if (("load_test" in config and not seen_load)
+            or previous.get("next_stage") != analysis_stage.get("id")
             or not any(edge.get("to") == analysis_stage.get("id")
                        for edge in graph[previous["stage"]].get("transitions", ()))):
         return None
@@ -124,17 +143,28 @@ async def assess_original_post_normal_function(
         raise ValueError("original model terminal/FINISH physical D18 source missing")
     if type(now_wall_s) not in (int, float) or not isfinite(now_wall_s):
         raise ValueError("post-normal review clock invalid")
-    scope = analysis_stage["method_profile"]["document"]["review_scope"]
+    configuration=analysis_stage["method_profile"]["document"]
+    scope = configuration["review_scope"]
+    base = {
+        "charge_off_witness": receipt["off_witness"],
+        "charge_off_at_s": float(receipt["observed_at_s"]),
+    }
+    if "load_test" in configuration:
+        from runtime.charge.analytics.research_load_test_function import (
+            review_original_d18_load_function,
+        )
+        result=review_original_d18_load_function(
+            program,history,session_id=session_id,config=configuration)
+        return PostNormalFunctionDecision(
+            result.outcome,result.reason,
+            review_reference=result.tested_use_reference,
+            load_test_evidence=result.to_document(),**base)
     try:
         record = await latest_service_review(
             program["battery_id"], intent=ChargeIntent.DIAGNOSTIC,
             recipe_scope=scope)
     except (ValueError, KeyError, TypeError, OSError):
         record = None
-    base = {
-        "charge_off_witness": receipt["off_witness"],
-        "charge_off_at_s": float(receipt["observed_at_s"]),
-    }
     if (record is None or record.current is not True
             or record.identity.battery_id != program["battery_id"]
             or record.intent is not ChargeIntent.DIAGNOSTIC
