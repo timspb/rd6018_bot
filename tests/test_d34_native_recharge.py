@@ -97,6 +97,37 @@ class NativeRecharge(IsolatedAsyncioTestCase):
         self.assertEqual(len(self.model_reviews),2)
         self.assertEqual(self.paired.actions.count("CLOSE_PATH"),1)
 
+    async def test_new_guard_epoch_requires_real_d18_full_dual_off(self):
+        host=await self.reached_recharge(guarded=True)
+        from runtime.charge.persistence import read_canonical_session
+        from runtime.charge.strategy.main_guard_session import attach_guard,GuardJournalError
+        from dataclasses import replace
+        saved=read_canonical_session(self.session_file)
+        old=host._main_current_guard
+        new=old.next_independent_main(
+            segment_id=f"{old.session_id}:MAIN:final_recharge:1",
+            allowed_current_a=old.initial_limit_a)
+        import copy
+        for damage in ("lost_d18","partial","missing_off","foreign_attempt"):
+            with self.subTest(damage=damage):
+                fake=copy.deepcopy(saved)
+                snap=fake["research_composite_session_v1"]
+                if damage=="lost_d18":
+                    snap["stage_results"].pop()
+                elif damage=="partial":
+                    snap["stage_results"][-1]["observed"]["discharge"][
+                        "finalized_result"]="PARTIAL_PROTOCOL_RESULT"
+                elif damage=="missing_off":
+                    snap["stage_results"][-1]["observed"]["discharge"][
+                        "bw_off_reference"]=None
+                else:
+                    snap["completed_discharge_sessions"]=[]
+                with self.assertRaises(GuardJournalError):
+                    attach_guard(fake,new,now_s=self.wall_base+215.,
+                                 expected_revision=host._main_current_guard_revision)
+        self.assertEqual(host._main_current_guard.hardware_limit_a,3.)
+        self.assertEqual(read_canonical_session(self.session_file),saved)
+
     async def test_unqualified_charge_path_never_enables_recharge(self):
         host=await self.reached_recharge()
         self.paired.prepare_charge_path=AsyncMock(return_value=None)
@@ -119,7 +150,7 @@ class NativeRecharge(IsolatedAsyncioTestCase):
         self.assertIs(self.paired.bw,OutputState.OFF)
 
 
-    async def test_retained_original_main_guard_does_not_expand_on_recharge(self):
+    async def test_independent_main_segment_restores_method_cap_after_qualified_load(self):
         host=await self.reached_recharge(guarded=True)
         from runtime.charge.persistence import read_canonical_session
         from runtime.charge.strategy.main_guard_session import read_guard
@@ -133,9 +164,14 @@ class NativeRecharge(IsolatedAsyncioTestCase):
         self.assertNotIn("RESEARCH_STOP",result.get("log_event",""))
         self.app.execution_port.enable.assert_awaited_once()
         intent=self.app.execution_port.enable.await_args.args[0]
-        self.assertEqual(intent.requested_current_a,3.)
+        self.assertEqual(intent.requested_current_a,7.)
         new=read_canonical_session(self.session_file)
         restored,revision=read_guard(new,session_id=host._v2_trace_session_id,
             battery_id=host._v2_battery_id,now_s=self.wall_base+225.)
-        self.assertEqual(restored.hardware_limit_a,3.)
+        self.assertEqual(restored.hardware_limit_a,7.)
+        self.assertEqual(restored.initial_limit_a,7.)
+        self.assertEqual(restored.proposal_sequence,1)
+        self.assertNotEqual(
+            prior["main_current_guard_v1"]["snapshot"]["segment_id"],
+            restored.segment_id)
         self.assertEqual(revision,host._main_current_guard_revision)
