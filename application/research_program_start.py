@@ -54,14 +54,19 @@ def prepare_research_start(app,pending):
     from application.research_mix_existing_owner import reviewed_mix_pair
     finish_pair=reviewed_finish_pair(program)
     mix_pair=reviewed_mix_pair(program)
+    from application.research_desulf_existing_owner import reviewed_desulf_stage
+    desulf_stage=reviewed_desulf_stage(program)
+    if (desulf_stage is not None and (
+            finish_pair is not None or mix_pair is not None)):
+        raise ValueError("DESULF and model MIX/FINISH cannot share physical owner")
     if finish_pair is not None and mix_pair is not None:
         raise ValueError("two different original terminal methods are not one owner")
     # Positive producer is deliberately narrower than schema. Unsupported
     # actual hardware methods are never converted into inactive 'success'.
     for stage in program["stages"]:
         if stage["operation"] not in (
-                "diagnostics","step","native","finish","mix","rest","analysis",
-                "manual","disposition","bw_discharge","capacity"):
+                "diagnostics","step","native","finish","mix","desulf","rest",
+                "analysis","manual","disposition","bw_discharge","capacity"):
             raise ValueError(
                 "composite method has no original runtime stage binding: "
                 +stage["operation"])
@@ -71,6 +76,9 @@ def prepare_research_start(app,pending):
         if stage["operation"]=="mix":
             if (mix_pair is None or stage is not mix_pair[1]):
                 raise ValueError("unbound original Native MIX")
+        if stage["operation"]=="desulf":
+            if desulf_stage is None or stage is not desulf_stage:
+                raise ValueError("unbound original Step DESULF")
         if stage["operation"]=="native":
             from application.research_native_existing_owner import (
                 resolve_original_native_stage,
@@ -150,6 +158,12 @@ async def start_research_nonenergizing(
         await preflight_original_research_mix(
             program=prepared.program,pending=pending,
             service_review=service_review)
+        from application.research_desulf_existing_owner import (
+            preflight_original_research_desulf,
+        )
+        desulf_source=await preflight_original_research_desulf(
+            app=app,pending=pending,port=port,program=prepared.program,
+            service_review=service_review,review_scope=review_scope)
         if any(s["operation"] in ("capacity","bw_discharge")
                for s in prepared.program["stages"]):
             paired=getattr(app,"_research_discharge_owner",None)
@@ -271,6 +285,8 @@ async def start_research_nonenergizing(
         host._research_finish_completion=None
         host._research_mix_live_proof=None
         host._research_mix_completed=None
+        host._research_desulf_budget_source=desulf_source
+        host._research_desulf_completed=None
         host._research_voltage_ceiling_v=float(envelope.voltage_ceiling_v)
         from application.execution_intent.models import SafetyContext
         host._research_safety_context=SafetyContext(

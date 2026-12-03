@@ -102,6 +102,21 @@ async def _halt(host,port,reason,*,observed_output_on,requires_off=True):
             await port.request_verified_off()
         except BaseException:
             pass
+    # Contain physical Output FIRST. Then use the ORIGINAL recipe STOP
+    # journal/ledger owner so no pending DESULF reservation can be replayed.
+    binding=getattr(host,"_research_stage_binding",None)
+    if binding is not None and getattr(binding,"reviewed_budget",None) is not None:
+        try:
+            from application.recipe_session_lifecycle import (
+                request_durable_recipe_stop,
+            )
+            await request_durable_recipe_stop(
+                binding.session,reason=str(reason),
+                state_path=binding.state_path,
+                journal_path=binding.journal_path,
+                reviewed_budget=binding.reviewed_budget)
+        except Exception:
+            pass
     cursor=host._research_sequence_cursor
     host._research_sequence_cursor=replace(cursor,halted=True)
     host._research_stage_binding=None
@@ -192,7 +207,7 @@ async def run_existing_research_tick(
         native_live or {},now_monotonic=now,**{
         "session_id":scope["session"],"stage_id":scope["stage"],"visit":visit})
     if qualified is not None:
-        if stage["operation"] in ("step","native"):
+        if stage["operation"] in ("step","native","desulf"):
             # Use canonical qualified original Native exposure/integrator,
             # NEVER the lifetime RD counters or a duplicate accumulator.
             exposure=recovery_exposure_sample(
@@ -367,24 +382,55 @@ async def run_existing_research_tick(
         if elapsed<stage.get("working_s",0):
             return {}
         completed=True
-    elif operation=="step":
+    elif operation in ("step","desulf"):
         binding=getattr(host,"_research_stage_binding",None)
         if binding is None:
+            if operation=="desulf":
+                # A Native R18=OFF source field alone does not permit the
+                # first electrical SET if the controller's same-tick
+                # physical state disagrees. Reuse the original stage limit
+                # preflight already applied to Step; no D34 workaround.
+                from runtime.charge.analytics.research_stage_limits import (
+                    inspect_stage_measurement_limits,
+                )
+                safe=inspect_stage_measurement_limits(
+                    stage,samples,now_s=now,scope=scope)
+                if not off or safe.status!="WITHIN":
+                    return await _halt(host,port,
+                        "original_DESULF_native_OFF_or_stage_limits_unqualified",
+                        observed_output_on=output_is_on)
             library=host._research_recipe_library
             from application.recipe_execution_adapter import RecipeExecutionIdentity
             identity=RecipeExecutionIdentity(
                 host._v2_trace_session_id,host._research_trace_id)
             root=Path(library.root)/"_runs"/host._v2_trace_session_id.replace(":","_")/(
                 stage["id"]+"_"+str(visit))
-            binding=prepare_existing_recipe_binding(
-                catalog=type("_Source",(),{"library":library})(),
-                recipe_id=stage["recipe"]["name"],
-                version=stage["recipe"]["version"],port=port,
-                identity=identity,safety_context=host._research_safety_context,
-                voltage_ceiling_v=host._research_voltage_ceiling_v,
-                state_path=root/"runner.json",journal_path=root/"events.jsonl")
+            source_recipe=(stage["recipe"] if operation=="step" else
+                           stage["method_profile"]["document"])
+            try:
+                binding=prepare_existing_recipe_binding(
+                    catalog=type("_Source",(),{"library":library})(),
+                    recipe_id=source_recipe["name"],
+                    version=source_recipe["version"],port=port,
+                    identity=identity,safety_context=host._research_safety_context,
+                    voltage_ceiling_v=host._research_voltage_ceiling_v,
+                    state_path=root/"runner.json",journal_path=root/"events.jsonl")
+                if operation=="desulf":
+                    from application.research_desulf_existing_owner import (
+                        initialize_original_desulf_budget,
+                    )
+                    binding=await initialize_original_desulf_budget(
+                        host=host,port=port,stage=stage,visit=visit,
+                        binding=binding,qualified=qualified)
+            except Exception as exc:
+                import logging
+                logging.getLogger(__name__).exception("Original Step/DESULF binding failed")
+                return await _halt(host,port,
+                    "original_DESULF_budget_before_SET_failed:"+type(exc).__name__,
+                    observed_output_on=output_is_on)
             host._research_stage_binding=binding
-        if analysis.status in ("GOAL_REACHED","PLANNED_DOSE","NO_EFFECT"):
+        if operation=="step" and analysis.status in (
+                "GOAL_REACHED","PLANNED_DOSE","NO_EFFECT"):
             if not isinstance(receipt,ActionReceipt) or not receipt.output_off:
                 try:
                     receipt=await _off_via_existing_port(
@@ -399,6 +445,25 @@ async def run_existing_research_tick(
                 if not isinstance(receipt,ActionReceipt) or not receipt.output_off:
                     return await _halt(host,port,"recipe_terminal_OFF_missing",
                                        observed_output_on=output_is_on)
+                if operation=="desulf":
+                    # Original SQLite budget owner must have retired the
+                    # exact full SET/OFF phase inventory. No D34 dose or
+                    # advisory expiry is a treatment completion witness.
+                    from application.research_desulf_existing_owner import (
+                        original_desulf_terminal_review,
+                    )
+                    try:
+                        desulf_result=await original_desulf_terminal_review(
+                            host=host,stage=stage,binding=binding,
+                            receipt=receipt,current_rd_off=off)
+                    except Exception:
+                        desulf_result=None
+                    if desulf_result is None:
+                        return await _halt(host,port,
+                            "DESULF_original_budget_retirement_or_OFF_unqualified",
+                            observed_output_on=output_is_on)
+                    host._research_desulf_completed=desulf_result
+                    outcome="COMPLETED"
                 completed=True
             else:
                 values={"voltage":voltage,"current":current}
@@ -411,7 +476,9 @@ async def run_existing_research_tick(
                         safety_context=binding.safety_context,
                         voltage_ceiling_v=binding.voltage_ceiling_v,
                         state_path=binding.state_path,
-                        journal_path=binding.journal_path,strict_off_proof=True)
+                        journal_path=binding.journal_path,
+                        reviewed_budget=binding.reviewed_budget,
+                        strict_off_proof=True)
                 except Exception as exc:
                     import logging
                     logging.getLogger(__name__).exception("Original Step owner failed")
@@ -630,9 +697,13 @@ async def run_existing_research_tick(
         return {}
     flags={
         "step_reference":stage["id"],
-        "independent_rd_off":(True if operation=="step"
-                              and isinstance(receipt,ActionReceipt)
-                              and receipt.output_off else off),
+        "independent_rd_off":(
+            (off and isinstance(receipt,ActionReceipt)
+             and receipt.accepted and receipt.verified and receipt.output_off)
+            if operation=="desulf" else
+            True if operation=="step"
+            and isinstance(receipt,ActionReceipt)
+            and receipt.output_off else off),
         "independent_review_accepted":True,
         "diagnostics_accepted":operation=="diagnostics",
         "diagnostic_decision_reference":(
@@ -652,11 +723,13 @@ async def run_existing_research_tick(
             getattr(host,"_research_native_terminal_off",None) is not None
             else None),
         "research_outcome":outcome,
-        "treatment_completed":operation=="mix" and completed,
+        "treatment_completed":operation in ("mix","desulf") and completed,
         "treatment_completion_reference":(
             host._research_mix_completed.independent_mix_off_witness
-            if operation=="mix" and completed else None),
-        "research_off_receipt":receipt if operation=="step" else None,
+            if operation=="mix" and completed else
+            host._research_desulf_completed["budget_retirement_reference"]
+            if operation=="desulf" and completed else None),
+        "research_off_receipt":receipt if operation in ("step","desulf") else None,
         "research_samples":samples,
         "research_stage_results":results,
         "research_now_s":now,
@@ -686,7 +759,7 @@ async def run_existing_research_tick(
                 qualified if qualified is not None else None),
             "charge_exposure":(
                 host._research_stage_exposure_summary
-                if operation=="step" else None),
+                if operation in ("step","desulf") else None),
             "discharge":(
                 paired_tick.metadata()
                 if paired_terminal is not None else None),
@@ -704,6 +777,11 @@ async def run_existing_research_tick(
                 host._research_mix_completed.to_document()
                 if operation in ("native","mix") and
                 getattr(host,"_research_mix_completed",None) is not None
+                else None),
+            "model_desulf":(
+                dict(host._research_desulf_completed)
+                if operation=="desulf" and
+                getattr(host,"_research_desulf_completed",None) is not None
                 else None),
         },
     }

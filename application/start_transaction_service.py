@@ -308,10 +308,21 @@ async def start_profile_transactional_result(app: Any, event: Any, pending: Any)
                                 recipe_version=getattr(pending, "recipe_version", None),
                                 native_name=getattr(pending, "native_recipe_name", None),
                                 native_version=getattr(pending, "native_recipe_version", None))
+    from application.research_desulf_existing_owner import (
+        resolve_desulf_program_scope,
+    )
+    try:
+        reviewed_desulf_scope=resolve_desulf_program_scope(app,pending)
+    except (ValueError,TypeError,KeyError,OSError) as exc:
+        await message.answer("START: исследовательский DESULF: "+str(exc))
+        return outcome(False,"research_desulf_source_invalid")
+    if reviewed_desulf_scope is not None:
+        review_scope=reviewed_desulf_scope
     service_review = await review_automatic_start(
         profile=pending.profile, capacity_ah=pending.capacity_ah, battery_id=pending.battery_id,
         intent=pending.intent, condition=pending.condition,
         scope=review_scope,
+        budgeted_research=reviewed_desulf_scope is not None,
     )
     if not service_review.allowed:
         await message.answer("START: " + service_review.reason)

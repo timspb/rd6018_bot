@@ -113,7 +113,7 @@ def validate_research_program(document: Mapping[str,Any]) -> dict:
                                  "bw_discharge","capacity")
                     or type(method) is not dict
                     or set(method)!={"kind","document"}
-                    or method["kind"] not in ("native","finish","d18")
+                    or method["kind"] not in ("native","step","finish","d18")
                     or type(method["document"]) is not dict):
                 raise ValueError(f"stage {identity}: invalid typed method_profile")
         if operation=="manual":
@@ -243,7 +243,8 @@ def pin_program_dependencies(document, step_library, native_library):
         if "method_profile" in stage:
             from .research_method_bindings import snapshot_method
             bindings[stage["id"]]=snapshot_method(
-                stage,native_library,battery_id=normalized["battery_id"])
+                stage,native_library,step_library=step_library,
+                battery_id=normalized["battery_id"])
     return {**normalized,"bindings":bindings}
 
 
