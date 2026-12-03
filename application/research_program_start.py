@@ -58,7 +58,11 @@ def prepare_research_start(app,pending):
     from runtime.charge.programs.research_postload_step import postload_step_ids
     postload_steps=set()
     for charge in recharge_stage or ():
-        postload_steps.update(postload_step_ids(program,charge["id"]) or ())
+        bridge=postload_step_ids(program,charge["id"]) or ()
+        postload_steps.update(
+            stage_id for stage_id in bridge if any(
+                s["id"]==stage_id and s["operation"]=="step"
+                for s in program["stages"]))
     finish_pairs=reviewed_finish_pairs(program)
     finish_pair=finish_pairs[0] if finish_pairs else None
     mix_pair=reviewed_mix_pair(program)

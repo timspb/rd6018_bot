@@ -54,7 +54,8 @@ def original_model_finish_step_retired(document,previous):
                   x.get("id")==current_id),None)
     from runtime.charge.programs.research_postload_step import original_capacity_step_boundary
     if (not isinstance(current,Mapping) or current.get("operation")!="native"
-            or original_capacity_step_boundary(program,history,sessions,current_id)
+            or original_capacity_step_boundary(
+                program,history,sessions,current_id,session_id=sid)
                 is None):
         return False
     # Most recent original manufacturer FINISH must have actually completed,

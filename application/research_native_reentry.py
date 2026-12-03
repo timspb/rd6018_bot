@@ -118,7 +118,8 @@ def initialize_original_recharge(host,stage,program,*,now_s,ah):
     from runtime.charge.programs.research_postload_step import original_capacity_step_boundary
     if original_capacity_step_boundary(
             program,cursor.research_stage_history,
-            cursor.completed_discharge_sessions,stage["id"]) is None:
+            cursor.completed_discharge_sessions,stage["id"],
+            session_id=host._v2_trace_session_id) is None:
         raise ValueError(
             "original recharge requires qualified D18 FULL and all Step OFF")
     from runtime.charge.persistence import read_canonical_session,SESSION_FILE
