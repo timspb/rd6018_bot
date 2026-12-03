@@ -170,12 +170,14 @@ class PassiveRDOneClick(IsolatedAsyncioTestCase):
             self.app,"v2_battery_start",battery_id="virtual-efb")
         callbacks=[b.callback_data for row in keyboard.inline_keyboard
                    for b in row]
-        self.assertEqual(callbacks.count("v2_d01_observe"),1)
+        self.assertEqual(sum(
+            value.startswith("v2_d01_begin:") for value in callbacks),1)
         install_start_recipe_selection_routes(
             self.app,pending_start=state,acknowledge=ack,
             answer=answer,preview_keyboard=lambda cb:cb)
         call=SimpleNamespace(
-            data="v2_d01_observe",from_user=SimpleNamespace(id=7))
+            data=next(x for x in callbacks if x.startswith("v2_d01_begin:")),
+            from_user=SimpleNamespace(id=7))
         import time
         self.source.live=native_rd(stamp=time.monotonic())
         await self.app.router.handlers["pick_research_program_handler"](call)
