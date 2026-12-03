@@ -319,6 +319,8 @@ class PostCapacityPassiveDecision(IsolatedAsyncioTestCase):
         self.assertEqual(history[-1]["stage"],"disposition")
         self.assertEqual(history[-1]["observed"][
             "service_disposition"]["recommended_next_action"],"REVIEW")
+        self.assertTrue(history[-1]["observed"][
+            "service_disposition"]["requires_model_recharge_before_return"])
         self.assertFalse(history[-1]["observed"][
             "service_disposition"]["may_start_next_charge"])
         self.assertEqual(self.paired.actions.count("BW_ON"),1)
@@ -486,6 +488,10 @@ class PostCapacityPassiveDecision(IsolatedAsyncioTestCase):
             "service_disposition"]["programme_method_finished"])
         self.assertEqual(history[-1]["observed"][
             "service_disposition"]["original_completed_capacity_visits"],2)
+        self.assertFalse(history[-1]["observed"][
+            "service_disposition"]["requires_model_recharge_before_return"])
+        self.assertFalse(history[-1]["observed"][
+            "service_disposition"]["battery_return_to_service_proven"])
         self.assertFalse(history[-1]["observed"][
             "service_disposition"]["chemical_restoration_proven"])
         self.assertFalse(history[-1]["observed"][

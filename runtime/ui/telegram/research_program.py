@@ -97,6 +97,14 @@ def format_research_program_status(view:ResearchProgramStatus|None)->str:
             result.get("recommended_next_action"),
             "Требуется отдельная оценка следующего действия")))
         lines.append("Пригодность: НЕ УСТАНОВЛЕНА")
+        if result.get("requires_model_recharge_before_return") is True:
+            lines.append(
+                "После контрольного разряда повторный модельный заряд "
+                "НЕ ПОДТВЕРЖДЁН. Не возвращать АКБ в эксплуатацию.")
+        elif result.get("model_charge_after_last_capacity_observed") is True:
+            lines.append(
+                "После CAPACITY выполнен модельный заряд, но SOC и "
+                "эксплуатационная пригодность независимо не установлены.")
         lines.append("Повторный START по этому отчёту не разрешён")
     lines.append("<i>Отчёт из журнала. Не подтверждает Output OFF сейчас и не разрешает START.</i>")
     return "\n".join(lines)
