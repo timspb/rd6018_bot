@@ -30,21 +30,20 @@ def normal_recharge_stage(program):
     # A positive model charge/REST/CAPACITY block is a single unbranchable
     # itinerary. It may repeat for a reproducibility/after-treatment comparison.
     # No implicit jumps between tests and no fresh human START.
+    from runtime.charge.programs.research_postload_step import postload_step_ids
     for charge in natives[1:]:
+        intervening=postload_step_ids(program,charge["id"])
+        if intervening is None:
+            raise ValueError(
+                "Native recharge must follow original CAPACITY and verified Step*")
         j=stages.index(charge)
-        if (j<3 or stages[j-1]["operation"]!="capacity"
-                or stages[j-2]["operation"]!="rest"
-                or (stages[j-3]["operation"]!="native"
-                    and not (j>=4
-                             and stages[j-3]["operation"]=="finish"
-                             and stages[j-4]["operation"]=="native"))):
-            raise ValueError("Native recharge must follow a completed model charge/REST/CAPACITY block")
-        predecessor=stages[j-1]
-        incoming=[s for s in stages for edge in s["transitions"]
-                  if edge["to"]==charge["id"]]
-        if (incoming!=[predecessor]
-                or predecessor["transitions"]!=[{"to":charge["id"]}]):
-            raise ValueError("Native recharge must follow an exact CAPACITY terminal")
+        k=j-len(intervening)-1
+        if (k<2 or stages[k-1]["operation"]!="rest"
+                or (stages[k-2]["operation"]!="native"
+                    and not (k>=3
+                             and stages[k-2]["operation"]=="finish"
+                             and stages[k-3]["operation"]=="native"))):
+            raise ValueError("Native recharge requires a complete model charge/REST/CAPACITY ancestor")
     last=stages.index(natives[-1])
     if any(s["operation"] in ("capacity","bw_discharge")
            for s in stages[last+1:]):
@@ -116,13 +115,12 @@ def initialize_original_recharge(host,stage,program,*,now_s,ah):
             or getattr(host,"_research_native_enable_pending",None) is not None
             or host.current_stage!=host.STAGE_PREP):
         raise ValueError("original recharge requires retired preceding visit")
-    prior=cursor.research_stage_history[-1]
-    result=(prior.get("observed") or {}).get("discharge") or {}
-    if (prior.get("next_stage")!=stage["id"]
-            or prior.get("discharge_session") not in cursor.completed_discharge_sessions
-            or result.get("finalized_result")!="FULL_PROTOCOL_RESULT"
-            or result.get("off_proven") is not True):
-        raise ValueError("original recharge requires actual qualified load OFF")
+    from runtime.charge.programs.research_postload_step import original_capacity_step_boundary
+    if original_capacity_step_boundary(
+            program,cursor.research_stage_history,
+            cursor.completed_discharge_sessions,stage["id"]) is None:
+        raise ValueError(
+            "original recharge requires qualified D18 FULL and all Step OFF")
     from runtime.charge.persistence import read_canonical_session,SESSION_FILE
     from application.research_program_checkpoint import SESSION_KEY
     durable=read_canonical_session(SESSION_FILE) or {}

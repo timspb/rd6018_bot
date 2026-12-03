@@ -46,29 +46,13 @@ def independent_main_epoch_evidence(document,old,successor):
             or not isinstance(program,Mapping)
             or not isinstance(program.get("stages"),list)):
         return False
-    latest=history[-1]
-    if not isinstance(latest,Mapping) or latest.get("next_stage")!=stage:
+    from runtime.charge.programs.research_postload_step import original_capacity_step_boundary
+    if original_capacity_step_boundary(
+            program,history,sessions,stage) is None:
         return False
-    old_stage=next((x for x in program["stages"]
-                    if isinstance(x,Mapping) and x.get("id")==latest.get("stage")),None)
     current_stage=next((x for x in program["stages"]
                         if isinstance(x,Mapping) and x.get("id")==stage),None)
-    if (old_stage is None or old_stage.get("operation")!="capacity"
-            or current_stage is None or current_stage.get("operation")!="native"
-            or latest.get("outcome")!="COMPLETED"
-            or latest.get("discharge_session") not in sessions
-            or latest.get("discharge_session") is None):
-        return False
-    observed=latest.get("observed")
-    load=observed.get("discharge") if isinstance(observed,Mapping) else None
-    if (not isinstance(load,Mapping)
-            or load.get("session_id")!=latest["discharge_session"]
-            or load.get("finalized_result")!="FULL_PROTOCOL_RESULT"
-            or load.get("off_proven") is not True
-            or not all(isinstance(load.get(field),str) and load[field]
-                       for field in ("rd_off_reference","bw_off_reference",
-                                     "physical_load_off_reference",
-                                     "through_off_exposure_reference"))):
+    if current_stage is None or current_stage.get("operation")!="native":
         return False
     visits=snap.get("stage_visits")
     if not isinstance(visits,Mapping):

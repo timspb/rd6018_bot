@@ -204,7 +204,11 @@ class SingleStartPairedD18(OriginalStartCompositionAcceptance):
             if x["stage"]=="load")),2)
         self.assertEqual(self.paired.actions.count("BW_ON"),2)
         self.assertEqual(self.paired.actions.count("BW_OFF"),2)
-        self.assertEqual(self.paired.actions.count("OPEN_PATH"),1)
+        # D34.12: the original paired owner must positively CLOSE XH before
+        # the second physical Step after a prior D18 load, and OPEN again
+        # before BW_ON. The older assumption of one opening was unsafe.
+        self.assertEqual(self.paired.actions.count("OPEN_PATH"),2)
+        self.assertEqual(self.paired.actions.count("CLOSE_PATH"),1)
         self.assertEqual(self.app.execution_port.physical.count(
             ("enable",14.4)),2)
         readback=inspect_existing_research_session(
