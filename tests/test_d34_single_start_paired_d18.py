@@ -66,7 +66,7 @@ class VirtualOriginalD18PairedOwner:
             nonconducting=self.path is ChargePath.OPEN and not self.pending,
             charge_path_ready=self.path is ChargePath.CLOSED and not self.pending)
 
-    async def paired(self,goal):
+    async def paired(self,goal,*,before_bw_on=None):
         async def dispatch(request):
             self.actions.append(request.value)
             if request is Request.OPEN_PATH:
@@ -86,9 +86,14 @@ class VirtualOriginalD18PairedOwner:
                 self.port.hass.live["switch"]="off"
         return await advance_paired_existing_owner(
             port=self.port,goal=goal,read_facts=self._read_facts,
-            dispatch=dispatch,pending_switch=lambda:self.pending)
+            dispatch=dispatch,pending_switch=lambda:self.pending,
+            before_bw_on=before_bw_on)
 
     async def _read_facts(self):
+        return self.facts()
+
+    async def stop(self):
+        await self.paired("STOP")
         return self.facts()
 
     async def advance(self,*,session_id,stage_id,visit,program,

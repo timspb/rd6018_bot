@@ -98,10 +98,29 @@ async def _halt(host,port,reason,*,observed_output_on,requires_off=True):
     """Fail closed without completing a scientific goal or enabling next stage."""
     from dataclasses import replace
     if requires_off:
+        cursor=host._research_sequence_cursor
+        paired_active=(cursor.position<len(cursor.plan.steps)
+                       and cursor.plan.steps[cursor.position].program is not None)
+        if paired_active:
+            from application.research_discharge_handoff import stop_original_paired_owner
+            try:
+                paired_off=await stop_original_paired_owner(
+                    getattr(host,"_research_discharge_owner",None),port)
+            except Exception:
+                paired_off=False
+            if not paired_off:
+                reason=str(reason)+"; paired_OFF_unconfirmed"
         try:
             await port.request_verified_off()
         except BaseException:
             pass
+        if paired_active and not paired_off:
+            # Latch after attempting RD OFF; a persistence failure must not
+            # suppress the original emergency command or cursor retirement.
+            try:
+                port.session_recovery_guard.quarantine("research_paired_OFF_unconfirmed")
+            except Exception:
+                pass
     # Contain physical Output FIRST. Then use the ORIGINAL recipe STOP
     # journal/ledger owner so no pending DESULF reservation can be replayed.
     binding=getattr(host,"_research_stage_binding",None)
@@ -189,6 +208,16 @@ async def run_existing_research_tick(
             denied=await revalidate_bound_service_review(host)
             if denied is not None:
                 return await _halt(host,port,"start_service_review_superseded:"+denied,
+                                   observed_output_on=output_is_on)
+        capacity_binding=getattr(host,"_research_capacity_binding",None)
+        if capacity_binding is not None and stage["operation"] in ("native","finish","capacity"):
+            from application.research_capacity_preparation import current_capacity_review
+            try:
+                review_current=await current_capacity_review(capacity_binding)
+            except Exception:
+                review_current=None
+            if review_current is None:
+                return await _halt(host,port,"CAPACITY_model_review_superseded",
                                    observed_output_on=output_is_on)
         host._research_stage_key=key
         host._research_stage_started_monotonic=now
@@ -284,12 +313,14 @@ async def run_existing_research_tick(
                 D18PairedTerminal,validate_original_paired_terminal,
             )
             stage_program=cursor.plan.steps[cursor.position].program
+            capacity_context=({"capacity_cursor":cursor,"now_wall_s":wall}
+                              if operation=="capacity" else {})
             result=await owner.advance(
                 session_id=scope["session"],stage_id=scope["stage"],
                 visit=visit,program=stage_program,
                 preparation_charge=cursor.pending_capacity_charge,
                 preparation_rest=cursor.pending_capacity_rest,
-                now_monotonic=now)
+                now_monotonic=now,**capacity_context)
             if isinstance(result,DischargeTick):
                 paired_tick=result
             elif isinstance(result,D18PairedTerminal):
@@ -301,6 +332,10 @@ async def run_existing_research_tick(
             elif result is not None:
                 raise ValueError("untyped original D18 paired event")
             if paired_tick is not None:
+                if operation=="capacity":
+                    from application.research_capacity_preparation import capacity_attempt_matches
+                    if not capacity_attempt_matches(cursor,paired_tick.attempt,now_s=wall):
+                        raise ValueError("CAPACITY original pre-ON preparation binding missing")
                 sample=bw_discharge_observation(
                     paired_tick,session_id=scope["session"],
                     stage_id=scope["stage"],visit=visit)
@@ -612,6 +647,17 @@ async def run_existing_research_tick(
                         "original_model_FINISH_terminal_session_changed",
                         observed_output_on=output_is_on)
             host._research_native_terminal_off=terminal
+            if getattr(host,"_research_capacity_binding",None) is not None:
+                from application.research_capacity_preparation import qualify_original_model_charge
+                try:
+                    charge=await qualify_original_model_charge(host,terminal)
+                except Exception:
+                    charge=None
+                if charge is None:
+                    return await _halt(host,port,"CAPACITY_model_charge_unqualified",
+                                       observed_output_on=output_is_on)
+                host._research_capacity_full_charge=charge
+                host._research_capacity_finish_binding=None
             outcome="COMPLETED"
             completed=True
         else:
@@ -705,8 +751,12 @@ async def run_existing_research_tick(
                 if elapsed>=stage.get("working_s",0):
                     outcome=analysis.status
                     completed=True
-        elif elapsed>=stage.get("working_s",stage["limits"]["max_s"]):
-            completed=True
+        else:
+            binding=getattr(host,"_research_capacity_binding",None)
+            duration=(binding.rest_method.minimum_rest_s if binding is not None
+                      and stage["id"]==binding.rest_stage_id else stage["limits"]["max_s"])
+            if elapsed>=stage.get("working_s",duration):
+                completed=True
     elif operation=="analysis":
         if elapsed>=stage.get("working_s",0):
             completed=True
@@ -732,6 +782,23 @@ async def run_existing_research_tick(
     else:
         return await _halt(host,port,"unsupported_research_stage_owner",
                            observed_output_on=output_is_on)
+    capacity_binding=getattr(host,"_research_capacity_binding",None)
+    full_charge=None
+    rest_review=None
+    if completed and capacity_binding is not None:
+        if stage["id"]==capacity_binding.charge_stage_id:
+            full_charge=getattr(host,"_research_capacity_full_charge",None)
+        elif stage["id"]==capacity_binding.rest_stage_id:
+            from application.research_capacity_preparation import qualify_original_capacity_rest
+            try:
+                rest_review=await qualify_original_capacity_rest(
+                    host,cursor.pending_capacity_charge,now_s=wall)
+            except Exception:
+                rest_review=None
+            # Scientific working duration may precede the last recorded D063
+            # sample. Continue passive REST within the already published bound.
+            if rest_review is None:
+                completed=False
     if not completed:
         if operation=="rest":
             # Use the same canonical writer as the ordinary charge tick:
@@ -783,10 +850,12 @@ async def run_existing_research_tick(
         "research_now_s":now,
         "research_stage_elapsed_s":elapsed,
         "research_program_elapsed_s":total,
+        "full_charge_preparation":full_charge,
+        "postcharge_rest_review":rest_review,
         "rest_comparable":operation=="rest",
         "service_retired":operation=="disposition",
         "discharge_result":(
-            paired_terminal.tick.decision.result
+            paired_terminal.finalized_result()
             if paired_terminal is not None else None),
         "discharge_decision":(
             paired_terminal.tick.decision if paired_terminal is not None else None),
@@ -809,7 +878,8 @@ async def run_existing_research_tick(
                 host._research_stage_exposure_summary
                 if operation in ("step","desulf") else None),
             "discharge":(
-                paired_tick.metadata()
+                {**paired_tick.metadata(),
+                 "finalized_result":paired_terminal.finalized_result().value}
                 if paired_terminal is not None else None),
             "native_model_terminal":(
                 dict(host._research_native_terminal_off)
@@ -833,6 +903,12 @@ async def run_existing_research_tick(
                 else None),
         },
     }
+    if full_charge is not None or rest_review is not None:
+        from dataclasses import asdict
+        if full_charge is not None:
+            flags["research_visit_observation"]["full_charge_preparation"]=asdict(full_charge)
+        if rest_review is not None:
+            flags["research_visit_observation"]["postcharge_rest_review"]=asdict(rest_review)
     decision=complete_reviewed_step(cursor,**flags)
     if decision.status is SequenceStatus.AWAIT_CONDITION:
         if operation=="rest":

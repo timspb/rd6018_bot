@@ -121,9 +121,9 @@ class ResearchSingleStartManufacturerFinish(IsolatedAsyncioTestCase):
                 self.app.charge_controller,14.,current,25.,True,
                 float(t)/3600,bool(output),native_live=native,is_cc=False)
 
-    async def test_v1_pinned_model_finish_preflight_and_original_main_handoff(self):
+    async def complete_original_finish(self):
         version=self.pending.research_program_version
-        doc=self.research.load("nir_model_finish",version)
+        doc=self.research.load(self.pending.research_program_id,version)
         pair=reviewed_finish_pair(doc)
         self.assertEqual((pair[0]["id"],pair[1]["id"]),
                          ("native_main","reviewed_finish"))
@@ -211,6 +211,11 @@ class ResearchSingleStartManufacturerFinish(IsolatedAsyncioTestCase):
         finish_review=await self.finish_tick(430.,output=False)
         self.assertIn("reviewed_finish -> rest",
                       finish_review.get("log_event",""))
+        return host
+
+    async def test_v1_pinned_model_finish_preflight_and_original_main_handoff(self):
+        version=self.pending.research_program_version
+        host=await self.complete_original_finish()
         await self.finish_tick(435.,output=False)
         await self.finish_tick(440.,output=False)
         final=await self.finish_tick(445.,output=False)

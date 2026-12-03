@@ -169,13 +169,17 @@ async def start_research_nonenergizing(
             paired=getattr(app,"_research_discharge_owner",None)
             if (paired is None or getattr(paired,"port",None) is not port
                     or getattr(paired,"physical_acceptance_proven",False) is not True
-                    or not callable(getattr(paired,"advance",None))):
+                    or not callable(getattr(paired,"advance",None))
+                    or not callable(getattr(paired,"stop",None))):
                 raise ValueError("paired D18/BW owner is not accepted for this original START")
         # Reuse the preflighted registered-battery disposition from the outer
         # START transaction; the same original port proves Output OFF.
         if snapshot.output_on or not service_review.allowed:
             raise ValueError("research admission requires existing OFF and service review")
         now=float(app.time.time())
+        from application.research_capacity_preparation import preflight_capacity_preparation
+        capacity_binding=await preflight_capacity_preparation(
+            app,pending,prepared.program,started_at_s=now)
         host=app.charge_controller
         candidate=type(host)(
             app.hass,getattr(host,"notify",None),
@@ -208,6 +212,9 @@ async def start_research_nonenergizing(
             program=prepared.program,app=app,pending=pending,
             candidate=candidate,port=port,started_at_s=now,
             voltage_ceiling_v=float(envelope.voltage_ceiling_v))
+        if (capacity_binding is not None and finish_plan is not None
+                and finish_plan.review!=capacity_binding.review.evidence.manufacturer_finish_review):
+            raise ValueError("CAPACITY model FINISH review changed during START")
         if service_review.review_id is not None:
             from runtime.charge.evidence.service_assessment import bind_service_review
             candidate._service_review_binding=bind_service_review(
@@ -280,6 +287,11 @@ async def start_research_nonenergizing(
         host._cap_current=app._cap_current
         host._research_execution_port=port
         host._research_discharge_owner=getattr(app,"_research_discharge_owner",None)
+        host._research_capacity_binding=capacity_binding
+        host._research_capacity_main_endpoint=None
+        host._research_capacity_finish_binding=None
+        host._research_capacity_full_charge=None
+        host._research_native_terminal_off=None
         host._model_finish_continuation=finish_plan
         host._research_model_finish_plan=finish_plan
         host._research_finish_completion=None

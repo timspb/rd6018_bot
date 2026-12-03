@@ -77,6 +77,15 @@ def snapshot_method(stage:Mapping,native_library,*,battery_id:str,
         if reviewed.source_reference!=stage["method_reference"]:
             raise ValueError("FINISH source reference differs from method")
         return {"kind":"finish","document":asdict(reviewed)}
+    if kind=="rest":
+        from runtime.discharge.postcharge_rest import PostChargeRestMethod
+        if stage["operation"]!="rest":
+            raise ValueError("typed REST only for REST stage")
+        reviewed=PostChargeRestMethod(**document)
+        if (reviewed.method_reference!=stage.get("method_reference")
+                or reviewed.minimum_rest_s>=stage["limits"]["max_s"]):
+            raise ValueError("REST method reference or stage duration mismatch")
+        return {"kind":"rest","document":asdict(reviewed)}
     if kind=="d18":
         if stage["operation"] not in ("bw_discharge","capacity"):
             raise ValueError("D18 load only for discharge stage")

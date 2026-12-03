@@ -15,11 +15,16 @@ logger = logging.getLogger(__name__)
 
 def project_main_endpoint(host: Any, *, native: Mapping[str, Any] | None,
                           first_stage: Any, decision: Any,
-                          is_cv: bool, is_cc: bool) -> dict[str, Any]:
+                          is_cv: bool, is_cc: bool,
+                          timestamp_s: float | None = None) -> dict[str, Any]:
     try:
         result = assess_main_endpoint(
             native=native, first_stage=first_stage, decision=decision,
             is_cv=bool(is_cv), is_cc=bool(is_cc))
+        if (getattr(host,"_research_capacity_binding",None) is not None
+                and getattr(host,"_research_sequence_cursor",None) is not None):
+            from application.research_capacity_preparation import capture_original_main_endpoint
+            capture_original_main_endpoint(host,result,timestamp_s=timestamp_s)
         summary = result.metadata()
         from runtime.charge.evidence.main_finish_followup import assess_main_finish_followup
         summary["service_followup"] = assess_main_finish_followup(result.status).metadata()
@@ -28,6 +33,8 @@ def project_main_endpoint(host: Any, *, native: Mapping[str, Any] | None,
     except Exception:
         logger.exception("MAIN endpoint analytical projection unavailable")
         host._main_endpoint_latest = None
+        if getattr(host,"_research_capacity_binding",None) is not None:
+            host._research_capacity_main_endpoint=None
         return {
             "status": "unknown",
             "reason": "endpoint_analysis_unavailable",

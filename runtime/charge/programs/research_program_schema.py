@@ -106,14 +106,18 @@ def validate_research_program(document: Mapping[str,Any]) -> dict:
                     or not step["method_reference"].strip()):
                 raise ValueError(f"stage {identity}: reviewed method reference required")
         elif "method_reference" in step:
-            raise ValueError("unnecessary method_reference")
+            if (operation!="rest" or not isinstance(step.get("method_profile"),dict)
+                    or step["method_profile"].get("kind")!="rest"
+                    or not isinstance(step["method_reference"],str)
+                    or not step["method_reference"].strip()):
+                raise ValueError("unnecessary method_reference")
         if "method_profile" in step:
             method=step["method_profile"]
             if (operation not in ("main","mix","desulf","finish",
-                                 "bw_discharge","capacity")
+                                 "bw_discharge","capacity","rest")
                     or type(method) is not dict
                     or set(method)!={"kind","document"}
-                    or method["kind"] not in ("native","step","finish","d18")
+                    or method["kind"] not in ("native","step","finish","d18","rest")
                     or type(method["document"]) is not dict):
                 raise ValueError(f"stage {identity}: invalid typed method_profile")
         if operation=="manual":

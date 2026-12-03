@@ -340,6 +340,8 @@ async def run_charge_session_tick(
                     qualified=capture_original_finish_completion(
                         host,recipe_binding,
                         watchdog_cleared=watchdog_cleared)
+                    if qualified and getattr(host,"_research_capacity_binding",None) is not None:
+                        host._research_capacity_finish_binding=recipe_binding
                     if not qualified:
                         completed_actions["log_event"]=(
                             "RESEARCH_MODEL_FINISH_REVIEW_REQUIRED")
@@ -882,6 +884,7 @@ async def _run_charge_session_tick_body(
                 trace_point["main_endpoint"] = project_main_endpoint(
                     host, native=main_native, first_stage=first_stage,
                     decision=authority_decision, is_cv=bool(is_cv), is_cc=resolved_is_cc,
+                    timestamp_s=timestamp_s,
                 )
                 from application.main_manufacturer_finish_source import inspect_main_manufacturer_finish
                 trace_point["main_endpoint"]["model_finish"] = await inspect_main_manufacturer_finish(

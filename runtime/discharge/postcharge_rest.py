@@ -48,4 +48,24 @@ class ReviewedPostChargeRest:
         )
 
 
-__all__ = ["ReviewedPostChargeRest"]
+@dataclass(frozen=True)
+class PostChargeRestMethod:
+    """Immutable method inputs for the existing D063 REST qualifier."""
+    method_reference: str
+    minimum_rest_s: float
+    maximum_battery_temp_span_c: float
+    maximum_reported_rest_current_a: float
+
+    def __post_init__(self):
+        if (not isinstance(self.method_reference,str)
+                or not self.method_reference.strip()
+                or self.method_reference.strip()!=self.method_reference
+                or any(type(x) not in (int,float) or not isfinite(x) or x<=0
+                       for x in (self.minimum_rest_s,self.maximum_battery_temp_span_c))
+                or type(self.maximum_reported_rest_current_a) not in (int,float)
+                or not isfinite(self.maximum_reported_rest_current_a)
+                or not 0<=self.maximum_reported_rest_current_a<=.03):
+            raise ValueError("invalid reviewed postcharge REST method")
+
+
+__all__ = ["ReviewedPostChargeRest","PostChargeRestMethod"]
