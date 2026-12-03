@@ -73,6 +73,11 @@ def _recipe_preview_keyboard(app, start_callback: str,
         # This one button replaces the old arbitrary 'first three' D34 list.
         rows.insert(1,[InlineKeyboardButton(
             text="📚 Программы АКБ",callback_data="v2_research_list:0")])
+    if battery_id is not None:
+        # D01 is operator-requested Native read, not a START or another
+        # sensor recorder. Keep all pending charge selections unchanged.
+        rows.insert(1,[InlineKeyboardButton(
+            text="🔎 D01 · Измерить АКБ",callback_data="v2_d01_observe")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -125,6 +130,7 @@ def install_start_recipe_selection_routes(
                 "Штатный одиночный заряд остаётся доступен.")
         return body,markup
 
+    @app.router.callback_query(F.data=="v2_d01_observe")
     @app.router.callback_query(F.data.startswith("v2_research_list:"))
     @app.router.callback_query(F.data.startswith("v2_research_pick_id:"))
     @app.router.callback_query(F.data.startswith("v2_research_pick:"))
@@ -132,6 +138,39 @@ def install_start_recipe_selection_routes(
         if not await app._check_chat_and_respond(call):
             return
         user_id=call.from_user.id if call.from_user else 0
+        if str(call.data)=="v2_d01_observe":
+            pending=pending_start.get(user_id)
+            if pending is None:
+                await acknowledge(call,"Сначала выберите АКБ",
+                                  show_alert=True)
+                return
+            try:
+                from application.passive_rd_d01 import (
+                    observe_operator_passive_d01,
+                )
+                from runtime.ui.telegram.passive_rd_d01_report import (
+                    format_passive_rd_d01,
+                )
+                result=await observe_operator_passive_d01(
+                    app,pending.battery_id)
+                message=format_passive_rd_d01(result)
+            except (ValueError,TypeError,KeyError,OSError,
+                    RuntimeError,ConnectionError,TimeoutError):
+                await acknowledge(
+                    call,"Нет подтверждённого измерения D01",
+                    show_alert=True)
+                return
+            await acknowledge(call)
+            # A repeat is another explicit click, never a polling loop.
+            markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(
+                    text="🔁 D01 · Снова измерить",
+                    callback_data="v2_d01_observe")],
+                [InlineKeyboardButton(
+                    text="⬅️ Режимы",callback_data=CHARGE_CALLBACK_DATA)],
+            ])
+            await answer(call,message,reply_markup=markup)
+            return
         if str(call.data).startswith("v2_research_list:"):
             try:
                 page=int(str(call.data).split(":",1)[1])
