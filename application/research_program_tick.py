@@ -566,6 +566,7 @@ async def run_existing_research_tick(
         return await _halt(host,port,analysis.reason,
                            observed_output_on=output_is_on)
     outcome=None
+    function_decision=None
     receipt=getattr(host,"_research_last_off_receipt",None)
     completed=False
     if operation=="diagnostics":
@@ -979,6 +980,28 @@ async def run_existing_research_tick(
                 completed=True
     elif operation=="analysis":
         if elapsed>=stage.get("working_s",0):
+            # A typed post-NORMAL function gate is a read of the ORIGINAL
+            # independent diagnostic registry, AFTER a physically completed
+            # model NORMAL/FINISH. It does not interpret U/I/SG as function.
+            profile=stage.get("method_profile")
+            if isinstance(profile,dict) and profile.get("kind")=="function":
+                from application.research_post_normal_function import (
+                    assess_original_post_normal_function,
+                )
+                try:
+                    function_decision=await assess_original_post_normal_function(
+                        program=program,history=cursor.research_stage_history,
+                        analysis_stage=stage,
+                        session_id=host._v2_trace_session_id,now_wall_s=wall)
+                except (ValueError,TypeError,KeyError,AttributeError):
+                    return await _halt(host,port,
+                        "original_post_normal_function_source_unqualified",
+                        observed_output_on=output_is_on)
+                if function_decision.outcome=="SAFETY_STOP":
+                    return await _halt(host,port,
+                        "independent_dangerous_defect_after_normal",
+                        observed_output_on=output_is_on)
+                outcome=function_decision.outcome
             completed=True
     elif operation=="disposition":
         if elapsed>=stage.get("working_s",0):
@@ -1140,6 +1163,9 @@ async def run_existing_research_tick(
                 if operation in ("step","desulf") else None),
             "capacity_comparison":capacity_comparison,
             "service_disposition":service_disposition,
+            "post_normal_function":(
+                function_decision.to_document()
+                if function_decision is not None else None),
             "discharge":(
                 {**paired_tick.metadata(),
                  "finalized_result":paired_terminal.finalized_result().value,

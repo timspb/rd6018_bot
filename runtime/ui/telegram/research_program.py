@@ -53,6 +53,18 @@ def format_research_program_status(view:ResearchProgramStatus|None)->str:
         lines.extend(
             f"• {escape(stage)} — {escape(outcome)}"
             for stage,outcome in view.last_events)
+    if isinstance(view.post_normal_function,dict):
+        assessment=view.post_normal_function
+        outcome=assessment.get("outcome")
+        desc={
+            "GOAL_REACHED":"После штатного заряда функция подтверждена; восстановительное воздействие пропущено.",
+            "NO_EFFECT":"После штатного заряда подтверждена недостаточная функция; маршрут к предусмотренному восстановлению.",
+            "COMPLETED":"Недостаточно актуальных независимых данных о функции; восстановление не назначено автоматически.",
+        }.get(outcome)
+        if desc:
+            lines.append("<b>Решение после штатного заряда</b>")
+            lines.append(escape(desc))
+            lines.append("Заключение не устанавливает химическую причину.")
     if view.completed_physical_treatments:
         summary={}
         for kind,_,_ in view.completed_physical_treatments:
