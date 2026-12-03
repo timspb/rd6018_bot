@@ -1247,6 +1247,37 @@ async def run_existing_research_tick(
                 observed_output_on=output_is_on)
         host._step_recipe_session_identity=None
         host._model_finish_bound_plan=None
+    if (operation=="finish"
+            and getattr(host,"_research_method_reviews",None) is not None):
+        # A manufacturer FINISH before a finite diagnostic LOAD_TEST is
+        # already physically complete when D18 chooses the published REST.
+        # Retire its original Step identity at this exact D18 transition;
+        # the ORIGINAL canonical Step CAS checks its watchdog/OFF source.
+        from runtime.charge.programs.research_postload_function_recharge import (
+            postload_function_recharge_stages,
+        )
+        load_return=next((
+            plan for candidate in program["stages"]
+            if candidate["operation"]=="native"
+            for plan in [postload_function_recharge_stages(
+                program,candidate["id"])]
+            if plan is not None
+            and plan.initial_finish is not None
+            and plan.initial_finish["id"]==stage["id"]
+            and plan.rest["id"]==decision.next_reference
+        ),None)
+        if load_return is not None:
+            finish=getattr(host,"_research_finish_completion",None)
+            if (finish is None or finish.watchdog_clear_confirmed is not True
+                    or getattr(host,"_existing_recipe_execution_binding",None)
+                       is not None
+                    or getattr(host,"_model_finish_watchdog_armed",None) is not False
+                    or getattr(host,"_step_recipe_session_identity",None) is None):
+                return await _halt(host,port,
+                    "original_manufacturer_finish_not_retired_before_LOAD_TEST",
+                    observed_output_on=output_is_on)
+            host._step_recipe_session_identity=None
+            host._model_finish_bound_plan=None
     if (operation=="mix"
             and getattr(host,"_research_method_reviews",None) is not None
             and getattr(host,"_research_program_outer_intent",None) is not None):

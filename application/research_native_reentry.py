@@ -205,7 +205,8 @@ def initialize_original_recharge(host,stage,program,*,now_s,ah):
         from runtime.charge.programs.research_step_retirement import original_model_finish_step_retired
         current_finish=getattr(host,"_research_finish_completion",None)
         already_retired_after_desulf=(
-            (after_desulf is not None or after_mix is not None)
+            (after_desulf is not None or after_mix is not None
+             or after_load_function is not None)
             and getattr(host,"_step_recipe_session_identity",None) is None
             and "step_recipe_selection_v1" not in durable
             and any(

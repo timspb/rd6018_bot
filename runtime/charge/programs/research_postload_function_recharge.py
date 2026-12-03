@@ -10,6 +10,20 @@ not a new scheduler, charge driver, review registry, or ON permission.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class PostloadFunctionReturn:
+    native: Mapping
+    initial_finish: Mapping | None
+    rest: Mapping
+    load: Mapping
+    gate: Mapping
+    specialty: Mapping
+    post_rest: tuple[Mapping, ...]
+    target: Mapping
+    final_finish: Mapping | None
 
 
 def postload_function_recharge_stages(program, target_id):
@@ -50,11 +64,33 @@ def postload_function_recharge_stages(program, target_id):
         return None
     first_at,load_at,gate_at=(
         stages.index(first),stages.index(load),stages.index(gate))
+    initial_finish=(
+        stages[first_at+1]
+        if first_at+1<len(stages)
+        and stages[first_at+1].get("operation")=="finish" else None)
+    rest_at=first_at+2 if initial_finish is not None else first_at+1
+    rest=stages[rest_at] if rest_at<len(stages) else None
+    final_finish=(
+        stages[target_idx+1]
+        if target_idx+1<len(stages)
+        and stages[target_idx+1].get("operation")=="finish" else None)
+    # A model that mandates manufacturer FINISH must execute that same
+    # independently reviewed original D08 method on *both* model charges.
     if (not first_at<load_at<gate_at<target_idx
-            or load_at-first_at!=2 or gate_at!=load_at+1
-            or stages[first_at+1].get("operation")!="rest"):
+            or load_at!=rest_at+1 or gate_at!=load_at+1
+            or rest is None or rest.get("operation")!="rest"
+            or (initial_finish is None)!=(final_finish is None)):
         return None
-    rest=stages[first_at+1]
+    if initial_finish is not None:
+        if (initial_finish.get("method_profile",{}).get("kind")!="finish"
+                or final_finish.get("method_profile",{}).get("kind")!="finish"
+                or initial_finish.get("method_reference")!=final_finish.get(
+                    "method_reference")
+                or initial_finish["method_profile"]!=final_finish["method_profile"]
+                or first.get("transitions")!=[{"to":initial_finish["id"]}]
+                or initial_finish.get("transitions")!=[{"to":rest["id"]}]
+                or target.get("transitions")!=[{"to":final_finish["id"]}]):
+            return None
     between=stages[gate_at+1:target_idx]
     if (not between or between[0].get("operation")!="desulf"
             or len([s for s in stages if s.get("operation")=="desulf"])!=1
@@ -69,14 +105,17 @@ def postload_function_recharge_stages(program, target_id):
              "when":{"stage":gate["id"],"status":"NO_EFFECT"}},
             {"to":target_id}]:
         return None
-    expected=[first,rest,load,gate,specialty,*between[1:],target]
-    for before,after in zip(expected[:4],expected[1:4]):
+    early=[rest,load,gate]
+    for before,after in zip([initial_finish or first,*early[:-1]],early):
         if before.get("transitions")!=[{"to":after["id"]}]:
             return None
-    for before,after in zip(expected[4:],expected[5:]):
+    late=[specialty,*between[1:],target]
+    for before,after in zip(late,late[1:]):
         if before.get("transitions")!=[{"to":after["id"]}]:
             return None
-    return tuple(expected)
+    return PostloadFunctionReturn(
+        first,initial_finish,rest,load,gate,specialty,
+        tuple(between[1:]),target,final_finish)
 
 
 def original_postload_function_recharge_boundary(
@@ -92,7 +131,12 @@ def original_postload_function_recharge_boundary(
             or not isinstance(sessions,(tuple,list))
             or not isinstance(session_id,str) or not session_id):
         return None
-    native,rest,load,gate,specialty,*tail=chain
+    native=chain.native
+    rest=chain.rest
+    load=chain.load
+    gate=chain.gate
+    specialty=chain.specialty
+    tail=(*chain.post_rest,chain.target)
     if len(history)<5:
         return None
     by_id={s["id"]:s for s in program["stages"]}
@@ -109,12 +153,14 @@ def original_postload_function_recharge_boundary(
         program,prefix,analysis_stage=gate,session_id=session_id)
     if receipt is None:
         return None
-    # This exact composition has one initial model, REST and physical LOAD
-    # before the function review; no phantom/unrelated intermediate visits.
-    if ([e.get("stage") for e in prefix]!=
-            [native["id"],rest["id"],load["id"]]
-            and [e.get("stage") for e in prefix]!=
-            ["diagnose",native["id"],rest["id"],load["id"]]):
+    # The original manufacturer FINISH, if required, is a distinct
+    # physically completed original D08 visit before REST/LOAD.
+    expected=[native["id"]]
+    if chain.initial_finish is not None:
+        expected.append(chain.initial_finish["id"])
+    expected.extend((rest["id"],load["id"]))
+    stages_seen=[e.get("stage") for e in prefix]
+    if stages_seen!=expected and stages_seen!=["diagnose",*expected]:
         return None
     first=prefix[-1]
     discharge=first.get("observed",{}).get("discharge")
@@ -177,7 +223,7 @@ def original_postload_function_recharge_boundary(
                     source=recovery_review,session_id=session_id)):
             return None
         previous=suffix[0]
-        if len(suffix)!=len(chain)-5:
+        if len(suffix)!=len(tail):
             return None
         from runtime.charge.programs.research_postload_passive import (
             original_postload_passive_visit,
