@@ -733,6 +733,15 @@ async def run_existing_research_tick(
         return await _halt(host,port,"unsupported_research_stage_owner",
                            observed_output_on=output_is_on)
     if not completed:
+        if operation=="rest":
+            # Use the same canonical writer as the ordinary charge tick:
+            # long qualified passive REST must not disappear from D063
+            # merely because no D18 transition has occurred yet.
+            try:
+                host._save_session(voltage,current,ah)
+            except Exception:
+                return await _halt(host,port,"research_rest_checkpoint_failed",
+                                   observed_output_on=output_is_on)
         return {}
     flags={
         "step_reference":stage["id"],
@@ -826,6 +835,12 @@ async def run_existing_research_tick(
     }
     decision=complete_reviewed_step(cursor,**flags)
     if decision.status is SequenceStatus.AWAIT_CONDITION:
+        if operation=="rest":
+            try:
+                host._save_session(voltage,current,ah)
+            except Exception:
+                return await _halt(host,port,"research_rest_checkpoint_failed",
+                                   observed_output_on=output_is_on)
         return {"log_event":"RESEARCH_WAIT_CONDITION"}
     if decision.status not in (
             SequenceStatus.NEXT_STEP_REVIEW,SequenceStatus.FINISHED):

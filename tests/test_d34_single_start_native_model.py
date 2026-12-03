@@ -157,7 +157,23 @@ class OriginalNativeWholeProfile(IsolatedAsyncioTestCase):
                 self.assertEqual(host._research_sequence_cursor.position,2)
                 self.assertEqual(host.current_stage,host.STAGE_PREP)
                 self.assertIsNone(host._native_recipe_session_selection)
+                import json
+                before=json.loads(self.session_file.read_text(encoding="utf-8"))
                 await self.tick(125.,output=False)
+                passive=json.loads(self.session_file.read_text(encoding="utf-8"))
+                self.assertGreater(passive["saved_at"],before["saved_at"])
+                self.assertEqual(passive["research_composite_session_v1"]["current_stage"],"rest")
+                # Actual original START/CAS/D18 checkpoint, not a hand-built
+                # observer fixture. POSIX is the installed D063 environment.
+                import os
+                if os.name=="posix":
+                    from tools.voltage_relaxation_sidecar import validated_session
+                    state=validated_session(passive,
+                        file_mtime_s=passive["saved_at"],
+                        observed_at_s=self.wall_base+125.)
+                    self.assertIsNotNone(state)
+                    self.assertEqual(state["safe_wait_epoch_s"],self.wall_base+122.)
+                    self.assertEqual(state["session_id"],host._research_session_id)
                 await self.tick(130.,output=False)
                 finished=await self.tick(135.,output=False)
                 self.assertIn("RESEARCH_PROGRAM_FINISHED",

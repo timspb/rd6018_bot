@@ -86,6 +86,92 @@ def validated_post_normal_session(
     }
 
 
+def validated_composite_postcharge_rest(
+    document: Mapping[str, Any], *, file_mtime_s: float, observed_at_s: float,
+) -> dict[str, Any] | None:
+    """Observe only the current D34 REST following an original NORMAL OFF.
+
+    D34 deliberately returns its internal charger to PREP after the Native
+    terminal, so the current canonical D18 cursor (not that internal stage)
+    supplies the passive observation context. This is not a full-charge
+    review, an isolation review, or permission to start a discharge.
+    """
+    from math import isfinite
+
+    cursor = document.get("research_composite_session_v1")
+    if (not isinstance(cursor, Mapping) or cursor.get("schema") != 1
+            or cursor.get("halted") is not False
+            or cursor.get("finished") is not False
+            or cursor.get("resumed_automatically") is not False
+            or cursor.get("pending_off_command") is not None
+            or cursor.get("pending_native_enable_command") is not None
+            or document.get("profile") not in PROFILE_NAMES
+            or not 0 <= observed_at_s - file_mtime_s <= MAX_SESSION_FILE_AGE_S):
+        return None
+    sid = document.get("v2_trace_session_id")
+    bid = document.get("v2_battery_id")
+    if (not isinstance(sid, str) or not sid
+            or not isinstance(bid, str) or not bid
+            or cursor.get("session_id") != sid or cursor.get("battery_id") != bid):
+        return None
+    program = cursor.get("program_snapshot")
+    if (not isinstance(program, Mapping) or program.get("battery_id") != bid
+            or program.get("id") != cursor.get("program_id")
+            or program.get("version") != cursor.get("program_version")):
+        return None
+    stages = program.get("stages")
+    pos = cursor.get("cursor_position")
+    history = cursor.get("stage_results")
+    completed = cursor.get("completed")
+    if (not isinstance(stages, list) or type(pos) is not int
+            or not 1 <= pos < len(stages)
+            or not isinstance(history, list) or not history
+            or not isinstance(completed, list) or len(completed) != len(history)):
+        return None
+    rest, charge = stages[pos], stages[pos-1]
+    event = history[-1]
+    if (not isinstance(rest, Mapping) or not isinstance(charge, Mapping)
+            or not isinstance(event, Mapping)
+            or rest.get("operation") != "rest"
+            or rest.get("id") != cursor.get("current_stage")
+            or charge.get("operation") not in ("native", "finish")
+            or not isinstance(charge.get("id"), str)
+            or completed[-1] != charge["id"]
+            or event.get("stage") != charge["id"]
+            or event.get("visit") != completed.count(charge["id"])
+            or event.get("outcome") != "COMPLETED"
+            or event.get("next_stage") != rest.get("id")):
+        return None
+    observed = event.get("observed")
+    receipt = observed.get("native_model_terminal") if isinstance(observed, Mapping) else None
+    if (not isinstance(receipt, Mapping)
+            or receipt.get("version") != 1
+            or receipt.get("source") != "execution_port_native_r18_off"
+            or receipt.get("session_id") != sid or receipt.get("battery_id") != bid
+            or receipt.get("model_full_charge_qualified") is not False
+            or receipt.get("postcharge_rest_qualified") is not False
+            or receipt.get("authorizes_next_stage") is not False
+            or not isinstance(receipt.get("off_witness"), str)
+            or not receipt["off_witness"].startswith("execution-port-off:")
+            or event.get("verified_off_reference") != receipt["off_witness"]):
+        return None
+    off = receipt.get("observed_at_s")
+    if (type(off) not in (int, float) or not isfinite(off)
+            or not 0 < off <= observed_at_s
+            or off > file_mtime_s + 2.0):
+        return None
+    # Active D34 has its own bounded REST stage and fresh canonical checkpoint.
+    # Do not impose the unrelated 65-minute standalone terminal history cap.
+    return {
+        "stage": "Done",
+        "session_id": sid,
+        "battery_id": bid,
+        "profile": document["profile"],
+        "safe_wait_epoch_s": float(off),
+        "continuation": "DONE",
+    }
+
+
 def validated_session(
     document: Any, *, file_mtime_s: float, observed_at_s: float
 ) -> dict[str, Any] | None:
@@ -94,6 +180,32 @@ def validated_session(
     A missing/stale/corrupt file means no authoritative stage and NO sample.
     The observer does not guess stage from voltage or an absent session file.
     """
+    if isinstance(document, Mapping) and "research_composite_session_v1" in document:
+        composite = validated_composite_postcharge_rest(
+            document, file_mtime_s=file_mtime_s, observed_at_s=observed_at_s,
+        )
+        if composite is not None:
+            return composite
+        # The original delegated Native owner may still be in its ordinary
+        # SAFE_WAIT. Preserve that existing observation, but never let a
+        # logical DONE during a composite transition impersonate REST.
+        cursor = document.get("research_composite_session_v1")
+        if (document.get("stage") != SAFE_WAIT_STAGE
+                or not isinstance(cursor, Mapping)
+                or cursor.get("halted") is not False
+                or cursor.get("finished") is not False
+                or cursor.get("session_id") != document.get("v2_trace_session_id")
+                or cursor.get("battery_id") != document.get("v2_battery_id")):
+            return None
+        program = cursor.get("program_snapshot")
+        stages = program.get("stages") if isinstance(program, Mapping) else None
+        pos = cursor.get("cursor_position")
+        if (not isinstance(stages, list) or type(pos) is not int
+                or not 0 <= pos < len(stages)
+                or not isinstance(stages[pos], Mapping)
+                or stages[pos].get("operation") != "native"
+                or stages[pos].get("id") != cursor.get("current_stage")):
+            return None
     if isinstance(document, Mapping) and document.get("stage") == "Done":
         return validated_post_normal_session(
             document, file_mtime_s=file_mtime_s, observed_at_s=observed_at_s,
