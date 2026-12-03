@@ -92,8 +92,6 @@ def install_start_recipe_selection_routes(
 ) -> None:
     """Register existing recipe choices on the shared pending START state."""
 
-    from aiogram.filters import Command
-
     async def _browse_research(user_id:int,page:int):
         from runtime.ui.telegram.research_program_browser import browser_page
         pending=pending_start.get(user_id)
@@ -103,39 +101,26 @@ def install_start_recipe_selection_routes(
         return browser_page(catalog,pending.battery_id,page)
 
     @app.router.callback_query(F.data.startswith("v2_research_list:"))
-    async def open_research_browser(call):
-        if not await app._check_chat_and_respond(call):
-            return
-        user=int(call.from_user.id if call.from_user else 0)
-        try:
-            page=int(str(call.data).split(":",1)[1])
-            if not 0<=page<=100000:
-                raise ValueError("invalid requested page")
-            text,markup=await _browse_research(user,page)
-        except (ValueError,OSError,TypeError):
-            await acknowledge(call,"Недоступна библиотека программ",
-                              show_alert=True)
-            return
-        await acknowledge(call)
-        await call.message.answer(text,reply_markup=markup,parse_mode="HTML")
-
-    @app.router.message(Command("programs"))
-    async def list_research_browser(message):
-        if not await app._check_chat_and_respond(message):
-            return
-        user=int(message.from_user.id if message.from_user else 0)
-        try:
-            text,markup=await _browse_research(user,0)
-        except (ValueError,OSError,TypeError):
-            text,markup="Библиотека программ недоступна.",None
-        await message.answer(text,reply_markup=markup,parse_mode="HTML")
-
     @app.router.callback_query(F.data.startswith("v2_research_pick_id:"))
     @app.router.callback_query(F.data.startswith("v2_research_pick:"))
     async def pick_research_program_handler(call):
         if not await app._check_chat_and_respond(call):
             return
         user_id=call.from_user.id if call.from_user else 0
+        if str(call.data).startswith("v2_research_list:"):
+            try:
+                page=int(str(call.data).split(":",1)[1])
+                if not 0<=page<=100000:
+                    raise ValueError("invalid requested page")
+                text,markup=await _browse_research(user_id,page)
+            except (ValueError,OSError,TypeError):
+                await acknowledge(call,"Недоступна библиотека программ",
+                                  show_alert=True)
+                return
+            await acknowledge(call)
+            await call.message.answer(
+                text,reply_markup=markup,parse_mode="HTML")
+            return
         pending=pending_start.get(user_id)
         catalog=getattr(app,"_user_recipe_catalog",None)
         if pending is None or catalog is None:

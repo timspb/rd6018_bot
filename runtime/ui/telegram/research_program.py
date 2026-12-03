@@ -115,9 +115,8 @@ def inspect_operator_research_status(app,*,battery_id=None):
 
 def install_research_program_status(app):
     """One user-facing command; same existing callback ACL, no new buttons."""
-    if getattr(app,"_d34_research_program_status_installed",False):
-        return
-
+    # Composed only under the existing idempotent install_charge_program_screen
+    # route. No new runtime namespace or installer ownership is created.
     @app.router.message(Command("program"))
     async def _program(message):
         if not await app._check_chat_and_respond(message):
@@ -138,10 +137,6 @@ def install_research_program_status(app):
             output=("Журнал составной программы повреждён либо не подтверждён. "
                     "Повторный START по этому сообщению запрещён.")
         await message.answer(output[:3850],parse_mode=app.ParseMode.HTML)
-
-    app._d34_research_program_status_handler=_program
-    app._d34_research_program_status_installed=True
-
 
 __all__=[
     "format_research_program_status",
