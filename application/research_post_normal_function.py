@@ -94,7 +94,9 @@ def _normal_terminal(program, history, *, analysis_stage, session_id):
                         event, battery_id=program["battery_id"],
                         native_id=native["id"], finish_id=stage["id"],
                         method_reference=stage["method_reference"],
-                        native_terminal_witness=receipt["off_witness"])):
+                        native_terminal_witness=receipt["off_witness"])
+                    or event["observed"]["model_finish"].get("session_id")
+                       !=session_id):
                 return None
         elif (stage["operation"]=="bw_discharge"
               and isinstance(config.get("load_test"),Mapping)

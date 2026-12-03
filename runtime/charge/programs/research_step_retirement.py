@@ -60,7 +60,24 @@ def original_model_finish_step_retired(document,previous):
     from runtime.charge.programs.research_postload_step import original_capacity_step_boundary
     if not isinstance(current,Mapping):
         return False
-    if current.get("operation")=="desulf":
+    if current.get("operation")=="rest":
+        from runtime.charge.programs.research_postload_function_recharge import (
+            postload_function_recharge_stages,
+        )
+        match=next((
+            route for target in stages
+            if target.get("operation")=="native"
+            for route in [postload_function_recharge_stages(
+                program,target["id"])]
+            if route is not None
+            and route.initial_finish is not None
+            and route.rest["id"]==current_id
+        ),None)
+        if (match is None or history[-1].get("stage")!=
+                match.initial_finish["id"]
+                or history[-1].get("next_stage")!=current_id):
+            return False
+    elif current.get("operation")=="desulf":
         prior=history[-1]
         previous_stage=next((x for x in stages
                              if x.get("id")==prior.get("stage")),None)
@@ -85,7 +102,14 @@ def original_model_finish_step_retired(document,previous):
             if original_normal_mix_boundary(
                     program,history,current_id,
                     reviews=snap.get("method_reviews_v1")) is None:
-                return False
+                from runtime.charge.programs.research_postload_function_recharge import (
+                    original_postload_function_recharge_boundary,
+                )
+                if original_postload_function_recharge_boundary(
+                        program,history,sessions,current_id,
+                        session_id=sid,
+                        method_reviews=snap.get("method_reviews_v1")) is None:
+                    return False
     else:
         return False
     # Most recent original manufacturer FINISH must have actually completed,
