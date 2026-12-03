@@ -70,9 +70,13 @@ def prepare_research_start(app,pending):
     desulf_stage=reviewed_desulf_stage(program)
     from application.research_combined_recovery import reviewed_desulf_mix_program
     combined=reviewed_desulf_mix_program(program)
-    if (desulf_stage is not None and (
-            finish_pair is not None or (mix_pair is not None and combined is None))):
-        raise ValueError("DESULF and model MIX/FINISH cannot share physical owner")
+    # With independently reviewed stage-local methods, the original D18
+    # visits can share ONE outer session without sharing method intent.
+    # Each original physical owner and manufacturer FINISH remains exclusive
+    # during its active visit; the topology no longer bans their coexistence.
+    if (desulf_stage is not None and mix_pair is not None
+            and combined is None):
+        raise ValueError("MIX requires its independently reviewed RECOVERY owner")
     if finish_pair is not None and mix_pair is not None:
         raise ValueError("two different original terminal methods are not one owner")
     # Positive producer is deliberately narrower than schema. Unsupported
@@ -183,6 +187,15 @@ async def start_research_nonenergizing(
     session_path=session_persistence.SESSION_FILE
     try:
         prepared=prepare_research_start(app,pending)
+        from application.research_method_reviews import (
+            select_original_method_reviews,
+        )
+        from pb_domain import ChargeIntent
+        method_reviews=(
+            await select_original_method_reviews(
+                prepared.program,profile=pending.profile,
+                capacity_ah=pending.capacity_ah)
+            if pending.intent is ChargeIntent.NORMAL else ())
         from application.research_mix_existing_owner import (
             preflight_original_research_mix,
         )
@@ -192,9 +205,26 @@ async def start_research_nonenergizing(
         from application.research_desulf_existing_owner import (
             preflight_original_research_desulf,
         )
-        desulf_source=await preflight_original_research_desulf(
-            app=app,pending=pending,port=port,program=prepared.program,
-            service_review=service_review,review_scope=review_scope)
+        if method_reviews:
+            from types import SimpleNamespace
+            from application.start_service_review import StartServiceReview
+            from runtime.charge.evidence.service_assessment import RecoveryReview
+            selected=next((x for x in method_reviews
+                           if x.intent in ("recovery","conditioning")),None)
+            if selected is None:
+                raise ValueError("original DESULF local approval unavailable")
+            local_pending=SimpleNamespace(**vars(pending))
+            local_pending.intent=ChargeIntent(selected.intent)
+            local_service=StartServiceReview(
+                RecoveryReview.CANDIDATE_REVIEWED,selected.review_id)
+            desulf_source=await preflight_original_research_desulf(
+                app=app,pending=local_pending,port=port,
+                program=prepared.program,service_review=local_service,
+                review_scope=selected.scope)
+        else:
+            desulf_source=await preflight_original_research_desulf(
+                app=app,pending=pending,port=port,program=prepared.program,
+                service_review=service_review,review_scope=review_scope)
         if any(s["operation"] in ("capacity","bw_discharge")
                for s in prepared.program["stages"]):
             paired=getattr(app,"_research_discharge_owner",None)
@@ -228,6 +258,8 @@ async def start_research_nonenergizing(
         candidate.start(pending.profile,int(round(pending.capacity_ah)),
                         now_s=now,clear_session=False,trace_identity=identity)
         candidate._research_sequence_cursor=SequenceCursor(prepared.plan)
+        if method_reviews:
+            candidate._research_method_reviews=method_reviews
         candidate._research_initial_review_id=service_review.review_id
         from application.recipe_policy import chemistry_for_profile
         from pb_domain import ChargeContext,BatteryIdentity
@@ -309,6 +341,8 @@ async def start_research_nonenergizing(
         host.start(pending.profile,int(round(pending.capacity_ah)),
                    now_s=now,clear_session=False,trace_identity=identity)
         host._research_sequence_cursor=SequenceCursor(prepared.plan)
+        if method_reviews:
+            host._research_method_reviews=method_reviews
         host._research_initial_review_id=service_review.review_id
         host._research_diagnostics_accepted=True
         host._research_session_id=host._v2_trace_session_id
@@ -341,6 +375,8 @@ async def start_research_nonenergizing(
         host._research_desulf_edge_off_upper_s=None
         host._research_desulf_edge_bound_reference=None
         host._research_voltage_ceiling_v=float(envelope.voltage_ceiling_v)
+        if method_reviews:
+            host._research_base_voltage_ceiling_v=float(envelope.voltage_ceiling_v)
         from application.execution_intent.models import SafetyContext
         host._research_safety_context=SafetyContext(
             telemetry_state="FRESH",lease_state="V2_PHYSICAL_OWNER",

@@ -57,14 +57,11 @@ def reviewed_desulf_stage(program:Mapping)->dict|None:
     stage=matches[0]
     method=stage.get("method_profile")
     bound=program["bindings"].get(stage["id"])
-    from application.research_combined_recovery import reviewed_desulf_mix_program
-    combined=reviewed_desulf_mix_program(program)
+    # DESULF has a separately reviewed original Step budget, even in a
+    # multi-method D18 programme. Other stages retain their own method
+    # preflights and independent hardware owners, not this review.
     if (stage.get("completion") is not None
             or stage["max_visits"]!=1
-            or (combined is None and any(s["operation"] in
-                   ("native","step","main","finish","mix","desulf")
-                   for s in stages if s is not stage))
-            or (combined is not None and combined[0] is not stage)
             or not isinstance(method,dict)
             or method.get("kind")!="step"
             or not isinstance(method.get("document"),dict)
@@ -143,7 +140,8 @@ async def preflight_original_research_desulf(
     from application.recipe_policy import chemistry_for_profile
     from application.recovery_budget_binding import check_budget_binding
     from runtime.charge.programs.recipe_preflight import inspect_recipe
-    record=await latest_service_review(pending.battery_id)
+    record=await latest_service_review(
+        pending.battery_id,intent=pending.intent,recipe_scope=expected)
     binding=program["bindings"][stage["id"]]
     recipe=app._user_recipe_catalog.library.load(
         binding["id"],binding["version"])
@@ -211,7 +209,9 @@ async def initialize_original_desulf_budget(
     identity=BudgetIdentity(
         host._v2_trace_session_id,host._v2_battery_id,
         review.review_id,review.scope,binding.session.recipe.digest)
-    record=await latest_service_review(host._v2_battery_id)
+    record=await latest_service_review(
+        host._v2_battery_id,intent=ChargeIntent(review.intent),
+        recipe_scope=review.scope)
     if (record is None or not record.current or
             record.review_id!=review.review_id or
             record.recipe_scope!=review.scope or

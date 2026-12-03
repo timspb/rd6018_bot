@@ -34,8 +34,14 @@ def normal_recharge_stage(program):
     for charge in natives[1:]:
         intervening=postload_step_ids(program,charge["id"])
         if intervening is None:
-            raise ValueError(
-                "Native recharge must follow original CAPACITY and verified Step*")
+            from runtime.charge.programs.research_postdesulf_main import (
+                postdesulf_main_stages,
+            )
+            after_desulf=postdesulf_main_stages(program,charge["id"])
+            if after_desulf is None:
+                raise ValueError(
+                    "Native recharge needs original CAPACITY or independently retired DESULF")
+            continue
         j=stages.index(charge)
         k=j-len(intervening)-1
         if (k<2 or stages[k-1]["operation"]!="rest"
@@ -116,12 +122,22 @@ def initialize_original_recharge(host,stage,program,*,now_s,ah):
             or host.current_stage!=host.STAGE_PREP):
         raise ValueError("original recharge requires retired preceding visit")
     from runtime.charge.programs.research_postload_step import original_capacity_step_boundary
-    if original_capacity_step_boundary(
-            program,cursor.research_stage_history,
-            cursor.completed_discharge_sessions,stage["id"],
-            session_id=host._v2_trace_session_id) is None:
+    after_capacity=original_capacity_step_boundary(
+        program,cursor.research_stage_history,
+        cursor.completed_discharge_sessions,stage["id"],
+        session_id=host._v2_trace_session_id)
+    from runtime.charge.programs.research_postdesulf_main import (
+        original_desulf_main_boundary,
+    )
+    method_reviews=getattr(host,"_research_method_reviews",None)
+    after_desulf=original_desulf_main_boundary(
+        program,cursor.research_stage_history,stage["id"],
+        session_id=host._v2_trace_session_id,
+        method_reviews=[m.to_document() for m in method_reviews]
+        if method_reviews is not None else None)
+    if after_capacity is None and after_desulf is None:
         raise ValueError(
-            "original recharge requires qualified D18 FULL and all Step OFF")
+            "original recharge requires physical D18 FULL or retired original DESULF")
     from runtime.charge.persistence import read_canonical_session,SESSION_FILE
     from application.research_program_checkpoint import SESSION_KEY
     durable=read_canonical_session(SESSION_FILE) or {}
@@ -155,13 +171,27 @@ def initialize_original_recharge(host,stage,program,*,now_s,ah):
         from application.research_finish_existing_owner import ResearchFinishResult
         from runtime.charge.programs.research_step_retirement import original_model_finish_step_retired
         current_finish=getattr(host,"_research_finish_completion",None)
+        already_retired_after_desulf=(
+            after_desulf is not None
+            and getattr(host,"_step_recipe_session_identity",None) is None
+            and "step_recipe_selection_v1" not in durable
+            and any(
+                event.get("stage")==current_finish.finish_stage_id
+                and event.get("outcome")=="COMPLETED"
+                and isinstance(event.get("observed"),dict)
+                and isinstance(event["observed"].get("model_finish"),dict)
+                and event["observed"]["model_finish"]==
+                    current_finish.to_document()
+                for event in cursor.research_stage_history)
+            if isinstance(current_finish,ResearchFinishResult) else False)
         retirement=(isinstance(current_finish,ResearchFinishResult)
                     and current_finish.session_id==host._v2_trace_session_id
                     and current_finish.watchdog_clear_confirmed is True
-                    and getattr(host,"_step_recipe_session_identity",None) is not None
                     and getattr(host,"_existing_recipe_execution_binding",None) is None
                     and getattr(host,"_model_finish_watchdog_armed",None) is False
-                    and original_model_finish_step_retired(durable,durable))
+                    and (already_retired_after_desulf
+                         or (getattr(host,"_step_recipe_session_identity",None) is not None
+                             and original_model_finish_step_retired(durable,durable))))
         if not retirement:
             raise ValueError("previous original manufacturer FINISH not physically retired")
     elif plans is not None:

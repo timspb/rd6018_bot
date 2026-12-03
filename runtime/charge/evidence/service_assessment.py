@@ -412,6 +412,69 @@ def bind_service_review(host, *, review_id: int, scope: str) -> SessionServiceRe
                                 host._v2_battery_id, host._v2_intent.value, scope)
 
 
+def _research_local_method_binding(document,review):
+    """The existing D18 immutable stage inventory can own a local review.
+
+    The external v2 START identity always remains unchanged (NORMAL here).
+    No independent review can be synthesized by changing v2_intent/scope.
+    """
+    from collections.abc import Mapping
+    snap=document.get("research_composite_session_v1")
+    if (not isinstance(snap,Mapping)
+            or not isinstance(snap.get("method_reviews_v1"),list)
+            or snap.get("session_id")!=review.session_id
+            or snap.get("battery_id")!=review.battery_id):
+        return False
+    current=snap.get("current_stage")
+    pinned=next((x for x in snap["method_reviews_v1"]
+                 if isinstance(x,Mapping) and x.get("stage_id")==current),None)
+    program=snap.get("program_snapshot")
+    stage=next((x for x in program.get("stages",())
+                if x.get("id")==current),None) if isinstance(program,Mapping) else None
+    return (pinned is not None and isinstance(stage,Mapping)
+            and stage.get("operation")=="desulf"
+            and pinned.get("intent")==review.intent
+            and pinned.get("scope")==review.scope
+            and pinned.get("review_id")==review.review_id
+            and pinned.get("battery_id")==review.battery_id
+            and review.scope.startswith("step:")
+            and document.get("v2_intent")=="normal")
+
+
+def _research_method_review_retired(previous,current):
+    """Positive original D18 budget+actual physical terminal OFF stage switch."""
+    prior=previous.get("research_composite_session_v1")
+    after=current.get("research_composite_session_v1")
+    if (not isinstance(prior,dict) or not isinstance(after,dict)
+            or prior.get("method_reviews_v1")!=after.get("method_reviews_v1")
+            or prior.get("current_stage")==after.get("current_stage")
+            or not isinstance(prior.get("stage_results"),list)
+            or not isinstance(after.get("stage_results"),list)
+            or len(after["stage_results"])!=len(prior["stage_results"])+1
+            or after["stage_results"][:-1]!=prior["stage_results"]):
+        return False
+    event=after["stage_results"][-1]
+    observed=event.get("observed") if isinstance(event,dict) else None
+    result=observed.get("model_desulf") if isinstance(observed,dict) else None
+    old=previous.get("service_review_v1")
+    if not isinstance(old,dict):
+        return False
+    review=SessionServiceReview(**old)
+    return (event.get("stage")==prior["current_stage"]
+            and event.get("outcome")=="COMPLETED"
+            and isinstance(event.get("verified_off_reference"),str)
+            and event["verified_off_reference"].startswith("execution-port-off:")
+            and isinstance(result,dict)
+            and result.get("review_id")==review.review_id
+            and result.get("physical_off_witness")==event["verified_off_reference"]
+            and isinstance(result.get("budget_retirement_reference"),str)
+            and bool(result["budget_retirement_reference"])
+            and isinstance(result.get("completed_phases"),list)
+            and bool(result["completed_phases"])
+            and result.get("chemical_effect_qualified") is False
+            and after.get("current_stage")!=prior.get("current_stage"))
+
+
 def read_session_service_review(document) -> SessionServiceReview | None:
     """Validate provenance without granting continuation or physical authority."""
     if SERVICE_REVIEW_KEY not in document:
@@ -426,7 +489,8 @@ def read_session_service_review(document) -> SessionServiceReview | None:
             or review.intent not in ("recovery","conditioning")
             or review.session_id != document.get("v2_trace_session_id")
             or review.battery_id != document.get("v2_battery_id")
-            or review.intent != document.get("v2_intent")):
+            or (review.intent != document.get("v2_intent")
+                and not _research_local_method_binding(document,review))):
         raise ValueError("service review identity mismatch")
     native = document.get("native_recipe_selection_v1")
     if review.scope.startswith("native:"):
@@ -458,15 +522,24 @@ def project_service_review(host, document, previous) -> None:
                     and document.get("v2_trace_session_id")==previous.get("v2_trace_session_id"))
     if current is None:
         if same_session and SERVICE_REVIEW_KEY in previous:
-            raise ValueError("existing service review binding lost")
+            if not _research_method_review_retired(previous,document):
+                raise ValueError("existing service review binding lost")
         document.pop(SERVICE_REVIEW_KEY,None)
         return
     if not isinstance(current,SessionServiceReview):
         raise ValueError("invalid service review object")
     document[SERVICE_REVIEW_KEY]=current.document()
     read_session_service_review(document)
-    if same_session and SERVICE_REVIEW_KEY in previous and previous[SERVICE_REVIEW_KEY]!=document[SERVICE_REVIEW_KEY]:
-        raise ValueError("service review binding changed in active session")
+    if same_session:
+        if (SERVICE_REVIEW_KEY in previous
+                and previous[SERVICE_REVIEW_KEY]!=document[SERVICE_REVIEW_KEY]):
+            raise ValueError("service review binding changed in active session")
+        if SERVICE_REVIEW_KEY not in previous:
+            if (not _research_local_method_binding(document,current)
+                    or previous.get("research_composite_session_v1",{}).get(
+                        "method_reviews_v1")!=document[
+                            "research_composite_session_v1"]["method_reviews_v1"]):
+                raise ValueError("unapproved service review activated within session")
 
 
 class UsefulEffect(str, Enum):

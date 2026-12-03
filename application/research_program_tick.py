@@ -198,6 +198,48 @@ async def run_existing_research_tick(
     previous=getattr(host,"_research_stage_key",None)
     key=(cursor.position,stage["id"],visit)
     if previous!=key:
+        method_reviews=getattr(host,"_research_method_reviews",None)
+        if method_reviews is not None and stage["operation"] in (
+                "native","desulf"):
+            from application.research_method_reviews import (
+                recheck_original_method_binding,
+            )
+            selected=next((m for m in method_reviews
+                           if m.stage_id==stage["id"]),None)
+            if (selected is None or
+                    await recheck_original_method_binding(
+                        selected,program) is None):
+                return await _halt(host,port,
+                    "independent_original_stage_method_review_changed",
+                    observed_output_on=output_is_on)
+            if stage["operation"]=="desulf":
+                from runtime.charge.evidence.service_assessment import (
+                    SessionServiceReview,
+                )
+                from pb_domain import ChargeIntent,ChargeContext,BatteryIdentity
+                from application.recipe_policy import chemistry_for_profile
+                from recipe_engine import select_recipe_envelope
+                binding=getattr(host,"_service_review_binding",None)
+                if binding is not None:
+                    return await _halt(host,port,
+                        "previous_original_method_review_still_active",
+                        observed_output_on=output_is_on)
+                original=await recheck_original_method_binding(selected,program)
+                envelope=select_recipe_envelope(ChargeContext(
+                    identity=original.identity,
+                    intent=ChargeIntent(selected.intent),
+                    condition=original.condition))
+                if (original.evidence.desulfation_domain is None
+                        or original.evidence.desulfation_domain.max_voltage_v>
+                           envelope.voltage_ceiling_v):
+                    return await _halt(host,port,
+                        "original_desulf_independent_physical_envelope_absent",
+                        observed_output_on=output_is_on)
+                host._service_review_binding=SessionServiceReview(
+                    selected.review_id,host._v2_trace_session_id,
+                    host._v2_battery_id,selected.intent,selected.scope)
+                host._research_voltage_ceiling_v=float(
+                    envelope.voltage_ceiling_v)
         if stage["operation"] in (
                 "step","native","main","finish","mix","desulf",
                 "bw_discharge","capacity"):
@@ -1012,6 +1054,27 @@ async def run_existing_research_tick(
         return await _halt(host,port,decision.reason,
                            observed_output_on=output_is_on)
     host._research_sequence_cursor=decision.cursor
+    if (operation=="finish"
+            and getattr(host,"_research_method_reviews",None) is not None
+            and any(s["id"]==decision.next_reference
+                    and s["operation"]=="desulf" for s in program["stages"])):
+        finish=getattr(host,"_research_finish_completion",None)
+        if (finish is None or finish.watchdog_clear_confirmed is not True
+                or getattr(host,"_existing_recipe_execution_binding",None)
+                   is not None
+                or getattr(host,"_model_finish_watchdog_armed",None) is not False
+                or getattr(host,"_step_recipe_session_identity",None) is None):
+            return await _halt(host,port,
+                "original_manufacturer_finish_not_retired_before_DESULF",
+                observed_output_on=output_is_on)
+        host._step_recipe_session_identity=None
+        host._model_finish_bound_plan=None
+    if operation=="desulf" and getattr(host,"_research_method_reviews",None) is not None:
+        # Original D18 actually completed the retired budgeted method and
+        # exact physical terminal OFF. Do not retain its RECOVERY authority
+        # on following REST, ANALYSIS or another NORMAL stage.
+        host._service_review_binding=None
+        host._research_voltage_ceiling_v=host._research_base_voltage_ceiling_v
     if operation=="native":
         # The original Normal owner is now DONE and independent OFF is
         # recorded. Return to the non-energizing research substrate; it

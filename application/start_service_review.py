@@ -102,6 +102,29 @@ async def revalidate_bound_service_review(host: Any) -> str | None:
     if binding is None:
         return None
     try:
+        # Composite method-local RECOVERY reviews belong to their immutable
+        # D18 stage, not to the outer NORMAL service START intent. Re-read
+        # the same original registry row under that method's scope.
+        methods=getattr(host,"_research_method_reviews",None)
+        if methods is not None:
+            current=host._research_sequence_cursor
+            stage=(current.plan.steps[current.position].reference
+                   if current.position<len(current.plan.steps) else None)
+            original=next((m for m in methods if m.stage_id==stage),None)
+            if original is not None and original.intent!=host._v2_intent.value:
+                from application.research_method_reviews import (
+                    recheck_original_method_binding,
+                )
+                import json
+                frozen=json.loads(current.plan.research_document_json)
+                if (binding.review_id!=original.review_id
+                        or binding.scope!=original.scope
+                        or binding.intent!=original.intent
+                        or binding.session_id!=host._v2_trace_session_id
+                        or await recheck_original_method_binding(original,frozen)
+                            is None):
+                    return "service_review:REVIEW_REQUIRED:original_method_changed"
+                return None
         if not isinstance(binding, SessionServiceReview):
             return "service_review:REVIEW_REQUIRED:invalid_session_binding"
         native = getattr(host, "_native_recipe_session_selection", None)

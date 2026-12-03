@@ -84,10 +84,21 @@ def project_research_cursor(host:Any)->dict|None:
             or mix_receipt.session_id!=owner_sid
             or mix_receipt.battery_id!=owner_bid):
         raise ValueError("unbound original MIX physical OFF receipt")
+    from application.research_method_reviews import MethodReviewBinding
+    methods=getattr(host,"_research_method_reviews",None)
+    if methods is not None and (
+            not isinstance(methods,tuple)
+            or any(not isinstance(m,MethodReviewBinding)
+                   or m.battery_id!=owner_bid
+                   or m.stage_id not in {x["id"] for x in document["stages"]}
+                   for m in methods)):
+        raise ValueError("unbound original immutable method review inventory")
     return {
         "schema":1,"session_id":owner_sid,"battery_id":owner_bid,
         "program_id":document["id"],"program_version":document["version"],
         "program_snapshot":document,   # complete frozen method/revision bindings
+        **({"method_reviews_v1":[m.to_document() for m in methods]}
+           if methods is not None else {}),
         "cursor_position":cursor.position,
         "current_stage":current.reference if current else None,
         "completed":list(cursor.completed),
@@ -124,9 +135,11 @@ def inspect_research_checkpoint(original_document:Mapping[str,Any],
     extended={"observed_program_dose","pending_off_command"}
     native_extended=extended|{"pending_native_enable_command"}
     mix_extended=native_extended|{"completed_mix_physical_off"}
-    if (set(frozen) not in (original,original|extended,
-                           original|native_extended,
-                           original|mix_extended) or frozen["schema"]!=1
+    allowed_shapes=(original,original|extended,original|native_extended,
+                    original|mix_extended)
+    if (set(frozen) not in (*allowed_shapes,*(
+                    shape|{"method_reviews_v1"} for shape in allowed_shapes))
+            or frozen["schema"]!=1
             or frozen["session_id"]!=session_id
             or original_document.get("v2_trace_session_id")!=session_id
             or original_document.get("v2_battery_id")!=frozen["battery_id"]):
@@ -145,6 +158,18 @@ def inspect_research_checkpoint(original_document:Mapping[str,Any],
         k:v for k,v in program.items() if k!="bindings"})
     if canonical!={k:v for k,v in program.items() if k!="bindings"}:
         raise ValueError("noncanonical saved composition")
+    if "method_reviews_v1" in frozen:
+        from application.research_method_reviews import MethodReviewBinding
+        raw=frozen["method_reviews_v1"]
+        if not isinstance(raw,list) or len(raw)>len(program["stages"]):
+            raise ValueError("invalid pinned stage reviews")
+        reviews=tuple(MethodReviewBinding(**item) for item in raw)
+        if (len({item.stage_id for item in reviews})!=len(reviews)
+                or any(item.battery_id!=frozen["battery_id"] for item in reviews)
+                or [item.stage_id for item in reviews]!=[
+                    stage["id"] for stage in program["stages"]
+                    if stage["id"] in {m.stage_id for m in reviews}]):
+            raise ValueError("original method review inventory mismatch")
     if type(frozen["completed"]) is not list or type(frozen["stage_results"]) is not list:
         raise ValueError("composite history malformed")
     if len(frozen["completed"])!=len(frozen["stage_results"]):
@@ -207,6 +232,7 @@ def inspect_research_checkpoint(original_document:Mapping[str,Any],
         "pending_native_enable_command":native_pending,
         "completed_mix_physical_off":mix_off,
         "exact_recipe_bindings":program["bindings"],
+        "method_reviews_v1":frozen.get("method_reviews_v1",[]),
         "physical_output_off_confirmed_now":False,
         "physical_start_authorized":False,
         "chemical_goal_qualified":False,
