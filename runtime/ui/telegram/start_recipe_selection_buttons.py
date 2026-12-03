@@ -156,25 +156,10 @@ def install_start_recipe_selection_routes(
             native_recipe_name=None,native_recipe_version=None,
             research_program_id=name,research_program_version=version)
         await acknowledge(call)
-        from runtime.ui.telegram.research_program_browser import program_browser_markup
-        from html import escape
-        stages=doc["stages"]
-        operation_labels={
-            "diagnostics":"Диагностика","native":"Заряд",
-            "finish":"FINISH","mix":"MIX","desulf":"DESULF",
-            "step":"Step","rest":"REST","capacity":"CAPACITY",
-            "analysis":"Анализ","disposition":"Решение",
-            "manual":"Измерение","bw_discharge":"Разряд",
-        }
-        stages_display=" → ".join(operation_labels.get(stage["operation"],
-                             stage["operation"]) for stage in stages)
-        selected=(
-            f"<b>{escape(name)} · v{version}</b>\n"
-            f"{escape(stages_display)}\n"
-            f"Бюджет: {doc['limits']['max_total_s']:g} с, "
-            f"{doc['limits']['max_transitions']} переходов.\n"
-            "Один START, существующие физические владельцы. "
-            "Выбор метода не разрешает включение оборудования.")
+        from runtime.ui.telegram.research_program_preview import (
+            preview_research_program,
+        )
+        selected=preview_research_program(doc)
         await answer(
             call,selected,
             reply_markup=preview_keyboard("v2_battery_start"))
