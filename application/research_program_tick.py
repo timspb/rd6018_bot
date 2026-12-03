@@ -212,6 +212,91 @@ async def run_existing_research_tick(
                 return await _halt(host,port,
                     "independent_original_stage_method_review_changed",
                     observed_output_on=output_is_on)
+            from application.research_mix_existing_owner import reviewed_mix_pair
+            mix_pair=reviewed_mix_pair(program)
+            mix_native=(stage["operation"]=="native"
+                        and mix_pair is not None
+                        and stage["id"]==mix_pair[0]["id"])
+            if mix_native and selected.intent in ("recovery","conditioning"):
+                # The outer D18 START and immutable programme ID remain
+                # unchanged. Only the current ORIGINAL Native method is
+                # RECOVERY, with its own immutable review/recipe/MIX target.
+                # This method handoff must be after an ORIGINAL independent
+                # completed Native physical R18 OFF, never a generic stage
+                # number or an arbitrary voltage escalation.
+                from runtime.charge.programs.research_normal_mix_boundary import (
+                    original_normal_mix_boundary,
+                )
+                prior=cursor.research_stage_history[-1] if (
+                    cursor.research_stage_history) else None
+                physical=original_normal_mix_boundary(
+                    program,cursor.research_stage_history,stage["id"],
+                    reviews=[item.to_document() for item in method_reviews])
+                if (prior is None or prior.get("next_stage")!=stage["id"]
+                        or physical is None
+                        or getattr(host,"_service_review_binding",None)
+                           is not None
+                        or output_is_on is not False
+                        or host.current_stage!=host.STAGE_PREP
+                        or getattr(host,"_research_original_start_intent",None)
+                           != "normal"):
+                    return await _halt(host,port,
+                        "original_mixed_method_transition_not_physically_retired",
+                        observed_output_on=output_is_on)
+                from runtime.charge.evidence.service_assessment import (
+                    SessionServiceReview,
+                )
+                from pb_domain import ChargeIntent,ChargeContext
+                from recipe_engine import select_recipe_envelope
+                record=await recheck_original_method_binding(
+                    selected,program)
+                if (record is None
+                        or record.condition!=host._v2_condition_before):
+                    return await _halt(host,port,
+                        "original_MIX_method_review_or_condition_changed",
+                        observed_output_on=output_is_on)
+                envelope=select_recipe_envelope(ChargeContext(
+                    identity=record.identity,intent=ChargeIntent(selected.intent),
+                    condition=record.condition))
+                host._research_program_outer_intent=host._v2_intent
+                host._v2_intent=ChargeIntent(selected.intent)
+                host._service_review_binding=SessionServiceReview(
+                    selected.review_id,host._v2_trace_session_id,
+                    host._v2_battery_id,selected.intent,selected.scope)
+                host._research_voltage_ceiling_v=float(
+                    envelope.voltage_ceiling_v)
+                guard=getattr(host,"_main_current_guard",None)
+                if guard is not None:
+                    from runtime.charge.strategy.main_current_guard import (
+                        GuardError,
+                    )
+                    try:
+                        owner_cap=getattr(host,"_research_cap_current",None)
+                        if not callable(owner_cap):
+                            raise GuardError("original hardware cap unavailable")
+                        current_cap=float(owner_cap(min(
+                            guard.initial_limit_a,
+                            stage["limits"].get(
+                                "current_a",guard.initial_limit_a))))
+                        replacement=guard.next_independent_main(
+                            segment_id=(f"{guard.session_id}:MAIN:{stage['id']}:"
+                                        f"{cursor.completed.count(stage['id'])+1}"),
+                            allowed_current_a=current_cap)
+                    except (GuardError,ValueError,TypeError):
+                        return await _halt(host,port,
+                            "original_MIX_new_MAIN_guard_unresolved",
+                            observed_output_on=output_is_on)
+                    host._main_current_guard=replacement
+                host._initialize_shadow_session(started_at=wall)
+                # Record the REVIEWED stage-local method and any independent
+                # original MAIN Guard epoch in the ONE ORIGINAL atomic writer
+                # while RD/BW are physically OFF, before Native can enable.
+                try:
+                    host._save_session(voltage,current,ah)
+                except (ValueError,TypeError,OSError,RuntimeError):
+                    return await _halt(host,port,
+                        "original_MIX_method_checkpoint_unverified",
+                        observed_output_on=output_is_on)
             if stage["operation"]=="desulf":
                 from runtime.charge.evidence.service_assessment import (
                     SessionServiceReview,
@@ -668,7 +753,9 @@ async def run_existing_research_tick(
             reviewed_mix_pair,original_mix_terminal_off,
         )
         mix_pair=reviewed_mix_pair(program)
-        if mix_pair is not None and host.current_stage==host.STAGE_SAFE_WAIT:
+        if (mix_pair is not None
+                and stage["id"]==mix_pair[0]["id"]
+                and host.current_stage==host.STAGE_SAFE_WAIT):
             # The ORIGINAL MIX authority has requested and independently
             # completed physical OFF. Its ordinary FINAL SAFE_WAIT may later
             # switch storage ON; research instead owns passive REST. Accept
@@ -683,7 +770,9 @@ async def run_existing_research_tick(
             host._research_native_terminal_off=terminal
             outcome="COMPLETED"
             completed=True
-        elif mix_pair is not None and host.current_stage==host.STAGE_DONE:
+        elif (mix_pair is not None
+              and stage["id"]==mix_pair[0]["id"]
+              and host.current_stage==host.STAGE_DONE):
             # A recovery branch completed without a reviewed MIX. It cannot
             # stand in for the selected experimental method.
             return await _halt(host,port,
@@ -1081,6 +1170,30 @@ async def run_existing_research_tick(
                 observed_output_on=output_is_on)
         host._step_recipe_session_identity=None
         host._model_finish_bound_plan=None
+    if (operation=="mix"
+            and getattr(host,"_research_method_reviews",None) is not None
+            and getattr(host,"_research_program_outer_intent",None) is not None):
+        # The ORIGINAL Native MIX SAFE_WAIT independent physical OFF and D18
+        # reviewed MIX stage have BOTH completed. Retire only that method's
+        # RECOVERY permission; retain the immutable global D18 session.
+        from pb_domain import ChargeIntent
+        previous=getattr(host,"_service_review_binding",None)
+        mix=getattr(host,"_research_mix_completed",None)
+        if (previous is None or mix is None
+                or previous.intent not in ("recovery","conditioning")
+                or mix.session_id!=host._v2_trace_session_id
+                or mix.mix_stage_id!=stage["id"]
+                or not isinstance(mix.independent_mix_off_witness,str)
+                or not mix.independent_mix_off_witness.startswith(
+                    "execution-port-off:")):
+            return await _halt(host,port,
+                "original_MIX_method_not_physically_retired",
+                observed_output_on=output_is_on)
+        host._service_review_binding=None
+        host._v2_intent=host._research_program_outer_intent
+        host._research_voltage_ceiling_v=host._research_base_voltage_ceiling_v
+        host._initialize_shadow_session(started_at=wall)
+        host._research_program_outer_intent=None
     if operation=="desulf" and getattr(host,"_research_method_reviews",None) is not None:
         # Original D18 actually completed the retired budgeted method and
         # exact physical terminal OFF. Do not retain its RECOVERY authority

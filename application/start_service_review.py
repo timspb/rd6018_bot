@@ -111,7 +111,18 @@ async def revalidate_bound_service_review(host: Any) -> str | None:
             stage=(current.plan.steps[current.position].reference
                    if current.position<len(current.plan.steps) else None)
             original=next((m for m in methods if m.stage_id==stage),None)
-            if original is not None and original.intent!=host._v2_intent.value:
+            if original is None:
+                import json
+                frozen=json.loads(current.plan.research_document_json)
+                from application.research_mix_existing_owner import (
+                    reviewed_mix_pair,
+                )
+                pair=reviewed_mix_pair(frozen)
+                if pair is not None and pair[1]["id"]==stage:
+                    original=next((m for m in methods
+                                   if m.stage_id==pair[0]["id"]),None)
+            if (original is not None
+                    and original.intent in ("recovery","conditioning")):
                 from application.research_method_reviews import (
                     recheck_original_method_binding,
                 )

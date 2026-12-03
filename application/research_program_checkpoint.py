@@ -93,12 +93,18 @@ def project_research_cursor(host:Any)->dict|None:
                    or m.stage_id not in {x["id"] for x in document["stages"]}
                    for m in methods)):
         raise ValueError("unbound original immutable method review inventory")
+    start_intent=getattr(host,"_research_original_start_intent",None)
+    if start_intent is not None and (
+            start_intent!="normal" or not methods):
+        raise ValueError("invalid original research START intent")
     return {
         "schema":1,"session_id":owner_sid,"battery_id":owner_bid,
         "program_id":document["id"],"program_version":document["version"],
         "program_snapshot":document,   # complete frozen method/revision bindings
         **({"method_reviews_v1":[m.to_document() for m in methods]}
            if methods is not None else {}),
+        **({"outer_start_intent":start_intent}
+           if start_intent is not None else {}),
         "cursor_position":cursor.position,
         "current_stage":current.reference if current else None,
         "completed":list(cursor.completed),
@@ -137,8 +143,11 @@ def inspect_research_checkpoint(original_document:Mapping[str,Any],
     mix_extended=native_extended|{"completed_mix_physical_off"}
     allowed_shapes=(original,original|extended,original|native_extended,
                     original|mix_extended)
-    if (set(frozen) not in (*allowed_shapes,*(
-                    shape|{"method_reviews_v1"} for shape in allowed_shapes))
+    allowed_with_method=tuple(
+        shape|{"method_reviews_v1"} for shape in allowed_shapes)
+    if (set(frozen) not in (
+            *allowed_shapes,*allowed_with_method,
+            *(shape|{"outer_start_intent"} for shape in allowed_with_method))
             or frozen["schema"]!=1
             or frozen["session_id"]!=session_id
             or original_document.get("v2_trace_session_id")!=session_id
@@ -158,6 +167,10 @@ def inspect_research_checkpoint(original_document:Mapping[str,Any],
         k:v for k,v in program.items() if k!="bindings"})
     if canonical!={k:v for k,v in program.items() if k!="bindings"}:
         raise ValueError("noncanonical saved composition")
+    if "outer_start_intent" in frozen and (
+            frozen["outer_start_intent"]!="normal"
+            or "method_reviews_v1" not in frozen):
+        raise ValueError("original outer START intent changed")
     if "method_reviews_v1" in frozen:
         from application.research_method_reviews import MethodReviewBinding
         raw=frozen["method_reviews_v1"]
@@ -233,6 +246,7 @@ def inspect_research_checkpoint(original_document:Mapping[str,Any],
         "completed_mix_physical_off":mix_off,
         "exact_recipe_bindings":program["bindings"],
         "method_reviews_v1":frozen.get("method_reviews_v1",[]),
+        "outer_start_intent":frozen.get("outer_start_intent"),
         "physical_output_off_confirmed_now":False,
         "physical_start_authorized":False,
         "chemical_goal_qualified":False,

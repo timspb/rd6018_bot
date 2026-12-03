@@ -69,10 +69,26 @@ def stage_method_review(record,*,stage,program):
         method=draft["base_recipe_id"]
         digest=sha256(json.dumps(bound,sort_keys=True,allow_nan=False).encode(
             "utf-8")).hexdigest()
-        if (record.intent is not ChargeIntent.NORMAL
+        from runtime.charge.programs.native_recipe_catalog import (
+            get_native_recipe,
+        )
+        from application.research_mix_existing_owner import reviewed_mix_pair
+        original=get_native_recipe(method)
+        mix=reviewed_mix_pair(program)
+        is_mix_owner=(mix is not None and mix[0]["id"]==stage["id"])
+        from runtime.charge.evidence.service_assessment import MixObjective
+        if (record.intent.value!=original.intent
                 or record.recipe_scope!=scope
-                or record.evidence.dangerous_defect is True):
-            raise ValueError("NORMAL original independent method review mismatch")
+                or record.evidence.dangerous_defect is True
+                or (is_mix_owner and (
+                    record.intent not in (
+                        ChargeIntent.RECOVERY,ChargeIntent.CONDITIONING)
+                    or not isinstance(record.evidence.mix_objective,MixObjective)
+                    or not record.evidence.mix_objective.established_for(
+                        original.profile)))
+                or (not is_mix_owner and
+                    record.intent is not ChargeIntent.NORMAL)):
+            raise ValueError("Native original independent method review mismatch")
     else:
         raise ValueError("unsupported stage method review type")
     return MethodReviewBinding(
@@ -85,15 +101,20 @@ async def select_original_method_reviews(program,*,profile,capacity_ah):
     from battery_registry import latest_service_review
     from application.recipe_policy import chemistry_for_profile
     from application.research_desulf_existing_owner import reviewed_desulf_stage
-    if reviewed_desulf_stage(program) is None:
+    from application.research_mix_existing_owner import reviewed_mix_pair
+    mix=reviewed_mix_pair(program)
+    if reviewed_desulf_stage(program) is None and mix is None:
         return ()
+    from runtime.charge.programs.native_recipe_catalog import get_native_recipe
     stages=program["stages"]
     chosen=[]
     for stage in stages:
         if stage["operation"] not in ("desulf","native"):
             continue
         intent=(ChargeIntent.RECOVERY if stage["operation"]=="desulf"
-                else ChargeIntent.NORMAL)
+                else ChargeIntent(get_native_recipe(
+                    program["bindings"][stage["id"]]["document"][
+                        "base_recipe_id"]).intent))
         scope=(f"step:{stage['method_profile']['document']['name']}:"
                f"{stage['method_profile']['document']['version']}"
                if stage["operation"]=="desulf" else "default")

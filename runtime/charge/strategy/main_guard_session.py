@@ -155,8 +155,13 @@ def attach_guard(document: Mapping[str, Any], guard: MainCurrentGuard, *,
             if guard.snapshot() != previous.get("snapshot"):
                 raise GuardJournalError("storage_cannot_mutate_main_guard")
         from runtime.charge.programs.research_main_epoch import independent_main_epoch_evidence
-        verified_independent = (guard.segment_id != old.segment_id
-                                and independent_main_epoch_evidence(document,old,guard))
+        from runtime.charge.programs.research_normal_mix_boundary import (
+            independent_normal_mix_main_epoch,
+        )
+        verified_independent = (
+            guard.segment_id != old.segment_id
+            and (independent_main_epoch_evidence(document,old,guard)
+                 or independent_normal_mix_main_epoch(document,old,guard)))
         if guard.segment_id != old.segment_id:
             verified_return_shape = (
                 document.get("stage") == "Безопасное ожидание"

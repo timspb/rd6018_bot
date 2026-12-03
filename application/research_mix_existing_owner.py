@@ -45,19 +45,15 @@ def reviewed_mix_pair(program:Mapping)->tuple[dict,dict]|None:
         raise ValueError("one original MIX owner may be reviewed per composite")
     i,mix=visits[0]
     native=stages[i-1]
-    from application.research_combined_recovery import reviewed_desulf_mix_program
-    combined=reviewed_desulf_mix_program(program)
+    # A MIX visit has ONE original Native RECOVERY owner, but its source
+    # method is independently reviewed. Other power methods in the same
+    # immutable D18 graph are NOT the MIX owner's authority, and may be
+    # independently reviewed and completed before/after this pair.
     if (native["operation"]!="native"
             or native["transitions"]!=[{"to":mix["id"]}]
             or native["max_visits"]!=1 or mix["max_visits"]!=1
             or native.get("completion") is not None
-            or mix.get("completion") is not None
-            or (any(stage["operation"] in
-                   ("step","native","main","finish","mix","desulf")
-                   for stage in stages if stage is not native and stage is not mix)
-                and not (combined is not None
-                         and combined[1] is native
-                         and combined[2] is mix))):
+            or mix.get("completion") is not None):
         raise ValueError("MIX review must follow one unrepeated whole Native RECOVERY")
     method=mix.get("method_profile")
     bound=program["bindings"].get(mix["id"])
@@ -89,12 +85,15 @@ async def preflight_original_research_mix(*,program,pending,service_review):
         raise ValueError("reviewed MIX requires the original RECOVERY/CONDITIONING owner")
     if not isinstance(getattr(service_review,"review_id",None),int):
         raise ValueError("MIX requires original current recovery service review")
-    record=await latest_service_review(pending.battery_id)
     from application.research_combined_recovery import (
         reviewed_desulf_mix_program,combined_scope,
     )
     combined=reviewed_desulf_mix_program(program)
     expected=combined_scope(program)
+    scope=(expected if combined is not None and expected is not None
+           else "default")
+    record=await latest_service_review(
+        pending.battery_id,intent=pending.intent,recipe_scope=scope)
     positive_combined=(
         combined is not None
         and record is not None
@@ -172,7 +171,8 @@ def research_native_scope_in_document(document,review,native)->bool:
         pair=reviewed_mix_pair(snapshot["program_snapshot"])
     except (ValueError,TypeError,KeyError,AttributeError):
         return False
-    if pair is None or pair[0]["id"]!=snapshot["current_stage"]:
+    if (pair is None or snapshot["current_stage"] not in (
+            pair[0]["id"],pair[1]["id"])):
         return False
     source=pair[0]["recipe"]
     bound=snapshot["program_snapshot"]["bindings"][pair[0]["id"]]

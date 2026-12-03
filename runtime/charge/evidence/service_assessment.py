@@ -426,19 +426,36 @@ def _research_local_method_binding(document,review):
             or snap.get("battery_id")!=review.battery_id):
         return False
     current=snap.get("current_stage")
-    pinned=next((x for x in snap["method_reviews_v1"]
-                 if isinstance(x,Mapping) and x.get("stage_id")==current),None)
     program=snap.get("program_snapshot")
     stage=next((x for x in program.get("stages",())
                 if x.get("id")==current),None) if isinstance(program,Mapping) else None
-    return (pinned is not None and isinstance(stage,Mapping)
-            and stage.get("operation")=="desulf"
+    if not isinstance(stage,Mapping):
+        return False
+    is_desulf=stage.get("operation")=="desulf"
+    is_mix=False
+    source_id=current
+    if stage.get("operation") in ("mix","native"):
+        from application.research_mix_existing_owner import reviewed_mix_pair
+        try:
+            pair=reviewed_mix_pair(program)
+        except (ValueError,TypeError,KeyError):
+            pair=None
+        if pair is not None and current in (
+                pair[0]["id"],pair[1]["id"]):
+            is_mix=True
+            source_id=pair[0]["id"]
+    pinned=next((x for x in snap["method_reviews_v1"]
+                 if isinstance(x,Mapping) and x.get("stage_id")==source_id),None)
+    return (pinned is not None
+            and (is_desulf or is_mix)
             and pinned.get("intent")==review.intent
             and pinned.get("scope")==review.scope
             and pinned.get("review_id")==review.review_id
             and pinned.get("battery_id")==review.battery_id
-            and review.scope.startswith("step:")
-            and document.get("v2_intent")=="normal")
+            and ((is_desulf and review.scope.startswith("step:"))
+                 or (is_mix and review.scope=="default"))
+            and snap.get("session_id")==review.session_id
+            and document.get("v2_intent") in (review.intent,"normal"))
 
 
 def _research_method_review_retired(previous,current):
@@ -456,10 +473,27 @@ def _research_method_review_retired(previous,current):
     event=after["stage_results"][-1]
     observed=event.get("observed") if isinstance(event,dict) else None
     result=observed.get("model_desulf") if isinstance(observed,dict) else None
+    mix=observed.get("model_mix") if isinstance(observed,dict) else None
     old=previous.get("service_review_v1")
     if not isinstance(old,dict):
         return False
     review=SessionServiceReview(**old)
+    if (event.get("stage")==prior["current_stage"]
+            and event.get("outcome")=="COMPLETED"
+            and isinstance(mix,dict)
+            and mix.get("mix_stage_id")==event.get("stage")
+            and mix.get("session_id")==review.session_id
+            and mix.get("battery_id")==review.battery_id
+            and isinstance(mix.get("independent_mix_off_witness"),str)
+            and mix["independent_mix_off_witness"].startswith(
+                "execution-port-off:")
+            and after.get("completed_mix_physical_off")==mix
+            and isinstance(after.get("method_reviews_v1"),list)
+            and any(x.get("stage_id")==mix.get("native_stage_id")
+                    and x.get("review_id")==review.review_id
+                    and x.get("intent")==review.intent
+                    for x in after["method_reviews_v1"] if isinstance(x,dict))):
+        return True
     return (event.get("stage")==prior["current_stage"]
             and event.get("outcome")=="COMPLETED"
             and isinstance(event.get("verified_off_reference"),str)
