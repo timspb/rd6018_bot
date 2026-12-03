@@ -34,15 +34,27 @@ def reviewed_desulf_mix_program(program):
     if len(desulfs)!=1 or len(natives)!=1 or len(mixes)!=1:
         return None
     (d,desulf),(n,native),(m,mix)=desulfs[0],natives[0],mixes[0]
-    if (d<1 or (n,m)!=(d+1,d+2)
+    # D18's own graph may place bounded passive REST/ANALYSIS/MANUAL
+    # visits between the two ORIGINAL electrical owners. A stage's name
+    # or adjacency alone is never permission to re-energize: the actual
+    # completed D18 visit chain and every physical R18 OFF must be checked.
+    passive=stages[d+1:n] if d<n else ()
+    if (d<1 or n<=d or m!=n+1
             or stages[0].get("operation")!="diagnostics"
             or any(s.get("operation") in (
                 "step","main","finish","capacity","bw_discharge")
                 for s in stages)
+            or any(s.get("operation") not in ("rest","analysis","manual")
+                   for s in passive)
             or any(s.get("max_visits")!=1 or s.get("completion") is not None
                    for s in (desulf,native,mix))
-            or desulf.get("transitions")!=[{"to":native["id"]}]
             or native.get("transitions")!=[{"to":mix["id"]}]):
+        return None
+    chain=stages[d:n+1]
+    if any(not isinstance(before.get("transitions"),list)
+           or not any(edge.get("to")==after["id"]
+                      for edge in before["transitions"])
+           for before,after in zip(chain,chain[1:])):
         return None
     desulf_method=desulf.get("method_profile")
     mix_method=mix.get("method_profile")
@@ -81,28 +93,79 @@ def combined_scope(program):
 
 
 def positive_desulf_before_native(program,history,*,current_stage):
+    """The actual D18 path, not a stage name, proves this energy handoff.
+
+    The previously reviewed DESULF must physically settle/retire. Every
+    intermediate stage is passive and must itself be completed through
+    the ORIGINAL D18 cursor under a qualified local observation; repeating
+    or conditionally routed visits remain bounded by original D18 max_visits.
+    """
     trio=reviewed_desulf_mix_program(program)
     if (trio is None or current_stage!=trio[1]["id"]
             or not isinstance(history,(tuple,list)) or not history):
         return False
-    last=history[-1]
-    if (not isinstance(last,Mapping)
-            or last.get("stage")!=trio[0]["id"]
-            or last.get("next_stage")!=trio[1]["id"]
-            or last.get("visit")!=1
-            or last.get("outcome")!="COMPLETED"
-            or not isinstance(last.get("verified_off_reference"),str)
-            or not last["verified_off_reference"].startswith(
+    events=list(history)
+    start=next((i for i in range(len(events)-1,-1,-1)
+                if isinstance(events[i],Mapping)
+                and events[i].get("stage")==trio[0]["id"]),None)
+    if start is None:
+        return False
+    first=events[start]
+    if (first.get("visit")!=1
+            or first.get("outcome")!="COMPLETED"
+            or not isinstance(first.get("verified_off_reference"),str)
+            or not first["verified_off_reference"].startswith(
                 "execution-port-off:")):
         return False
-    observed=last.get("observed")
+    observed=first.get("observed")
     result=observed.get("model_desulf") if isinstance(observed,Mapping) else None
-    return (isinstance(result,Mapping)
-            and isinstance(result.get("budget_retirement_reference"),str)
-            and bool(result["budget_retirement_reference"])
-            and isinstance(result.get("completed_phases"),list)
-            and bool(result["completed_phases"])
-            and result.get("chemical_effect_qualified") is False)
+    if (not isinstance(result,Mapping)
+            or not isinstance(result.get("budget_retirement_reference"),str)
+            or not result["budget_retirement_reference"]
+            or not isinstance(result.get("completed_phases"),list)
+            or not result["completed_phases"]
+            or result.get("chemical_effect_qualified") is not False):
+        return False
+
+    stages=program["stages"]
+    d=next(i for i,s in enumerate(stages) if s["id"]==trio[0]["id"])
+    n=next(i for i,s in enumerate(stages) if s["id"]==trio[1]["id"])
+    passive=stages[d+1:n]
+    tail=events[start+1:]
+    if bool(tail)!=bool(passive):
+        return False
+    previous=first
+    position=0
+    visits={}
+    for event in tail:
+        if not isinstance(event,Mapping):
+            return False
+        stage_id=event.get("stage")
+        if (position+1<len(passive)
+                and stage_id==passive[position+1]["id"]):
+            position+=1
+        if stage_id!=passive[position]["id"]:
+            return False
+        method=passive[position]
+        previous_visit=visits.get(stage_id,0)
+        visit=event.get("visit")
+        source=(event.get("observed") or {}).get("last_qualified_measurement")
+        if (previous.get("next_stage")!=stage_id
+                or event.get("outcome") not in (
+                    "COMPLETED","GOAL_REACHED","PLANNED_DOSE")
+                or type(visit) is not int
+                or visit!=previous_visit+1
+                or visit>method["max_visits"]
+                or not isinstance(source,Mapping)
+                or source.get("quality")!="qualified"
+                or source.get("stage")!=stage_id
+                or source.get("visit")!=visit
+                or source.get("source") not in ("native_rd","operator")):
+            return False
+        visits[stage_id]=visit
+        previous=event
+    return (previous.get("next_stage")==trio[1]["id"]
+            and (not passive or position==len(passive)-1))
 
 
 def combined_scope_runtime(host,review,selected=None):
