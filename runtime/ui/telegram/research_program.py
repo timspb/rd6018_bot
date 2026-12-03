@@ -91,12 +91,21 @@ def format_research_program_status(view:ResearchProgramStatus|None)->str:
             "STOP_METHOD_AND_REVIEW":"Не повторять этот метод; проверить ухудшение",
             "ASSESS_OPERATIONAL_FUNCTION":"Проверить функцию для конкретного применения",
             "REVIEW_UNPRODUCTIVE_METHOD":"Проверить результативность метода без нового цикла",
+            "USE_FOR_REVIEWED_FUNCTION":"Независимо подтверждена функция для заявленного применения",
         }
         lines.append("<b>Итог обслуживания</b>")
         lines.append(escape(actions.get(
             result.get("recommended_next_action"),
             "Требуется отдельная оценка следующего действия")))
-        lines.append("Пригодность: НЕ УСТАНОВЛЕНА")
+        if result.get("operational_function_supported") is True:
+            lines.append(
+                "Функциональная пригодность для проверенного применения: "
+                "ПОДТВЕРЖДЕНА независимым обзором.")
+            lines.append(
+                "Это не подтверждает текущий Output OFF, SOC "
+                "или химическую причину улучшения.")
+        else:
+            lines.append("Пригодность: НЕ УСТАНОВЛЕНА")
         if result.get("requires_model_recharge_before_return") is True:
             lines.append(
                 "После контрольного разряда повторный модельный заряд "

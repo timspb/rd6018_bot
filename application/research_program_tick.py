@@ -878,9 +878,21 @@ async def run_existing_research_tick(
     service_disposition=None
     if completed and operation=="disposition":
         from application.research_service_disposition import disposition_from_original_history
+        from application.research_service_functional_outcome import (
+            independent_d11_function,
+        )
+        from battery_registry import latest_service_review
         try:
+            current_review=await latest_service_review(program["battery_id"])
+        except Exception:
+            # Optional independent FUNCTION review cannot become a new
+            # availability gate on the already physically completed method.
+            current_review=None
+        try:
+            evidence=independent_d11_function(program,cursor,current_review)
             service_disposition=disposition_from_original_history(
-                program=program,cursor=cursor,off_proven=off)
+                program=program,cursor=cursor,off_proven=off,
+                independent_function=evidence)
         except (ValueError,TypeError,KeyError):
             return await _halt(host,port,"original_D11_service_disposition_unqualified",
                                observed_output_on=output_is_on)
