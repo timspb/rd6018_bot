@@ -81,11 +81,14 @@ class D01OriginalD18Practical(IsolatedAsyncioTestCase):
         evidence=ServiceReviewEvidence(
             function=function,history_kind=history_kind,
             dangerous_defect=danger,
-            defect_reference="independent:physical-inspection" if danger else "",
+            defect_reference="independent:physical-inspection",
             function_reference=fn_ref,
             ordinary_charge_needed=needed,
             charge_need_reference="independent:charge-need" if needed is not None else "",
-            history_reference=history_ref)
+            history_reference=(
+                history_ref or
+                "independent:ordinary-charge-protocol" if
+                history_kind!="unknown" else ""),
         return await record_service_review(
             self.battery.battery_id,intent=ChargeIntent.NORMAL,
             recipe_scope="default",reviewed_at=500.,evidence=evidence)
@@ -140,7 +143,7 @@ class D01OriginalD18Practical(IsolatedAsyncioTestCase):
         self.assertIsNone(compare_passive_rd_d01(previous,gen).delta_v)
         import runtime.charge.evidence.passive_rd_d01 as provenance
         with patch.object(provenance,"_PROCESS_EPOCH","synthetic-new-process"):
-            changed=(await self.sample(stamp=300.,wall=102000.))
+            changed=(await self.sample(stamp=300.,wall=102000.,gen=3))
         self.assertEqual(changed.comparison.status,
                          "PROCESS_CLOCK_EPOCH_CHANGED")
         self.assertIsNone(changed.comparison.elapsed_s)
