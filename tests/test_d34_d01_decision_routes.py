@@ -256,8 +256,11 @@ class D01OriginalD18Practical(IsolatedAsyncioTestCase):
         install_start_recipe_selection_routes(
             self.app,pending_start=selected,acknowledge=ack,
             answer=answer,preview_keyboard=lambda cb:cb)
+        from runtime.ui.telegram.d01_context import d01_battery_token
         call=SimpleNamespace(
-            data="v2_d01_observe",from_user=SimpleNamespace(id=7))
+            data="v2_d01_begin:"+d01_battery_token(
+                self.battery.battery_id),
+            from_user=SimpleNamespace(id=7))
         self.source.live=native_rd(stamp=time.monotonic())
         handler=self.app.router.handlers["pick_research_program_handler"]
         await handler(call)
