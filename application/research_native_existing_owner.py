@@ -110,12 +110,19 @@ async def begin_original_native_stage(
         ChargeContext(identity=battery,intent=host._v2_intent,
                       condition=host._v2_condition_before),
         expert_high_voltage=False)
+    from application.research_native_reentry import initialize_original_recharge
+    initialize_original_recharge(host,stage,program,now_s=now_s,ah=ah)
+    # Bind the actual immutable recipe BEFORE choosing its original targets.
+    host._native_recipe_session_selection=selected
     requested_v,requested_i,_=_select_initial_auto_target(
         None,battery_v=snapshot.battery_voltage_v,
         temp_ext=snapshot.temp_ext_c,ah_now=ah,
         controller=host,now_s=now_s)
+    guard=getattr(host,"_main_current_guard",None)
     if (requested_v>envelope.main_voltage_ceiling_v
             or requested_i<=0
+            or (guard is not None and host.current_stage==host.STAGE_MAIN
+                and requested_i>guard.hardware_limit_a)
             or abs(host._research_cap_current(requested_i)-requested_i)>1e-6
             or ("current_a" in stage["limits"]
                 and requested_i>stage["limits"]["current_a"])
@@ -128,6 +135,7 @@ async def begin_original_native_stage(
         mode="RESEARCH_NATIVE")
     if identity.session_id!=host._v2_trace_session_id:
         raise ValueError("original Native START session mismatch")
+    identity.trace_id=f"{identity.trace_id}:{stage['id']}:{host._research_stage_key[2]}"
     command=build_start_execution_intent(
         voltage_v=requested_v,current_a=requested_i,
         mode="RESEARCH_NATIVE",identity=identity,
@@ -139,6 +147,12 @@ async def begin_original_native_stage(
         "stage_id":stage["id"],"visit":host._research_stage_key[2],
         "command":key}
     host._save_session(voltage,current,ah)
+    from runtime.charge.persistence import read_canonical_session,SESSION_FILE
+    from application.research_program_checkpoint import SESSION_KEY
+    recorded=read_canonical_session(SESSION_FILE) or {}
+    if (recorded.get(SESSION_KEY,{}).get("pending_native_enable_command")
+            !=host._research_native_enable_pending):
+        raise RuntimeError("original Native ON intent not durably recorded")
     # This is the SAME verified single ExecutionPort.enable used by
     # ordinary START, but under a previously accepted D18 composite START.
     verified=await port.enable(
@@ -152,8 +166,20 @@ async def begin_original_native_stage(
         stage_id=stage["id"],visit=host._research_stage_key[2],
         program_id=program["id"],revision=program["version"],
         started_wall_s=now_s)
+    pending=host._research_native_enable_pending
     host._research_native_enable_pending=None
-    host._save_session(voltage,current,ah)
+    try:
+        host._save_session(voltage,current,ah)
+        recorded=read_canonical_session(SESSION_FILE) or {}
+        checkpoint=recorded.get(SESSION_KEY,{})
+        if (checkpoint.get("session_id")!=identity.session_id
+                or checkpoint.get("current_stage")!=stage["id"]
+                or checkpoint.get("pending_native_enable_command","missing") is not None
+                or recorded.get("native_recipe_selection_v1")!=selected.to_document()):
+            raise RuntimeError("original Native ON ACK not durably recorded")
+    except BaseException:
+        host._research_native_enable_pending=pending
+        raise
     return host._research_native_stage_binding
 
 
@@ -165,6 +191,8 @@ def original_native_terminal_off(host,*,path,native_off:bool,now_s:float):
         return None
     from runtime.charge.persistence import read_canonical_session
     recorded=read_canonical_session(Path(path))
+    if recorded is None:
+        return None
     receipt=recorded.get(RECEIPT_KEY)
     if (recorded.get("v2_trace_session_id")!=binding.session_id
             or recorded.get("v2_battery_id")!=host._v2_battery_id

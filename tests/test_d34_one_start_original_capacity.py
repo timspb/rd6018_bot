@@ -197,7 +197,7 @@ class OriginalCapacitySingleStart(IsolatedAsyncioTestCase):
         self.assertEqual(self.paired.actions.count("BW_ON"),1)
         self.assertEqual(self.paired.actions.count("BW_OFF"),1)
 
-    async def test_main_only_original_model_projection_and_native_off_prepare_capacity(self):
+    async def begin_main_only_capacity(self,*,recharge=False,guarded=False):
         from battery_registry import record_service_review,latest_service_review
         from pb_domain import ChargeIntent
         from runtime.charge.evidence.manufacturer_finish_review import FinishRequirement
@@ -218,6 +218,12 @@ class OriginalCapacitySingleStart(IsolatedAsyncioTestCase):
                     requirement=FinishRequirement.MAIN_ONLY,program=None)))
         doc=program_document(3)
         doc["stages"].pop(2)
+        if recharge:
+            from copy import deepcopy
+            final_charge=deepcopy(doc["stages"][1])
+            final_charge["id"]="final_recharge"
+            doc["stages"].insert(-1,final_charge)
+            doc["limits"]["max_total_s"]=14400.
         self.research.save(doc)
         self.pending.research_program_version=3
         self.app._research_capacity_sources=CapacityPreparationSources(
@@ -230,6 +236,24 @@ class OriginalCapacitySingleStart(IsolatedAsyncioTestCase):
         await self.finish_tick(100.,output=False)
         await self.finish_tick(101.,output=False)
         from unittest.mock import patch
+        if guarded:
+            from runtime.charge.strategy.main_current_guard import MainCurrentGuard
+            from charge_controller import ManagedChargeController
+            from types import MethodType
+            # The generic START fixture overrides _main_target. Exercise the
+            # actual production target implementation for this guarded case.
+            host._main_target=MethodType(ManagedChargeController._main_target,host)
+            guard=MainCurrentGuard.start(
+                session_id=host._v2_trace_session_id,battery_id=host._v2_battery_id,
+                segment_id=host._v2_trace_session_id+":MAIN",capacity_ah=70.,
+                recipe_initial_current_a=7.,now_s=102.)
+            # Virtual acknowledged prior ratchet, not real hardware evidence.
+            host._main_current_guard=replace(guard,hardware_limit_a=3.,
+                last_output_on=True,last_stage_main=True,proposal_sequence=1)
+            host._device_set_voltage=14.8
+            host._device_set_current=3.
+            with patch("runtime.charge.session_document_projection.time.time",return_value=self.wall_base+102.):
+                host._save_session(14.8,.5,.01)
         with patch("runtime.charge.session_document_projection.time.time",
                    return_value=self.wall_base+120.):
             complete_normal_charge(host,actions={},now=self.wall_base+120.,
@@ -249,3 +273,7 @@ class OriginalCapacitySingleStart(IsolatedAsyncioTestCase):
         self.assertEqual(host._research_sequence_cursor.pending_capacity_charge.physical_off_reference,
                          "execution-port-off:virtual-main-only")
         self.assertEqual(self.paired.actions,[])
+        return host
+
+    async def test_main_only_original_model_projection_and_native_off_prepare_capacity(self):
+        await self.begin_main_only_capacity()

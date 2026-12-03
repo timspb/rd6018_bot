@@ -959,8 +959,10 @@ async def data_logger() -> None:
                     from application.research_native_existing_owner import (
                         original_main_guard_owns_current_stage,
                     )
-                    outcome = (None if not original_main_guard_owns_current_stage(
-                        charge_controller) else await run_main_guard_cycle(
+                    guard_owns_stage=original_main_guard_owns_current_stage(charge_controller)
+                    if not guard_owns_stage:
+                        _main_guard_shadow.invalidate_evidence(now_s=time.monotonic())
+                    outcome = (None if not guard_owns_stage else await run_main_guard_cycle(
                             app=sys.modules[__name__],
                             port=_runtime_execution_port(),
                             controller=charge_controller,

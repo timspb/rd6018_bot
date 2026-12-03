@@ -1,0 +1,150 @@
+"""Re-enter the original Native NORMAL owner after a completed load.
+
+The D18 cursor and canonical session identity remain the same. No second
+START, controller, lease, or independent hardware operation is introduced.
+"""
+from __future__ import annotations
+
+from runtime.discharge.cdc_interlock import InterlockFacts,OutputState,ChargePath
+
+
+def normal_recharge_stage(program):
+    stages=program["stages"]
+    natives=[s for s in stages if s["operation"]=="native"]
+    if len(natives)<2:
+        return None
+    if len(natives)!=2 or any(s["operation"] in
+            ("step","main","finish","mix","desulf") for s in stages):
+        raise ValueError("Native model stage requires supported whole NORMAL owner sequence")
+    first,last=natives
+    i,j=stages.index(first),stages.index(last)
+    if (j<=i+1 or first["recipe"]!=last["recipe"]
+            or any(s["max_visits"]!=1 for s in natives)
+            or not any(s["operation"]=="capacity" for s in stages[i+1:j])
+            or last.get("completion") is not None):
+        raise ValueError("Native recharge requires distinct complete model visits")
+    # No bypass from diagnosis or branch around the measured load. A separate
+    # explicit named recharge stage is the final electrical operation.
+    predecessors=[s for s in stages for edge in s["transitions"]
+                  if edge["to"]==last["id"]]
+    if (len(predecessors)!=1 or predecessors[0]["operation"]!="capacity"
+            or predecessors[0]["transitions"]!=[{"to":last["id"]}]
+            or any(s["operation"] in ("capacity","bw_discharge")
+                   for s in stages[j+1:])):
+        raise ValueError("Native recharge must follow the qualified CAPACITY terminal")
+    return last
+
+
+async def prepare_original_charge_path(host,port):
+    """The original paired owner moves contacts but does not enable RD."""
+    from application.research_discharge_handoff import requires_paired_owner
+    if not requires_paired_owner(host):
+        return True
+    owner=getattr(host,"_research_discharge_owner",None)
+    if (getattr(owner,"port",None) is not port
+            or getattr(owner,"physical_acceptance_proven",False) is not True
+            or not callable(getattr(owner,"prepare_charge_path",None))):
+        raise ValueError("original paired charge path unavailable")
+    facts=await owner.prepare_charge_path()
+    return (isinstance(facts,InterlockFacts)
+            and facts.rd is OutputState.OFF and facts.bw is OutputState.OFF
+            and facts.path is ChargePath.CLOSED and facts.charge_path_ready is True
+            and facts.fresh is True and facts.safety_ok is True and facts.admitted is True)
+
+
+async def original_charge_path_still_ready(host,port,*,output_is_on):
+    """Observe the already selected charge path while the original owner runs."""
+    from application.research_discharge_handoff import requires_paired_owner
+    if not requires_paired_owner(host):
+        return True
+    owner=getattr(host,"_research_discharge_owner",None)
+    if (getattr(owner,"port",None) is not port
+            or getattr(owner,"physical_acceptance_proven",False) is not True
+            or not callable(getattr(owner,"read_charge_path",None))):
+        return False
+    facts=await owner.read_charge_path()
+    return (isinstance(facts,InterlockFacts)
+            and type(output_is_on) is bool
+            and facts.rd is (OutputState.ON if output_is_on else OutputState.OFF)
+            and facts.bw is OutputState.OFF
+            and facts.path is ChargePath.CLOSED and facts.charge_path_ready is True
+            and facts.fresh is True and facts.safety_ok is True and facts.admitted is True)
+
+
+def retain_original_main_guard_after_terminal(host,*,now_monotonic):
+    guard=getattr(host,"_main_current_guard",None)
+    if guard is None:
+        return
+    if guard.pending is not None or guard.fault is not None:
+        raise ValueError("original MAIN guard unresolved at terminal OFF")
+    kept,_=guard.observe(now_s=now_monotonic,output_on=False,
+                        measured_current_a=None,fresh=True,stage="OTHER",
+                        battery_id=host._v2_battery_id)
+    if (kept.fault is not None or kept.pending is not None
+            or kept.hardware_limit_a!=guard.hardware_limit_a):
+        raise ValueError("original MAIN guard cannot retain resolved ceiling")
+    host._main_current_guard=kept
+
+
+def initialize_original_recharge(host,stage,program,*,now_s,ah):
+    """New local charging visit, not a new outer session or reset of protection."""
+    recharge=normal_recharge_stage(program)
+    if recharge is None or stage["id"]!=recharge["id"]:
+        return
+    cursor=host._research_sequence_cursor
+    if (not cursor.research_stage_history
+            or cursor.pending_capacity_charge is not None
+            or cursor.pending_capacity_rest is not None
+            or getattr(host,"_research_native_stage_binding",None) is not None
+            or getattr(host,"_research_native_enable_pending",None) is not None
+            or host.current_stage!=host.STAGE_PREP):
+        raise ValueError("original recharge requires retired preceding visit")
+    prior=cursor.research_stage_history[-1]
+    result=(prior.get("observed") or {}).get("discharge") or {}
+    if (prior.get("next_stage")!=stage["id"]
+            or prior.get("discharge_session") not in cursor.completed_discharge_sessions
+            or result.get("finalized_result")!="FULL_PROTOCOL_RESULT"
+            or result.get("off_proven") is not True):
+        raise ValueError("original recharge requires actual qualified load OFF")
+    from runtime.charge.persistence import read_canonical_session,SESSION_FILE
+    from application.research_program_checkpoint import SESSION_KEY
+    durable=read_canonical_session(SESSION_FILE) or {}
+    checkpoint=durable.get(SESSION_KEY,{})
+    if (checkpoint.get("session_id")!=host._v2_trace_session_id
+            or checkpoint.get("current_stage")!=stage["id"]
+            or checkpoint.get("stage_results")!=list(cursor.research_stage_history)
+            or checkpoint.get("halted") is not False):
+        raise ValueError("original recharge preceding visit not durably retired")
+    guard=getattr(host,"_main_current_guard",None)
+    from runtime.charge.strategy.main_guard_session import GUARD_KEY,read_guard
+    record=durable.get(GUARD_KEY)
+    if (guard is None)!=(record is None):
+        raise ValueError("original MAIN guard missing before recharge")
+    if guard is not None:
+        # Retain the same resolved ratchet. No upward reset or pending-ACK
+        # retirement is inferred from a new stage name.
+        _,revision=read_guard(durable,session_id=host._v2_trace_session_id,
+                              battery_id=host._v2_battery_id,now_s=now_s)
+        if (guard.pending is not None or guard.fault is not None
+                or record["snapshot"]!=guard.snapshot()
+                or revision!=host._main_current_guard_revision):
+            raise ValueError("original MAIN guard unresolved before recharge")
+    from runtime.charge.lifecycle import initialize_session
+    previous_review=getattr(host,"_service_review_binding",None)
+    initialize_session(host,host.battery_type,host.ah_capacity,host.STAGE_PREP,
+                       now_s=now_s,clear_session=False)
+    host._service_review_binding=previous_review
+    host._start_ah=host._stage_start_ah=float(ah)
+    host._recovery_safe_wait=None
+    host._final_safe_wait=None
+    host._initialize_shadow_session(started_at=now_s)
+    if hasattr(host,"_v2_cooling_pause"):
+        from application.production_session_extensions import initialize_production_session_state
+        initialize_production_session_state(host)
+    host._research_capacity_main_endpoint=None
+    host._research_capacity_full_charge=None
+    host._research_native_terminal_off=None
+    host._research_capacity_finish_binding=None
+    host._device_set_voltage=None
+    host._device_set_current=None
+    host.last_update_time=now_s

@@ -115,10 +115,21 @@ async def qualify_original_model_charge(host,terminal):
         if evidence is None:
             return None
         endpoint,sid,stamp=evidence
-        return await qualify_main_only_full_charge(
+        native=host._research_native_stage_binding
+        if not native.started_wall_s<=stamp<=terminal["observed_at_s"]:
+            return None
+        result=await qualify_main_only_full_charge(
             battery=review.identity,terminal_session=recorded,current_review=review,
             endpoint=endpoint,endpoint_trace_session_id=sid,endpoint_observed_at_s=stamp,
             independent_model_review=binding.sources.independent_model_review)
+        if result is None:
+            return None
+        for event in host._research_sequence_cursor.research_stage_history:
+            previous=(event.get("observed") or {}).get("full_charge_preparation")
+            if previous and (previous["physical_off_reference"]==result.physical_off_reference
+                    or previous["completed_at_s"]>=result.completed_at_s):
+                return None
+        return result
     from application.separate_finish_charge_completion import qualify_separate_finish_full_charge
     finish=getattr(host,"_research_capacity_finish_binding",None)
     result=getattr(host,"_research_finish_completion",None)
@@ -193,8 +204,7 @@ def capture_original_main_endpoint(host,result,*,timestamp_s):
     native=getattr(host,"_research_native_stage_binding",None)
     if (native is None or native.session_id!=host._v2_trace_session_id
             or cursor.halted or cursor.position>=len(cursor.plan.steps)
-            or cursor.plan.steps[cursor.position].reference!=binding.charge_stage_id
-            or native.stage_id!=binding.charge_stage_id):
+            or cursor.plan.steps[cursor.position].reference!=native.stage_id):
         return
     host._research_capacity_main_endpoint=(
         (result,host._v2_trace_session_id,timestamp_s)

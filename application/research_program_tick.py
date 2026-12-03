@@ -98,11 +98,11 @@ async def _halt(host,port,reason,*,observed_output_on,requires_off=True):
     """Fail closed without completing a scientific goal or enabling next stage."""
     from dataclasses import replace
     if requires_off:
-        cursor=host._research_sequence_cursor
-        paired_active=(cursor.position<len(cursor.plan.steps)
-                       and cursor.plan.steps[cursor.position].program is not None)
+        from application.research_discharge_handoff import (
+            requires_paired_owner,stop_original_paired_owner,
+        )
+        paired_active=requires_paired_owner(host)
         if paired_active:
-            from application.research_discharge_handoff import stop_original_paired_owner
             try:
                 paired_off=await stop_original_paired_owner(
                     getattr(host,"_research_discharge_owner",None),port)
@@ -580,6 +580,9 @@ async def run_existing_research_tick(
                 return await _halt(host,port,"Native_first_SET_requires_fresh_OFF",
                                    observed_output_on=output_is_on)
             try:
+                from application.research_native_reentry import prepare_original_charge_path
+                if not await prepare_original_charge_path(host,port):
+                    return {"log_event":"RESEARCH_PAIRED_CHARGE_PATH_PENDING"}
                 await begin_original_native_stage(
                     host,stage=stage,program=program,port=port,
                     native_live=native_live,voltage=voltage,current=current,
@@ -594,6 +597,15 @@ async def run_existing_research_tick(
         if (binding.session_id!=host._v2_trace_session_id
                 or binding.stage_id!=stage["id"] or binding.visit!=visit):
             return await _halt(host,port,"original_Native_stage_binding_changed",
+                               observed_output_on=output_is_on)
+        from application.research_native_reentry import original_charge_path_still_ready
+        try:
+            path_ready=await original_charge_path_still_ready(
+                host,port,output_is_on=output_is_on)
+        except Exception:
+            path_ready=False
+        if not path_ready:
+            return await _halt(host,port,"original_paired_charge_path_lost",
                                observed_output_on=output_is_on)
         from application.research_mix_existing_owner import (
             reviewed_mix_pair,original_mix_terminal_off,
@@ -647,6 +659,11 @@ async def run_existing_research_tick(
                         "original_model_FINISH_terminal_session_changed",
                         observed_output_on=output_is_on)
             host._research_native_terminal_off=terminal
+            from application.research_native_reentry import retain_original_main_guard_after_terminal
+            try:
+                retain_original_main_guard_after_terminal(host,now_monotonic=now)
+            except ValueError as exc:
+                return await _halt(host,port,str(exc),observed_output_on=output_is_on)
             if getattr(host,"_research_capacity_binding",None) is not None:
                 from application.research_capacity_preparation import qualify_original_model_charge
                 try:
@@ -786,7 +803,8 @@ async def run_existing_research_tick(
     full_charge=None
     rest_review=None
     if completed and capacity_binding is not None:
-        if stage["id"]==capacity_binding.charge_stage_id:
+        if (stage["id"]==capacity_binding.charge_stage_id
+                or operation=="native" and getattr(host,"_research_model_finish_plan",None) is None):
             full_charge=getattr(host,"_research_capacity_full_charge",None)
         elif stage["id"]==capacity_binding.rest_stage_id:
             from application.research_capacity_preparation import qualify_original_capacity_rest
@@ -879,7 +897,12 @@ async def run_existing_research_tick(
                 if operation in ("step","desulf") else None),
             "discharge":(
                 {**paired_tick.metadata(),
-                 "finalized_result":paired_terminal.finalized_result().value}
+                 "finalized_result":paired_terminal.finalized_result().value,
+                 "off_proven":True,
+                 "rd_off_reference":paired_terminal.rd_off_reference,
+                 "bw_off_reference":paired_terminal.bw_off_reference,
+                 "physical_load_off_reference":paired_terminal.physical_load_off_reference,
+                 "through_off_exposure_reference":paired_terminal.through_off_exposure_reference}
                 if paired_terminal is not None else None),
             "native_model_terminal":(
                 dict(host._research_native_terminal_off)

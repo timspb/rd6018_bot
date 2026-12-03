@@ -90,9 +90,15 @@ def active_paired_research_stage(host):
             and cursor.plan.steps[cursor.position].program is not None)
 
 
+def requires_paired_owner(host):
+    cursor=getattr(host,"_research_sequence_cursor",None)
+    return (cursor is not None
+            and any(step.program is not None for step in cursor.plan.steps))
+
+
 async def stop_paired_before_operator_retirement(host,port)->bool:
     """Called under the original STOP lock; no additional physical owner."""
-    if not active_paired_research_stage(host):
+    if not requires_paired_owner(host):
         return True
     from dataclasses import replace
     host._research_sequence_cursor=replace(host._research_sequence_cursor,halted=True)
@@ -105,4 +111,4 @@ async def stop_paired_before_operator_retirement(host,port)->bool:
 
 __all__=["D18PairedTerminal","validate_original_paired_terminal",
          "stop_original_paired_owner","active_paired_research_stage",
-         "stop_paired_before_operator_retirement"]
+         "requires_paired_owner","stop_paired_before_operator_retirement"]

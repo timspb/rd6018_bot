@@ -33,7 +33,7 @@ async def advance_paired_existing_owner(
     interpreted here as proof of physical actuation. The next invocation
     needs independent refreshed facts and rechecks every interlock.
     """
-    if (goal not in ("CHARGE","DISCHARGE","REST","STOP")
+    if (goal not in ("CHARGE","CHARGE_PREPARE","DISCHARGE","REST","STOP")
             or not callable(read_facts) or not callable(dispatch)
             or not callable(pending_switch)):
         raise ValueError("existing_guarded_operation_inputs_invalid")
@@ -43,7 +43,9 @@ async def advance_paired_existing_owner(
 
     async def once() -> Request:
         facts=await read_facts()
-        request=propose_next(goal,facts)
+        request=propose_next("CHARGE" if goal=="CHARGE_PREPARE" else goal,facts)
+        if goal=="CHARGE_PREPARE" and request is Request.RD_ON:
+            return Request.HOLD  # the original Native owner enables RD
         # A previous switch command is not yet a physical contact witness.
         # Prevent repeated/reverse switch writes and all subsequent ON until
         # the owner's independent XH observation has retired that command.
