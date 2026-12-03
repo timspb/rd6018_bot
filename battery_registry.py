@@ -549,8 +549,18 @@ async def record_service_review(
     return review_id
 
 
-async def latest_service_review(battery_id: str, *, db=None) -> Optional[StoredServiceReview]:
-    """Read current registry and latest assessment in the same SQL snapshot."""
+async def latest_service_review(battery_id: str, *, db=None,
+                                intent: ChargeIntent | None = None,
+                                recipe_scope: str | None = None) -> Optional[StoredServiceReview]:
+    """Read current registry and latest matching immutable method assessment.
+
+    Omitting intent/scope preserves the established standalone LATEST review.
+    A composed D18 programme instead selects the newest independently
+    reviewed *method identity* while keeping every original review unchanged.
+    Different methods do not supersede each other; a later revision of the
+    SAME intent/scope does supersede its preceding approval. This is a read
+    of the original append-only registry, never a new service-review writer.
+    """
     if db is None:
         db = await get_db()
     # Transaction callers may use a dedicated connection to the same DB.
@@ -558,13 +568,27 @@ async def latest_service_review(battery_id: str, *, db=None) -> Optional[StoredS
     if db.row_factory is None:
         import aiosqlite
         db.row_factory = aiosqlite.Row
-    async with db.execute(
-        """SELECT b.*, r.id AS review_id, r.reviewed_at, r.battery_snapshot,
-                  r.intent AS review_intent, r.recipe_scope, r.evidence_json
-           FROM batteries b JOIN battery_service_reviews r ON r.id = (
-               SELECT MAX(id) FROM battery_service_reviews WHERE battery_id = b.battery_id)
-           WHERE b.battery_id = ?""", (battery_id,),
-    ) as cursor:
+    if intent is not None and not isinstance(intent,ChargeIntent):
+        raise ValueError("service method intent must be typed")
+    if recipe_scope is not None and (
+            not isinstance(recipe_scope,str) or not recipe_scope.strip()):
+        raise ValueError("service method scope must be nonempty")
+    where="battery_id = b.battery_id"
+    params=[]
+    if intent is not None:
+        where+=" AND intent = ?"
+        params.append(intent.value)
+    if recipe_scope is not None:
+        where+=" AND recipe_scope = ?"
+        params.append(recipe_scope)
+    sql=(
+        "SELECT b.*, r.id AS review_id, r.reviewed_at, r.battery_snapshot, "
+        "r.intent AS review_intent, r.recipe_scope, r.evidence_json "
+        "FROM batteries b JOIN battery_service_reviews r ON r.id = "
+        f"(SELECT MAX(id) FROM battery_service_reviews WHERE {where}) "
+        "WHERE b.battery_id = ?"
+    )
+    async with db.execute(sql,(*params,battery_id)) as cursor:
         row = await cursor.fetchone()
     if row is None:
         return None

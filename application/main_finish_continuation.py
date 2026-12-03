@@ -124,6 +124,7 @@ async def prepare_start_main_finish(
     *,port,app,pending,started_at_s,trace_session_id,
     safety_context,voltage_ceiling_v,
     selected_recipe,selected_native,
+    method_review_id: int | None = None,
 ) -> ModelFinishContinuation | None:
     """Optional preflight inside the already serialized START transaction.
 
@@ -141,8 +142,13 @@ async def prepare_start_main_finish(
             or selected_recipe is not None or selected_native is not None
             or getattr(pending,"intent",None) is not ChargeIntent.NORMAL):
         return None
-    record=await latest_service_review(pending.battery_id)
-    if (record is None or record.current is not True
+    record=await latest_service_review(
+        pending.battery_id,
+        intent=ChargeIntent.NORMAL if method_review_id is not None else None,
+        recipe_scope="default" if method_review_id is not None else None)
+    if (record is None
+            or (method_review_id is not None and record.review_id!=method_review_id)
+            or record.current is not True
             or record.intent is not ChargeIntent.NORMAL
             or record.recipe_scope!="default"
             or record.reviewed_at>started_at_s

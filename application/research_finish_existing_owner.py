@@ -100,6 +100,11 @@ async def preflight_original_research_finish(
     from pb_domain import ChargeIntent
     if pending.intent is not ChargeIntent.NORMAL:
         raise ValueError("manufacturer FINISH requires original NORMAL intent")
+    methods=getattr(candidate,"_research_method_reviews",None)
+    owner_method=next((m for m in methods if m.stage_id==native["id"]),
+                      None) if methods is not None else None
+    if methods is not None and owner_method is None:
+        raise ValueError("manufacturer NORMAL method independent review missing")
     plan=await prepare_start_main_finish(
         port=port,app=app,pending=pending,
         started_at_s=started_at_s,
@@ -109,6 +114,7 @@ async def preflight_original_research_finish(
             verification_state="REQUIRED",limits_reference="recipe_envelope"),
         voltage_ceiling_v=voltage_ceiling_v,
         selected_recipe=None,selected_native=None,
+        method_review_id=owner_method.review_id if owner_method else None,
     )
     if plan is None:
         raise ValueError(

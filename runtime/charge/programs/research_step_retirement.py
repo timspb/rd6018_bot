@@ -38,7 +38,12 @@ def original_model_finish_step_retired(document,previous):
             or snap.get("pending_off_command") is not None
             or snap.get("pending_native_enable_command") is not None
             or snap.get("program_snapshot")!=prior_snap.get("program_snapshot")
-            or snap.get("stage_results")!=prior_snap.get("stage_results")):
+            or not (
+                snap.get("stage_results")==prior_snap.get("stage_results")
+                or (isinstance(snap.get("stage_results"),list)
+                    and isinstance(prior_snap.get("stage_results"),list)
+                    and len(snap["stage_results"])==len(prior_snap["stage_results"])+1
+                    and snap["stage_results"][:-1]==prior_snap["stage_results"]))):
         return False
     program=snap.get("program_snapshot")
     history=snap.get("stage_results")
@@ -53,10 +58,29 @@ def original_model_finish_step_retired(document,previous):
     current=next((x for x in stages if isinstance(x,Mapping) and
                   x.get("id")==current_id),None)
     from runtime.charge.programs.research_postload_step import original_capacity_step_boundary
-    if (not isinstance(current,Mapping) or current.get("operation")!="native"
-            or original_capacity_step_boundary(
+    if not isinstance(current,Mapping):
+        return False
+    if current.get("operation")=="desulf":
+        prior=history[-1]
+        previous_stage=next((x for x in stages
+                             if x.get("id")==prior.get("stage")),None)
+        if (previous_stage is None
+                or previous_stage.get("operation")!="finish"
+                or prior.get("next_stage")!=current_id
+                or not any(edge.get("to")==current_id
+                           for edge in previous_stage.get("transitions",()))):
+            return False
+    elif current.get("operation")=="native":
+        from runtime.charge.programs.research_postdesulf_main import (
+            original_desulf_main_boundary,
+        )
+        if (original_capacity_step_boundary(
                 program,history,sessions,current_id,session_id=sid)
-                is None):
+                is None and original_desulf_main_boundary(
+                    program,history,current_id,session_id=sid,
+                    method_reviews=snap.get("method_reviews_v1")) is None):
+            return False
+    else:
         return False
     # Most recent original manufacturer FINISH must have actually completed,
     # cleared its own edge-watchdog, and produced three distinct native OFFs.

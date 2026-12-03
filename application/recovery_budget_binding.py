@@ -65,7 +65,10 @@ async def check_budget_binding(plan: BudgetPlan, *, session_review: SessionServi
             digest=pinned.digest
         if scope!=identity.recipe_scope or digest!=identity.recipe_digest:
             return deny("budget_recipe_identity_mismatch")
-        record=await latest_service_review(identity.battery_id,db=db) if db is not None else await latest_service_review(identity.battery_id)
+        record=await latest_service_review(
+            identity.battery_id,db=db,
+            intent=ChargeIntent(session_review.intent),
+            recipe_scope=session_review.scope)
         if (record is None or not record.current or record.review_id!=identity.review_id
                 or record.recipe_scope!=scope or record.intent.value!=session_review.intent
                 or record.intent not in (ChargeIntent.RECOVERY,ChargeIntent.CONDITIONING)

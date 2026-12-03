@@ -263,6 +263,8 @@ def complete_session_document(host: Any, data: Mapping[str, Any],
         if research_snapshot is None:
             raise ValueError("active research cursor missing from original session")
         if (prior_research.get("program_snapshot")!=research_snapshot["program_snapshot"]
+                or prior_research.get("method_reviews_v1")!=
+                   research_snapshot.get("method_reviews_v1")
                 or prior_research.get("stage_results")!=
                    research_snapshot["stage_results"][
                        :len(prior_research.get("stage_results",[]))]):

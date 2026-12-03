@@ -119,7 +119,9 @@ async def preflight_capacity_preparation(app,pending,program,*,started_at_s):
             raise ValueError("repeated CAPACITY requires comparable pinned protocols")
     from battery_registry import latest_service_review
     from application.recipe_policy import chemistry_for_profile
-    current=await latest_service_review(pending.battery_id)
+    current=await latest_service_review(
+        pending.battery_id,intent=ChargeIntent.NORMAL,
+        recipe_scope=expected_scope)
     if (current is None or current.current is not True
             or current.intent is not ChargeIntent.NORMAL
             or current.recipe_scope!=expected_scope
@@ -143,7 +145,9 @@ async def preflight_capacity_preparation(app,pending,program,*,started_at_s):
 
 async def current_capacity_review(binding):
     from battery_registry import latest_service_review
-    record=await latest_service_review(binding.review.identity.battery_id)
+    record=await latest_service_review(
+        binding.review.identity.battery_id,intent=binding.review.intent,
+        recipe_scope=binding.review.recipe_scope)
     return record if record==binding.review and record.current is True else None
 
 
