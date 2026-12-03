@@ -31,6 +31,7 @@ class ResearchProgramStatus:
     actuators_enabled_by_report:bool=False
     service_disposition:dict|None=None
     interrupted_load_warning:str|None=None
+    post_normal_function:dict|None=None
 
 
 def _evidence(event,program):
@@ -109,6 +110,14 @@ def original_research_status(document,*,session_id:str,battery_id:str|None=None)
                 and lookup.get(current) in ("capacity","bw_discharge"))
             else None),
         completed_physical_treatments=treatments,
+        post_normal_function=next((
+            dict(e["observed"]["post_normal_function"])
+            for e in reversed(events)
+            if isinstance(e.get("observed"),Mapping)
+            and isinstance(e["observed"].get("post_normal_function"),Mapping)
+            and e["observed"]["post_normal_function"].get("outcome") in (
+                "COMPLETED","GOAL_REACHED","NO_EFFECT")
+        ),None),
         observed_charge_ah=float(observed.get("observed_charge_ah") or 0.),
         observed_discharge_ah=float(observed.get("observed_discharge_ah") or 0.),
         service_disposition=next((

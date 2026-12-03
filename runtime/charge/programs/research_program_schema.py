@@ -114,10 +114,12 @@ def validate_research_program(document: Mapping[str,Any]) -> dict:
         if "method_profile" in step:
             method=step["method_profile"]
             if (operation not in ("main","mix","desulf","finish",
-                                 "bw_discharge","capacity","rest")
+                                 "bw_discharge","capacity","rest","analysis")
                     or type(method) is not dict
                     or set(method)!={"kind","document"}
-                    or method["kind"] not in ("native","step","finish","d18","rest")
+                    or method["kind"] not in (
+                        "native","step","finish","d18","rest","function")
+                    or (operation=="analysis") != (method["kind"]=="function")
                     or type(method["document"]) is not dict):
                 raise ValueError(f"stage {identity}: invalid typed method_profile")
         if operation=="manual":
@@ -183,6 +185,24 @@ def validate_research_program(document: Mapping[str,Any]) -> dict:
                 raise ValueError(f"stage {stage['id']}: missing route target")
             if edge["to"]==compiled[0]["id"]:
                 raise ValueError("initial diagnosis cannot be implicitly re-entered")
+    # A post-model functional gate is read-only and can consume only a
+    # preceding completed original Native charge within the same programme.
+    # This never creates a new diagnostic method or changes charge bounds.
+    for index,step in enumerate(compiled):
+        profile=step.get("method_profile")
+        if not isinstance(profile,dict) or profile.get("kind")!="function":
+            continue
+        config=profile["document"]
+        if (step["operation"]!="analysis"
+                or set(config)!={"charge_stage_id","review_scope"}
+                or not isinstance(config["charge_stage_id"],str)
+                or not isinstance(config["review_scope"],str)
+                or not config["review_scope"].strip()
+                or config["charge_stage_id"] not in ids
+                or not any(prior["id"]==config["charge_stage_id"]
+                           and prior["operation"]=="native"
+                           for prior in compiled[:index])):
+            raise ValueError("post-model function gate needs preceding original Native")
     # Require program-ordered, explicit charge/rest preparation for any
     # advertised CAPACITY step. The D18 owner still verifies physical proof.
     for index,stage in enumerate(compiled):

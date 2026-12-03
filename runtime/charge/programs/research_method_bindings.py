@@ -39,6 +39,19 @@ def snapshot_method(stage:Mapping,native_library,*,battery_id:str,
         raise ValueError("reviewed method_profile must be typed and complete")
     kind=method["kind"]
     document=method["document"]
+    if kind=="function":
+        # An ANALYSIS stage only selects a read-only existing post-NORMAL
+        # registry review. It does not own power, review writing or a new
+        # chemistry threshold. Exact scope and source Native are published.
+        if (stage["operation"]!="analysis"
+                or type(document) is not dict
+                or set(document)!={"charge_stage_id","review_scope"}
+                or any(type(document[k]) is not str
+                       or not document[k].strip()
+                       or len(document[k])>128
+                       for k in ("charge_stage_id","review_scope"))):
+            raise ValueError("function analysis needs exact Native and review scope")
+        return {"kind":"function","document":dict(document)}
     if kind=="step":
         # D34 DESULF references the ORIGINAL audited Step/budget recipe,
         # not a new high-voltage strategy or Native phase impersonation.
