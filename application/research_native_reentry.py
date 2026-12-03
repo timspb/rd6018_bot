@@ -49,8 +49,13 @@ def normal_recharge_stage(program):
                     postmix_main_stages,
                 )
                 if postmix_main_stages(program, charge["id"]) is None:
-                    raise ValueError(
-                        "Native recharge needs original CAPACITY, retired DESULF or physical MIX")
+                    from runtime.charge.programs.research_postload_function_recharge import (
+                        postload_function_recharge_stages,
+                    )
+                    if postload_function_recharge_stages(
+                            program, charge["id"]) is None:
+                        raise ValueError(
+                            "Native recharge needs original CAPACITY, retired DESULF, physical MIX or reviewed LOAD_TEST")
             continue
         j=stages.index(charge)
         k=j-len(intervening)-1
@@ -153,9 +158,19 @@ def initialize_original_recharge(host,stage,program,*,now_s,ah):
         session_id=host._v2_trace_session_id,
         method_reviews=[m.to_document() for m in method_reviews]
         if method_reviews is not None else None)
-    if after_capacity is None and after_desulf is None and after_mix is None:
+    from runtime.charge.programs.research_postload_function_recharge import (
+        original_postload_function_recharge_boundary,
+    )
+    after_load_function=original_postload_function_recharge_boundary(
+        program,cursor.research_stage_history,
+        cursor.completed_discharge_sessions,stage["id"],
+        session_id=host._v2_trace_session_id,
+        method_reviews=[m.to_document() for m in method_reviews]
+        if method_reviews is not None else None)
+    if (after_capacity is None and after_desulf is None
+            and after_mix is None and after_load_function is None):
         raise ValueError(
-            "original recharge requires physical D18 FULL, retired DESULF or MIX")
+            "original recharge requires physical D18 FULL, retired DESULF, MIX or reviewed LOAD_TEST")
     from runtime.charge.persistence import read_canonical_session,SESSION_FILE
     from application.research_program_checkpoint import SESSION_KEY
     durable=read_canonical_session(SESSION_FILE) or {}

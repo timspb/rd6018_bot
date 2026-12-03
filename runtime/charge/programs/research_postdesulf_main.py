@@ -56,6 +56,41 @@ def postdesulf_main_stages(program,target_id):
     return tuple(chain[:-1])
 
 
+def original_desulf_terminal_verified(program,event,stage,*,source,session_id):
+    """The ORIGINAL Step budget retirement and physical OFF receipt.
+
+    This same source-qualified method is used for direct DESULF->NORMAL
+    and for the post-load conditional recovery branch. It never writes.
+    """
+    if (not isinstance(program,Mapping) or not isinstance(event,Mapping)
+            or not isinstance(stage,Mapping) or not isinstance(source,Mapping)
+            or source.get("stage_id")!=stage.get("id")
+            or source.get("battery_id")!=program.get("battery_id")
+            or source.get("intent") not in ("recovery","conditioning")):
+        return False
+    observed=event.get("observed")
+    result=observed.get("model_desulf") if isinstance(observed,Mapping) else None
+    witness=event.get("verified_off_reference")
+    return (event.get("stage")==stage["id"]
+            and event.get("outcome")=="COMPLETED"
+            and event.get("visit")==1
+            and isinstance(witness,str) and witness.startswith(
+                "execution-port-off:")
+            and isinstance(result,Mapping)
+            and result.get("session_id")==session_id
+            and result.get("battery_id")==program["battery_id"]
+            and result.get("stage_id")==stage["id"]
+            and result.get("method_reference")==stage["method_reference"]
+            and result.get("review_id")==source.get("review_id")
+            and result.get("recipe_digest")==source.get("method_digest")
+            and result.get("physical_off_witness")==witness
+            and result.get("chemical_effect_qualified") is False
+            and isinstance(result.get("budget_retirement_reference"),str)
+            and bool(result["budget_retirement_reference"])
+            and isinstance(result.get("completed_phases"),list)
+            and bool(result["completed_phases"]))
+
+
 def original_desulf_main_boundary(program,history,target_id,*,session_id,
                                   method_reviews=None):
     """Return original COMPLETE DESULF receipt if exact D18 path is proven."""
@@ -80,26 +115,8 @@ def original_desulf_main_boundary(program,history,target_id,*,session_id,
     if len(trace)<len(stages):
         return None
     first=trace[0]
-    observed=first.get("observed")
-    result=observed.get("model_desulf") if isinstance(observed,Mapping) else None
-    witness=first.get("verified_off_reference")
-    if (first.get("outcome")!="COMPLETED"
-            or first.get("visit")!=1
-            or not isinstance(witness,str) or not witness.startswith(
-                "execution-port-off:")
-            or not isinstance(result,Mapping)
-            or result.get("session_id")!=session_id
-            or result.get("battery_id")!=program["battery_id"]
-            or result.get("stage_id")!=ids[0]
-            or result.get("method_reference")!=stages[0]["method_reference"]
-            or result.get("review_id")!=source["review_id"]
-            or result.get("recipe_digest")!=source["method_digest"]
-            or result.get("physical_off_witness")!=witness
-            or result.get("chemical_effect_qualified") is not False
-            or not isinstance(result.get("budget_retirement_reference"),str)
-            or not result["budget_retirement_reference"]
-            or not isinstance(result.get("completed_phases"),list)
-            or not result["completed_phases"]):
+    if not original_desulf_terminal_verified(
+            program,first,stages[0],source=source,session_id=session_id):
         return None
     from runtime.charge.programs.research_postload_passive import (
         original_postload_passive_visit,
