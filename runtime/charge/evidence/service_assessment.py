@@ -143,9 +143,6 @@ def assess_initial_service(*, battery: BatteryIdentity, observation: ServiceObse
     if dangerous_defect is True:
         strategy, confidence = ServiceStrategy.STOP, AssessmentConfidence.MEDIUM
         reasons.append("independently_assessed_dangerous_defect")
-    elif not observation.fresh:
-        strategy, confidence = ServiceStrategy.OBSERVE, AssessmentConfidence.LOW
-        reasons.append("observation_not_fresh")
     elif function is FunctionalAssessment.ADEQUATE and ordinary_charge_needed is False:
         strategy, confidence = ServiceStrategy.USE, AssessmentConfidence.MEDIUM
         reasons.append("function_adequate_no_charge_need")
@@ -155,6 +152,13 @@ def assess_initial_service(*, battery: BatteryIdentity, observation: ServiceObse
         # ordinary charging; existing profile and physical Safety still admit.
         strategy, confidence = ServiceStrategy.ORDINARY_CHARGE, AssessmentConfidence.MEDIUM
         reasons.append("independent_charge_need")
+    elif (recovery_review is RecoveryReview.CANDIDATE_REVIEWED
+          and recovery_admitted is True and function is FunctionalAssessment.INSUFFICIENT):
+        # Independently reviewed function and a separately admitted method
+        # can be proposed even without a FRESH D01 Native snapshot. Actual
+        # physical START still has its own current telemetry/Safety admission.
+        strategy, confidence = ServiceStrategy.RECOVERY_REVIEW, AssessmentConfidence.MEDIUM
+        reasons.append("reviewed_recovery_basis_and_existing_admission")
     elif function is FunctionalAssessment.UNKNOWN:
         if diagnostic_question.strip() and diagnostic_admitted:
             strategy, confidence = ServiceStrategy.DIAGNOSTIC, AssessmentConfidence.MEDIUM
@@ -162,14 +166,9 @@ def assess_initial_service(*, battery: BatteryIdentity, observation: ServiceObse
         else:
             strategy, confidence = ServiceStrategy.OBSERVE, AssessmentConfidence.LOW
             reasons.append("function_unknown_without_admitted_diagnostic")
-    elif (recovery_review is RecoveryReview.CANDIDATE_REVIEWED
-          and recovery_admitted is True and function is FunctionalAssessment.INSUFFICIENT):
-        # Reviewed recovery is only a scientific direction. It does NOT
-        # authorize physical HV, START, or select a numerical workpoint.
-        # An independently reviewed recovery plan need not invent a
-        # separate ordinary-charge need/no-need decision to be visible.
-        strategy, confidence = ServiceStrategy.RECOVERY_REVIEW, AssessmentConfidence.MEDIUM
-        reasons.append("reviewed_recovery_basis_and_existing_admission")
+    elif not observation.fresh:
+        strategy, confidence = ServiceStrategy.OBSERVE, AssessmentConfidence.LOW
+        reasons.append("observation_not_fresh")
     elif ordinary_charge_needed is None:
         strategy, confidence = ServiceStrategy.OBSERVE, AssessmentConfidence.LOW
         reasons.append("charge_need_unknown")
