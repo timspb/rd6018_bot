@@ -60,7 +60,9 @@ def _identity(document: Mapping[str, Any], guard: MainCurrentGuard) -> None:
         if not terminal_shape:
             raise GuardJournalError("terminal_guard_intent_invalid")
     elif stage not in ELIGIBLE_STAGES:
-        raise GuardJournalError("ineligible_charge_stage")
+        from runtime.charge.programs.research_guard_retention import composite_normal_passive_guard
+        if not composite_normal_passive_guard(document):
+            raise GuardJournalError("ineligible_charge_stage")
     try:
         capacity = float(document["ah_limit"])
     except (KeyError, ValueError, TypeError):
@@ -113,6 +115,12 @@ def attach_guard(document: Mapping[str, Any], guard: MainCurrentGuard, *,
         raise GuardJournalError("expected_revision_invalid")
     _identity(document, guard)
     previous = document.get(GUARD_KEY)
+    from runtime.charge.programs.research_guard_retention import composite_normal_passive_guard
+    if composite_normal_passive_guard(document) and (
+            previous is None or expected_revision<=0
+            or guard.pending is not None or guard.fault is not None
+            or guard.last_output_on is True or guard.last_stage_main is True):
+        raise GuardJournalError("composite_passive_requires_retained_resolved_MAIN_guard")
     if document.get("stage") == "Done" and (
         previous is None or expected_revision <= 0
     ):

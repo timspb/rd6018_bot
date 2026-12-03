@@ -96,6 +96,15 @@ class VirtualOriginalD18PairedOwner:
         await self.paired("STOP")
         return self.facts()
 
+    async def prepare_charge_path(self):
+        if self.pending:
+            self.pending=False
+        await self.paired("CHARGE_PREPARE")
+        return self.facts()
+
+    async def read_charge_path(self):
+        return self.facts()
+
     async def advance(self,*,session_id,stage_id,visit,program,
                       preparation_charge,preparation_rest,now_monotonic):
         assert preparation_charge is None and preparation_rest is None

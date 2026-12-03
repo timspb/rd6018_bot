@@ -52,6 +52,8 @@ def prepare_research_start(app,pending):
     # never manufacture a second independent charge or weaker SET owner.
     from application.research_finish_existing_owner import reviewed_finish_pair
     from application.research_mix_existing_owner import reviewed_mix_pair
+    from application.research_native_reentry import normal_recharge_stage
+    recharge_stage=normal_recharge_stage(program)
     finish_pair=reviewed_finish_pair(program)
     mix_pair=reviewed_mix_pair(program)
     from application.research_desulf_existing_owner import reviewed_desulf_stage
@@ -93,9 +95,9 @@ def prepare_research_start(app,pending):
             # or neighboring energized stages need an independent model
             # handoff owner and are refused until implemented.
             if (stage["max_visits"]!=1 or stage.get("completion") is not None
-                    or any(s["operation"] in (
+                    or (recharge_stage is None and any(s["operation"] in (
                         "step","native","main","desulf")
-                        for s in program["stages"] if s is not stage)
+                        for s in program["stages"] if s is not stage))
                     or (mix_pair is not None and mix_pair[0] is not stage)):
 
                 raise ValueError(
@@ -170,7 +172,10 @@ async def start_research_nonenergizing(
             if (paired is None or getattr(paired,"port",None) is not port
                     or getattr(paired,"physical_acceptance_proven",False) is not True
                     or not callable(getattr(paired,"advance",None))
-                    or not callable(getattr(paired,"stop",None))):
+                    or not callable(getattr(paired,"stop",None))
+                    or (any(s["operation"]=="native" for s in prepared.program["stages"])
+                        and (not callable(getattr(paired,"prepare_charge_path",None))
+                             or not callable(getattr(paired,"read_charge_path",None))))):
                 raise ValueError("paired D18/BW owner is not accepted for this original START")
         # Reuse the preflighted registered-battery disposition from the outer
         # START transaction; the same original port proves Output OFF.
