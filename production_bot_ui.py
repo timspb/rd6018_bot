@@ -580,5 +580,6 @@ def install_ui_support(
         await answer(
             call,
             f"{format_battery_card(record)}\n{preview.text}",
-            reply_markup=_recipe_preview_keyboard(app, "v2_battery_start"),
+            reply_markup=_recipe_preview_keyboard(
+                app, "v2_battery_start",battery_id=pending.battery_id),
         )

@@ -199,6 +199,31 @@ def install_charge_program_screen(
             return
         await render(message, schedule=True)
 
+    # The canonical charge UI installer owns Telegram message commands and
+    # is already composed exactly once. Keep the research route and browser
+    # commands here, not in the callback-only recipe selector.
+    from runtime.ui.telegram.research_program import install_research_program_status
+    install_research_program_status(app)
+
+    @app.router.message(Command("programs"))
+    async def _programs_command(message: Any) -> None:
+        if not await app._check_chat_and_respond(message):
+            return
+        user=int(message.from_user.id if message.from_user else 0)
+        pending=_pending_start.get(user)
+        catalog=getattr(app,"_user_recipe_catalog",None)
+        if pending is None or catalog is None:
+            await message.answer(
+                "Выберите АКБ и цель обслуживания в меню программ.",
+                parse_mode=None)
+            return
+        try:
+            from runtime.ui.telegram.research_program_browser import browser_page
+            text,markup=browser_page(catalog,pending.battery_id,0)
+        except (ValueError,OSError,TypeError):
+            text,markup="Библиотека программ недоступна.",None
+        await message.answer(text,reply_markup=markup,parse_mode="HTML")
+
     @app.router.callback_query(F.data == CHARGE_CALLBACK_DATA)
     async def _charge_open(call: Any) -> None:
         if not await app._check_chat_and_respond(call):
