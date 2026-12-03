@@ -93,34 +93,45 @@ def original_postcapacity_charge_state(program,history):
     if last is None:
         return ("NOT_APPLICABLE",None,None)
     load_id=history[last]["stage"]
+    after=_completed_original_model_charge_after(
+        program,history,last)
+    return (("MODEL_CHARGE_AFTER_CAPACITY_OBSERVED",load_id,after)
+            if after is not None else ("RECHARGE_REQUIRED",load_id,None))
+
+
+def _completed_original_model_charge_after(program,history,last_index):
+    """Existing original model terminal/FINISH physical proof after ANY load."""
+    stages={stage["id"]:stage for stage in program["stages"]}
     battery=program["battery_id"]
-    tail=history[last+1:]
-    stages_order=program["stages"]
-    required_finishes={}
-    for i,stage in enumerate(stages_order):
-        if stage.get("operation")!="finish":
+    tail=history[last_index+1:]
+    ordered=program["stages"]
+    required={}
+    for i,stage in enumerate(ordered):
+        if stage["operation"]!="finish":
             continue
-        if i<1 or stages_order[i-1].get("operation")!="native":
+        if i<1 or ordered[i-1]["operation"]!="native":
             raise ValueError("original manufacturer FINISH unpaired")
-        required_finishes[stages_order[i-1]["id"]]=stage["id"]
+        required[ordered[i-1]["id"]]=stage["id"]
     for index,event in enumerate(tail):
-        method=stages[event["stage"]]
-        if (method.get("operation")!="native"
-                or not _original_physical_model_terminal(
-                    event,battery_id=battery)):
+        method=stages.get(event.get("stage"))
+        if method is None:
+            raise ValueError("unknown original D18 method")
+        if (method["operation"]!="native"
+                or not _original_physical_model_terminal(event,battery_id=battery)):
             continue
-        finish_id=required_finishes.get(event["stage"])
-        if finish_id is not None:
-            if (index+1>=len(tail)
-                    or not _original_manufacturer_finish(
-                        tail[index+1],battery_id=battery,
-                        native_id=event["stage"],finish_id=finish_id,
-                        method_reference=stages[finish_id]["method_reference"],
-                        native_terminal_witness=event["observed"][
-                            "native_model_terminal"]["off_witness"])):
-                continue
-        return ("MODEL_CHARGE_AFTER_CAPACITY_OBSERVED",load_id,event["stage"])
-    return ("RECHARGE_REQUIRED",load_id,None)
+        finish_id=required.get(event["stage"])
+        if finish_id is not None and (
+                index+1>=len(tail)
+                or not _original_manufacturer_finish(
+                    tail[index+1],battery_id=battery,
+                    native_id=event["stage"],finish_id=finish_id,
+                    method_reference=stages[finish_id]["method_reference"],
+                    native_terminal_witness=event["observed"][
+                        "native_model_terminal"]["off_witness"])):
+            continue
+        return event["stage"]
+    return None
 
 
-__all__=["original_postcapacity_charge_state"]
+__all__=["original_postcapacity_charge_state",
+         "_completed_original_model_charge_after"]

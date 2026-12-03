@@ -84,6 +84,13 @@ def format_research_program_status(view:ResearchProgramStatus|None)->str:
         else:
             lines.append("Сопоставимость не установлена; два Qout сохранены")
         lines.append("Эффект химического восстановления и причинность не доказаны")
+    if getattr(view,"interrupted_load_warning",None)==(
+            "D18_LOAD_INTERRUPTED_OFF_AND_SOC_UNVERIFIED"):
+        lines.append(
+            "Разряд остановлен или прерван. Фактически отданная "
+            "доза и оставшийся заряд могут быть неизвестны. "
+            "Без независимого подтверждения физического OFF "
+            "запрещено автоматически начинать заряд.")
     if isinstance(view.service_disposition,dict):
         result=view.service_disposition
         actions={
@@ -108,12 +115,22 @@ def format_research_program_status(view:ResearchProgramStatus|None)->str:
             lines.append("Пригодность: НЕ УСТАНОВЛЕНА")
         if result.get("requires_model_recharge_before_return") is True:
             lines.append(
-                "После контрольного разряда повторный модельный заряд "
+                "После фактического разряда повторный модельный заряд "
                 "НЕ ПОДТВЕРЖДЁН. Не возвращать АКБ в эксплуатацию.")
+        elif result.get("requires_independent_postload_charge_review") is True:
+            lines.append(
+                "После нагрузочного теста необходимость заряда требует "
+                "независимой оценки. Не считать SOC подтверждённым.")
         elif result.get("model_charge_after_last_capacity_observed") is True:
             lines.append(
                 "После CAPACITY выполнен модельный заряд, но SOC и "
                 "эксплуатационная пригодность независимо не установлены.")
+        elif result.get("postcapacity_return_state")==(
+                "MODEL_CHARGE_AFTER_DISCHARGE_OBSERVED"):
+            lines.append(
+                "После частичного разряда модельный заряд завершён, "
+                "но полный SOC и эксплуатационная пригодность "
+                "не подтверждены самим фактом заряда.")
         lines.append("Повторный START по этому отчёту не разрешён")
     lines.append("<i>Отчёт из журнала. Не подтверждает Output OFF сейчас и не разрешает START.</i>")
     return "\n".join(lines)
