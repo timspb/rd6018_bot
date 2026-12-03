@@ -98,11 +98,13 @@ def disposition_from_original_history(*,program,cursor,off_proven,
             route="REVIEW"
             reason="capacity_change_uncertainty_or_practical_relevance_unknown"
 
-    from application.research_postcapacity_return import (
-        original_postcapacity_charge_state,
+    from application.research_postload_obligation import (
+        original_postload_obligation,
     )
-    return_state,last_load_stage,postload_charge=original_postcapacity_charge_state(
-        program,history)
+    postload=original_postload_obligation(program,history)
+    return_state=postload.status
+    last_load_stage=postload.last_full_capacity_stage
+    postload_charge=postload.subsequent_model_charge_stage
     function=(independent_function if isinstance(independent_function,Mapping)
               else {})
     from runtime.charge.evidence.service_assessment import FunctionalAssessment
@@ -118,7 +120,9 @@ def disposition_from_original_history(*,program,cursor,off_proven,
     can_return=(functional_state=="ADEQUATE"
                 and function.get("independent_no_charge_need") is True
                 and function.get("independent_defect_absence") is True
-                and return_state!="RECHARGE_REQUIRED")
+                and return_state not in (
+                    "RECHARGE_REQUIRED","CHARGE_STATE_REVIEW_REQUIRED",
+                    "DISCHARGE_STATE_UNCERTAIN"))
     if functional_state=="DANGEROUS_DEFECT":
         route="STOP_METHOD_AND_REVIEW"
         reason="current_independent_dangerous_defect"
@@ -133,9 +137,12 @@ def disposition_from_original_history(*,program,cursor,off_proven,
         "battery_id":program["battery_id"],
         "original_completed_capacity_visits":len(loads),
         "postcapacity_return_state":return_state,
+        "postload_discharge_state":postload.to_document(),
         "last_full_capacity_stage":last_load_stage,
         "subsequent_model_charge_stage":postload_charge,
         "requires_model_recharge_before_return":return_state=="RECHARGE_REQUIRED",
+        "requires_independent_postload_charge_review":(
+            return_state=="CHARGE_STATE_REVIEW_REQUIRED"),
         "model_charge_after_last_capacity_observed":(
             return_state=="MODEL_CHARGE_AFTER_CAPACITY_OBSERVED"),
         "battery_return_to_service_proven":False,

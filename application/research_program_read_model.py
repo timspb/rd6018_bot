@@ -30,6 +30,7 @@ class ResearchProgramStatus:
     physically_verified_now:bool=False
     actuators_enabled_by_report:bool=False
     service_disposition:dict|None=None
+    interrupted_load_warning:str|None=None
 
 
 def _evidence(event,program):
@@ -100,6 +101,13 @@ def original_research_status(document,*,session_id:str,battery_id:str|None=None)
         original_visits=tuple(sorted(review["stage_visits"].items())),
         last_events=tuple((e["stage"],e["outcome"]) for e in events[-3:]),
         capacity_pair=dict(capacity) if capacity is not None else None,
+        interrupted_load_warning=(
+            "D18_LOAD_INTERRUPTED_OFF_AND_SOC_UNVERIFIED"
+            if (review["status"] in (
+                    "STOP_AND_REVIEW","RECONCILE_UNCERTAIN_OFF",
+                    "RECONCILE_UNCERTAIN_ON")
+                and lookup.get(current) in ("capacity","bw_discharge"))
+            else None),
         completed_physical_treatments=treatments,
         observed_charge_ah=float(observed.get("observed_charge_ah") or 0.),
         observed_discharge_ah=float(observed.get("observed_discharge_ah") or 0.),
