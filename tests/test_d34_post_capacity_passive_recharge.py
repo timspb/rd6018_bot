@@ -448,6 +448,52 @@ class PostCapacityPassiveDecision(IsolatedAsyncioTestCase):
         self.assertEqual(host._research_native_stage_binding.stage_id,"final_main")
         self.assertEqual([x[0] for x in self.edge],
                          ["arm","clear","arm","clear"])
+        # The programme must also FINISH its third manufacturer charge;
+        # passing the second CAPACITY is not itself a terminal disposition.
+        final_actions={}
+        self.assertTrue(request_main_finish_off(
+            host,actions=final_actions,now=self.wall_base+1070.,
+            voltage=14.,current=.2,ah=.15))
+        third_off=await self.app.execution_port.disable(
+            SimpleNamespace(requested_voltage_v=0.))
+        commit_verified_main_off_to_finish(
+            host,port=self.app.execution_port,
+            main_off_witness=third_off.native_off_witness_reference,
+            observed_at_s=self.wall_base+1071.)
+        started_final=await self.finish_tick(1075.,output=False)
+        self.assertNotIn("RESEARCH_STOP",started_final.get("log_event",""))
+        for t in (1085.,1145.,1205.,1265.,1325.,1385.):
+            ongoing=await self.finish_tick(t,output=True,current=.2)
+            self.assertNotIn("RESEARCH_STOP",ongoing.get("log_event",""))
+        with patch(
+          "application.main_post_off_rest_receipt.persist_normal_terminal_off_observation",
+          side_effect=exact):
+            terminal_final=await self.finish_tick(1387.,output=False)
+        self.assertNotIn("RESEARCH_STOP",terminal_final.get("log_event",""))
+        self.assertEqual(host._research_finish_completion.native_stage_id,
+                         "final_main")
+        self.assertFalse(host._model_finish_watchdog_armed)
+        bridge=await self.finish_tick(1390.,output=False)
+        self.assertIn("final_main -> final_finish",bridge.get("log_event",""))
+        bridge=await self.finish_tick(1395.,output=False)
+        self.assertIn("final_finish -> disposition",bridge.get("log_event",""))
+        finished=await self.finish_tick(1400.,output=False)
+        self.assertIn("RESEARCH_PROGRAM_FINISHED",finished.get("log_event",""))
+        history=host._research_sequence_cursor.research_stage_history
+        self.assertEqual(history[-2]["stage"],"final_finish")
+        self.assertEqual(history[-1]["stage"],"disposition")
+        self.assertTrue(history[-1]["observed"][
+            "service_disposition"]["programme_method_finished"])
+        self.assertEqual(history[-1]["observed"][
+            "service_disposition"]["original_completed_capacity_visits"],2)
+        self.assertFalse(history[-1]["observed"][
+            "service_disposition"]["chemical_restoration_proven"])
+        self.assertFalse(history[-1]["observed"][
+            "service_disposition"]["may_start_next_charge"])
+        self.assertEqual([x[0] for x in self.edge],[
+            "arm","clear","arm","clear","arm","clear"])
+        self.assertEqual(self.paired.actions.count("BW_ON"),2)
+        self.assertEqual(self.paired.actions.count("BW_OFF"),2)
 
     async def test_missing_passive_original_r18_denies_current_guard_reset(self):
         host=await self.through_passive_and_original_native()
