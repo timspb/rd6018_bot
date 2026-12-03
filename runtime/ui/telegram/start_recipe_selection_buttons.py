@@ -104,9 +104,15 @@ def install_start_recipe_selection_routes(
         )
         publication=await publish_current_model_s01(
             catalog,pending.battery_id)
-        current_auto=(
-            (publication.program_id,publication.version)
-            if publication.program_id is not None else None)
+        from application.research_reviewed_recovery_publisher import (
+            publish_current_recovery_r02,
+        )
+        recovery=await publish_current_recovery_r02(
+            app,pending.battery_id)
+        current_auto={
+            (item.program_id,item.version)
+            for item in (publication,*recovery)
+            if item.program_id is not None}
         body,markup=browser_page(
             catalog,pending.battery_id,page,
             current_auto=current_auto,restrict_auto=True)
@@ -175,20 +181,43 @@ def install_start_recipe_selection_routes(
                         or current.version!=version):
                     raise ValueError(
                         "Модельная S01 изменилась: выберите актуальную версию")
+            if name.startswith("R02_reviewed_step_"):
+                from application.research_reviewed_recovery_publisher import (
+                    publish_current_recovery_r02,
+                )
+                current=await publish_current_recovery_r02(
+                    app,pending.battery_id)
+                if (name,version) not in {
+                        (item.program_id,item.version) for item in current}:
+                    raise ValueError(
+                        "Метод восстановления изменился: обновите каталог")
             # All methods are still fully revalidated by ONE actual START;
             # this UI selection is data-only and cannot energize RD/BW.
         except (ValueError,OSError,KeyError,FileNotFoundError) as exc:
             await acknowledge(call,str(exc)[:180],show_alert=True)
             return
+        # Selecting a clearly labelled automated S01/R02 also selects its
+        # exact original intent, without any second START or review grant.
+        # The confirmation explicitly shows that intent to the operator.
+        from pb_domain import ChargeIntent
+        chosen_intent=(
+            ChargeIntent.RECOVERY if name.startswith("R02_reviewed_step_")
+            else ChargeIntent.NORMAL if name.startswith("S01_model_normal_")
+            else pending.intent)
         pending_start[user_id]=replace(
             pending,recipe_id=None,recipe_version=None,
             native_recipe_name=None,native_recipe_version=None,
-            research_program_id=name,research_program_version=version)
+            research_program_id=name,research_program_version=version,
+            intent=chosen_intent)
         await acknowledge(call)
         from runtime.ui.telegram.research_program_preview import (
             preview_research_program,
         )
         selected=preview_research_program(doc)
+        if name.startswith(("S01_model_normal_","R02_reviewed_step_")):
+            selected+=(
+                "\nРежим START: "+chosen_intent.value+
+                ". Физический допуск и текущая оценка проверяются при START.")
         await answer(
             call,selected,
             reply_markup=preview_keyboard("v2_battery_start"))
