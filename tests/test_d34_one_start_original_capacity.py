@@ -197,7 +197,7 @@ class OriginalCapacitySingleStart(IsolatedAsyncioTestCase):
         self.assertEqual(self.paired.actions.count("BW_ON"),1)
         self.assertEqual(self.paired.actions.count("BW_OFF"),1)
 
-    async def begin_main_only_capacity(self,*,recharge=False,guarded=False):
+    async def begin_main_only_capacity(self,*,recharge=False,guarded=False,comparative=False):
         from battery_registry import record_service_review,latest_service_review
         from pb_domain import ChargeIntent
         from runtime.charge.evidence.manufacturer_finish_review import FinishRequirement
@@ -218,16 +218,28 @@ class OriginalCapacitySingleStart(IsolatedAsyncioTestCase):
                     requirement=FinishRequirement.MAIN_ONLY,program=None)))
         doc=program_document(3)
         doc["stages"].pop(2)
-        if recharge:
+        if recharge or comparative:
             from copy import deepcopy
-            final_charge=deepcopy(doc["stages"][1])
+            original=doc["stages"]
+            final_charge=deepcopy(original[1])
             final_charge["id"]="final_recharge"
-            doc["stages"].insert(-1,final_charge)
+            if comparative:
+                middle=deepcopy(original[1])
+                middle["id"]="post_measurement_main"
+                second_rest=deepcopy(original[2])
+                second_rest["id"]="post_rest"
+                second_load=deepcopy(original[3])
+                second_load["id"]="post_load"
+                original[-1:-1]=[middle,second_rest,second_load,final_charge]
+            else:
+                original.insert(-1,final_charge)
             doc["limits"]["max_total_s"]=14400.
+            doc["limits"]["max_transitions"]=25
         self.research.save(doc)
         self.pending.research_program_version=3
         self.app._research_capacity_sources=CapacityPreparationSources(
-            self.review_model,None,self.review_isolation)
+            self.review_model,None,self.review_isolation,
+            getattr(self,"comparison_review",None) if comparative else None)
         admitted=await start_profile_transactional_result(self.app,FakeMessage(),self.pending)
         self.assertTrue(admitted.started,admitted)
         host=self.app.charge_controller

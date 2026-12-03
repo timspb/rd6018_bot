@@ -13,26 +13,32 @@ def normal_recharge_stage(program):
     natives=[s for s in stages if s["operation"]=="native"]
     if len(natives)<2:
         return None
-    if len(natives)!=2 or any(s["operation"] in
+    if any(s["operation"] in
             ("step","main","finish","mix","desulf") for s in stages):
         raise ValueError("Native model stage requires supported whole NORMAL owner sequence")
-    first,last=natives
-    i,j=stages.index(first),stages.index(last)
-    if (j<=i+1 or first["recipe"]!=last["recipe"]
-            or any(s["max_visits"]!=1 for s in natives)
-            or not any(s["operation"]=="capacity" for s in stages[i+1:j])
-            or last.get("completion") is not None):
-        raise ValueError("Native recharge requires distinct complete model visits")
-    # No bypass from diagnosis or branch around the measured load. A separate
-    # explicit named recharge stage is the final electrical operation.
-    predecessors=[s for s in stages for edge in s["transitions"]
-                  if edge["to"]==last["id"]]
-    if (len(predecessors)!=1 or predecessors[0]["operation"]!="capacity"
-            or predecessors[0]["transitions"]!=[{"to":last["id"]}]
-            or any(s["operation"] in ("capacity","bw_discharge")
-                   for s in stages[j+1:])):
-        raise ValueError("Native recharge must follow the qualified CAPACITY terminal")
-    return last
+    first=natives[0]
+    if any(s["recipe"]!=first["recipe"] or s["max_visits"]!=1
+           or s.get("completion") is not None for s in natives):
+        raise ValueError("Native recharge requires distinct complete pinned model visits")
+    # A positive model charge/REST/CAPACITY block is a single unbranchable
+    # itinerary. It may repeat for a reproducibility/after-treatment comparison.
+    # No implicit jumps between tests and no fresh human START.
+    for charge in natives[1:]:
+        j=stages.index(charge)
+        if j<3 or [s["operation"] for s in stages[j-3:j]]!=[
+                "native","rest","capacity"]:
+            raise ValueError("Native recharge must follow a completed charge/REST/CAPACITY block")
+        predecessor=stages[j-1]
+        incoming=[s for s in stages for edge in s["transitions"]
+                  if edge["to"]==charge["id"]]
+        if (incoming!=[predecessor]
+                or predecessor["transitions"]!=[{"to":charge["id"]}]):
+            raise ValueError("Native recharge must follow an exact CAPACITY terminal")
+    last=stages.index(natives[-1])
+    if any(s["operation"] in ("capacity","bw_discharge")
+           for s in stages[last+1:]):
+        raise ValueError("final charge required after last CAPACITY")
+    return tuple(natives[1:])
 
 
 async def prepare_original_charge_path(host,port):
@@ -89,7 +95,7 @@ def retain_original_main_guard_after_terminal(host,*,now_monotonic):
 def initialize_original_recharge(host,stage,program,*,now_s,ah):
     """New local charging visit, not a new outer session or reset of protection."""
     recharge=normal_recharge_stage(program)
-    if recharge is None or stage["id"]!=recharge["id"]:
+    if recharge is None or stage["id"] not in {s["id"] for s in recharge}:
         return
     cursor=host._research_sequence_cursor
     if (not cursor.research_stage_history

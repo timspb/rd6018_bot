@@ -91,122 +91,13 @@ def recovery_exposure_sample(live, *, segment, now_monotonic, interrupted=False)
 
 
 def summarize_recovery_exposure(samples, *, max_gap_s):
-    """Observed intervals only; never a budget authorization or full-session total.
+    """Report D08 observed intervals using the same incremental source owner.
 
-    Integrate actual current and reported output power, not setpoints. OFF
-    endpoints, reconnects, missing/duplicated callbacks and transitions
-    break coverage. Endpoint sampling cannot prove continuous physical ON.
+    A batch call and a D34 streaming call have identical interval, provenance,
+    cadence and replay semantics; neither authorizes a hardware action.
     """
-    import math
-    if not math.isfinite(max_gap_s) or max_gap_s <= 0:
-        raise ValueError("positive observation gap required")
-    from collections.abc import Mapping
-    from rd6018_telemetry import finite_float
-    active_s = ah = wh = 0.
-    accepted = rejected = off_intervals = legacy_samples = 0
-    consumed_intervals = []
-    callback_intervals = []
-    previous = None
-    # Within each process and Native connection, reject old or repeated
-    # timestamps even after a broken interval. Across process epochs we
-    # may sum independently observed pieces, never their connecting edge.
-    high_water = {}
+    from runtime.telemetry.recovery_exposure_stream import RecoveryExposureStream
+    stream=RecoveryExposureStream(max_gap_s=max_gap_s)
     for sample in samples:
-        before, previous = previous, None
-        if not isinstance(sample, Mapping):
-            if before is not None:
-                rejected += 1
-            continue
-        if sample.get("schema_version") != EXPOSURE_SCHEMA_VERSION:
-            legacy_samples += 1
-            rejected += 1
-            continue
-        fields = sample.get("fields")
-        epoch = sample.get("process_epoch")
-        consumed = finite_float(sample.get("consumed_monotonic"))
-        if (sample.get("valid") is not True or not isinstance(fields, Mapping)
-                or set(fields) != set(_EXPOSURE_SOURCES)
-                or not isinstance(epoch,str) or not epoch or consumed is None
-                or type(sample.get("consumed_monotonic")) not in (float,int)
-                or not isinstance(sample.get("segment"),list)):
-            rejected += 1
-            continue
-        # Stored evidence is untrusted input: validate the numeric fields
-        # needed by the integration; malformed rows are gaps, not exceptions.
-        if any(not isinstance(f,Mapping) or finite_float(f.get("stamp")) is None
-               or finite_float(f.get("value")) is None
-               or type(f.get("generation")) is not int
-               or type(f.get("device_id")) is not int or type(f.get("key")) is not int
-               for f in fields.values()):
-            rejected += 1
-            continue
-        if (len({f["generation"] for f in fields.values()}) != 1
-                or any(type(f["value"]) not in (float,int) or type(f["stamp"]) not in (float,int)
-                       for f in fields.values())
-                or any(fields[k]["value"] < 0 for k in ("current","power","voltage","battery_voltage"))
-                or fields["output_state_code_v2"]["value"] not in (0.,1.)
-                or fields["regulation_code"]["value"] not in (0.,1.)
-                or any(fields[k]["value"] <= 0 for k in ("set_voltage_readback_v2","set_current_readback_v2"))
-                or len({(f["device_id"],f["key"]) for f in fields.values()}) != len(fields)
-                or any(f.get("source") != "esp_native_api" or f.get("source_key") != _EXPOSURE_SOURCES[k]
-                       or f.get("native_type") != "SensorState" or f.get("status") != "ok"
-                       for k,f in fields.items())):
-            rejected += 1
-            continue
-        gen = fields["current"]["generation"]
-        clock = (epoch,gen)
-        marks = high_water.get(clock)
-        if marks is not None and (consumed <= marks[0] or any(
-                fields[k]["stamp"] <= marks[1][k] for k in fields)):
-            rejected += 1
-            continue
-        high_water[clock] = (consumed,{k:f["stamp"] for k,f in fields.items()})
-        if sample.get("interrupted") is not False:
-            rejected += 1
-            continue
-        previous = sample
-        if not before:
-            continue
-        a,b=before["fields"],fields
-        if (before["process_epoch"] != epoch or before["segment"] != sample["segment"]
-                or any(a[k]["generation"] != b[k]["generation"]
-                       or (a[k]["device_id"],a[k]["key"]) != (b[k]["device_id"],b[k]["key"])
-                       for k in a)):
-            rejected += 1
-            continue
-        deltas=[b[k]["stamp"]-a[k]["stamp"] for k in a]
-        consumed_dt=consumed-before["consumed_monotonic"]
-        if (any(not 0 < dt <= max_gap_s for dt in deltas)
-                or not 0 < consumed_dt <= max_gap_s):
-            rejected += 1
-            continue
-        callback_intervals.append(b["current"]["stamp"]-a["current"]["stamp"])
-        consumed_intervals.append(consumed_dt)
-        if any(a[k]["value"] != b[k]["value"]
-               for k in ("set_voltage_readback_v2","set_current_readback_v2")):
-            rejected += 1
-            continue
-        if a["output_state_code_v2"]["value"] == b["output_state_code_v2"]["value"] == 0:
-            off_intervals += 1
-            continue
-        if a["output_state_code_v2"]["value"] != 1 or b["output_state_code_v2"]["value"] != 1:
-            rejected += 1
-            continue
-        dt=b["current"]["stamp"]-a["current"]["stamp"]
-        dp=b["power"]["stamp"]-a["power"]["stamp"]
-        active_s += dt
-        ah += (a["current"]["value"]+b["current"]["value"])*dt/7200.
-        wh += (a["power"]["value"]+b["power"]["value"])*dp/7200.
-        accepted += 1
-
-    def cadence(values):
-        return {"count":len(values),"min_s":min(values,default=None),
-                "max_s":max(values,default=None),
-                "mean_s":sum(values)/len(values) if values else None}
-
-    return {"observed_on_interval_s":active_s, "estimated_ah":ah, "estimated_wh":wh,
-            "accepted_intervals":accepted, "rejected_intervals":rejected,
-            "observed_off_intervals":off_intervals, "legacy_unqualified_samples":legacy_samples,
-            "consumed_cadence":cadence(consumed_intervals),
-            "consumed_current_callback_cadence":cadence(callback_intervals),
-            "coverage":"observed_intervals_only", "budget_eligible":False}
+        stream.observe(sample)
+    return stream.summary()

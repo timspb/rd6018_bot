@@ -23,6 +23,7 @@ class CapacityPreparationSources:
     independent_model_review: Callable | None
     independent_method_review: Callable | None
     isolation_review: Callable
+    comparison_review: Callable | None = None
 
     def supports(self, requirement):
         return callable(self.isolation_review) and callable(
@@ -31,13 +32,45 @@ class CapacityPreparationSources:
 
 
 @dataclass(frozen=True)
-class CapacityPreparationBinding:
+class CapacityPreparationLeg:
     charge_stage_id: str
     rest_stage_id: str
     load_stage_id: str
     rest_method: PostChargeRestMethod
+    discharge_profile: Any
+
+
+@dataclass(frozen=True)
+class CapacityPreparationBinding:
+    legs: tuple[CapacityPreparationLeg,...]
     review: Any
     sources: CapacityPreparationSources
+
+    def for_charge(self,stage_id):
+        return next((x for x in self.legs if x.charge_stage_id==stage_id),None)
+
+    def for_rest(self,stage_id):
+        return next((x for x in self.legs if x.rest_stage_id==stage_id),None)
+
+    def for_load(self,stage_id):
+        return next((x for x in self.legs if x.load_stage_id==stage_id),None)
+
+    # Compatibility for the original single-capacity REST fixture.
+    @property
+    def charge_stage_id(self):
+        return self.legs[0].charge_stage_id
+
+    @property
+    def rest_stage_id(self):
+        return self.legs[0].rest_stage_id
+
+    @property
+    def load_stage_id(self):
+        return self.legs[0].load_stage_id
+
+    @property
+    def rest_method(self):
+        return self.legs[0].rest_method
 
 
 async def preflight_capacity_preparation(app,pending,program,*,started_at_s):
@@ -45,30 +78,48 @@ async def preflight_capacity_preparation(app,pending,program,*,started_at_s):
     loads=[i for i,s in enumerate(stages) if s["operation"]=="capacity"]
     if not loads:
         return None
-    # Current original Native owner is single-use. Do not promise repeated
-    # full-model charges until that existing owner supports re-entry.
-    if len(loads)!=1 or pending.intent is not ChargeIntent.NORMAL:
-        raise ValueError("CAPACITY requires one supported original NORMAL preparation")
-    index=loads[0]
-    charge,rest,load=stages[index-2:index+1]
-    if (charge["operation"] not in ("native","finish")
-            or any(s["max_visits"]!=1 for s in (charge,rest,load))
-            or charge["transitions"]!=[{"to":rest["id"]}]
-            or rest["transitions"]!=[{"to":load["id"]}]):
-        raise ValueError("CAPACITY requires original model charge and matching REST route")
-    pinned=program["bindings"].get(rest["id"],{})
-    if pinned.get("kind")!="rest":
-        raise ValueError("CAPACITY requires a pinned reviewed REST method")
-    method=PostChargeRestMethod(**pinned["document"])
+    if pending.intent is not ChargeIntent.NORMAL:
+        raise ValueError("CAPACITY requires supported original NORMAL preparation")
     from runtime.charge.programs.research_method_bindings import deserialize_reviewed_d18
-    profile=deserialize_reviewed_d18(program["bindings"][load["id"]]["document"])
-    if profile.max_preparation_age_s is None or profile.cc_current_tolerance_a is None:
-        raise ValueError("CAPACITY method needs reviewed start age and CC tolerance")
+    legs=[]
+    expected_scope=None
+    for index in loads:
+        if index<2:
+            raise ValueError("CAPACITY needs explicit charge/REST")
+        charge,rest,load=stages[index-2:index+1]
+        if (charge["operation"] not in ("native","finish")
+                or any(s["max_visits"]!=1 for s in (charge,rest,load))
+                or charge["transitions"]!=[{"to":rest["id"]}]
+                or rest["transitions"]!=[{"to":load["id"]}]):
+            raise ValueError("CAPACITY requires original model charge and matching REST route")
+        pinned=program["bindings"].get(rest["id"],{})
+        if pinned.get("kind")!="rest":
+            raise ValueError("CAPACITY requires a pinned reviewed REST method")
+        method=PostChargeRestMethod(**pinned["document"])
+        profile=deserialize_reviewed_d18(program["bindings"][load["id"]]["document"])
+        if profile.max_preparation_age_s is None or profile.cc_current_tolerance_a is None:
+            raise ValueError("CAPACITY method needs reviewed start age and CC tolerance")
+        scope=("default" if charge["operation"]=="finish" else
+               f'native:{charge["recipe"]["name"]}:{charge["recipe"]["version"]}')
+        if expected_scope is None:
+            expected_scope=scope
+        if scope!=expected_scope:
+            raise ValueError("CAPACITY repeated model charge identity changed")
+        legs.append(CapacityPreparationLeg(
+            charge["id"],rest["id"],load["id"],method,profile))
+    if len(legs)>1:
+        # Keep each reviewed preparation comparable and avoid the unsupported
+        # multi-FINISH original Step handoff in this positive Native route.
+        from application.research_native_reentry import normal_recharge_stage
+        if not normal_recharge_stage(program) or any(
+                stages[i-2]["operation"]!="native" for i in loads):
+            raise ValueError("repeated CAPACITY needs original Native model re-entry")
+        if any(leg.discharge_profile!=legs[0].discharge_profile
+               or leg.rest_method!=legs[0].rest_method for leg in legs[1:]):
+            raise ValueError("repeated CAPACITY requires comparable pinned protocols")
     from battery_registry import latest_service_review
     from application.recipe_policy import chemistry_for_profile
     current=await latest_service_review(pending.battery_id)
-    expected_scope=("default" if charge["operation"]=="finish" else
-                    f'native:{charge["recipe"]["name"]}:{charge["recipe"]["version"]}')
     if (current is None or current.current is not True
             or current.intent is not ChargeIntent.NORMAL
             or current.recipe_scope!=expected_scope
@@ -79,7 +130,7 @@ async def preflight_capacity_preparation(app,pending,program,*,started_at_s):
             or current.evidence.dangerous_defect is True):
         raise ValueError("CAPACITY requires exact current NORMAL battery review")
     model=current.evidence.manufacturer_finish_review
-    requirement=(FinishRequirement.SEPARATE_FINISH_REQUIRED if charge["operation"]=="finish"
+    requirement=(FinishRequirement.SEPARATE_FINISH_REQUIRED if expected_scope=="default"
                  else FinishRequirement.MAIN_ONLY)
     if (model is None or not model.for_battery(current.identity)
             or model.requirement is not requirement):
@@ -87,7 +138,7 @@ async def preflight_capacity_preparation(app,pending,program,*,started_at_s):
     sources=getattr(app,"_research_capacity_sources",None)
     if not isinstance(sources,CapacityPreparationSources) or not sources.supports(requirement):
         raise ValueError("CAPACITY independent model/isolation source unavailable")
-    return CapacityPreparationBinding(charge["id"],rest["id"],load["id"],method,current,sources)
+    return CapacityPreparationBinding(tuple(legs),current,sources)
 
 
 async def current_capacity_review(binding):
@@ -157,7 +208,11 @@ async def qualify_original_capacity_rest(host,charge,*,now_s):
     path=Path(database.DB_PATH).resolve().with_name("voltage_relaxation.db")
     if not path.is_file() or path.is_symlink():
         return None
-    method=binding.rest_method
+    cursor=host._research_sequence_cursor
+    leg=binding.for_rest(cursor.plan.steps[cursor.position].reference)
+    if leg is None:
+        return None
+    method=leg.rest_method
     # The independent owner receives the exact method and charge, not merely
     # a battery identifier that could validate a different REST protocol.
     def review_isolation(battery_id,session_id,started,last):
@@ -176,7 +231,7 @@ async def qualify_original_capacity_rest(host,charge,*,now_s):
     if rest is None or rest.completed_at_s>now_s:
         return None
     load=next(s.program for s in host._research_sequence_cursor.plan.steps
-              if s.reference==binding.load_stage_id)
+              if s.reference==leg.load_stage_id)
     if load.max_preparation_age_s is None or now_s-rest.completed_at_s>=load.max_preparation_age_s:
         return None
     return rest

@@ -33,7 +33,7 @@ from application.research_program_observation import (
     rd_native_observation,bw_discharge_observation,operator_sg_observation,
 )
 from runtime.telemetry.accumulator import (
-    recovery_exposure_sample,summarize_recovery_exposure,
+    recovery_exposure_sample,
 )
 
 
@@ -225,7 +225,7 @@ async def run_existing_research_tick(
         host._research_stage_samples=[]
         host._research_last_off_receipt=None
         host._research_stage_binding=None
-        host._research_stage_exposure=[]
+        host._research_stage_exposure_stream=None
         host._research_stage_exposure_summary=None
     elapsed=max(0.,now-host._research_stage_started_monotonic)
     total=max(0.,now-host._research_started_monotonic)
@@ -243,13 +243,14 @@ async def run_existing_research_tick(
                 native_live or {},
                 segment=(scope["session"],scope["stage"],scope["visit"]),
                 now_monotonic=now)
-            host._research_stage_exposure.append(exposure)
-            if len(host._research_stage_exposure)>2400:
-                return await _halt(host,port,"stage_exposure_memory_limit",
-                                   observed_output_on=output_is_on)
-            report=summarize_recovery_exposure(
-                host._research_stage_exposure,
-                max_gap_s=stage["limits"].get("max_sample_gap_s",10.))
+            from runtime.telemetry.recovery_exposure_stream import RecoveryExposureStream
+            stream=host._research_stage_exposure_stream
+            if stream is None:
+                stream=RecoveryExposureStream(
+                    max_gap_s=stage["limits"].get("max_sample_gap_s",10.))
+                host._research_stage_exposure_stream=stream
+            stream.observe(exposure)
+            report=stream.summary()
             host._research_stage_exposure_summary=report
             if (exposure["valid"] and not exposure["interrupted"]
                     and report["accepted_intervals"]>0):
@@ -258,22 +259,15 @@ async def run_existing_research_tick(
         host._research_stage_samples.append(qualified)
         # Exact stage-only in-memory window, from existing Native callbacks;
         # no new reader or persistent database.
-        max_window=max([
-            stage["limits"].get("max_sample_gap_s",10.),
-            stage.get("completion",{}).get("goal",{}).get("window_s",0.)
-            if "all" not in stage.get("completion",{}).get("goal",{})
-            else stage["limits"].get("max_s",0.),
-            stage.get("completion",{}).get("goal",{}).get("hold_s",0.)
-            if "all" not in stage.get("completion",{}).get("goal",{})
-            else stage["limits"].get("max_s",0.),
-        ])
+        from application.research_observation_window import scientific_window_horizon
+        max_window=scientific_window_horizon(stage)
         host._research_stage_samples=[
             s for s in host._research_stage_samples
             if now-s["timestamp_s"]<=max_window+stage["limits"].get(
                 "max_sample_gap_s",10.)]
-        if len(host._research_stage_samples)>2400:
-            return await _halt(host,port,"analytical_observation_budget_exhausted",
-                               observed_output_on=output_is_on)
+        # The number of callbacks is not a scientific stop condition. The
+        # model-declared analytical horizon and original source freshness
+        # bound the retained window; D08 exposure uses its streaming reducer.
     samples=tuple(host._research_stage_samples)
     results={item["stage"]:item["outcome"]
              for item in cursor.research_stage_history}
@@ -770,8 +764,9 @@ async def run_existing_research_tick(
                     completed=True
         else:
             binding=getattr(host,"_research_capacity_binding",None)
-            duration=(binding.rest_method.minimum_rest_s if binding is not None
-                      and stage["id"]==binding.rest_stage_id else stage["limits"]["max_s"])
+            leg=binding.for_rest(stage["id"]) if binding is not None else None
+            duration=(leg.rest_method.minimum_rest_s if leg is not None
+                      else stage["limits"]["max_s"])
             if elapsed>=stage.get("working_s",duration):
                 completed=True
     elif operation=="analysis":
@@ -802,11 +797,22 @@ async def run_existing_research_tick(
     capacity_binding=getattr(host,"_research_capacity_binding",None)
     full_charge=None
     rest_review=None
+    capacity_comparison=None
+    if (completed and operation=="capacity" and capacity_binding is not None
+            and paired_terminal is not None):
+        from application.research_capacity_comparison import compare_original_capacity_visits
+        try:
+            capacity_comparison=await compare_original_capacity_visits(
+                capacity_binding,cursor,paired_terminal)
+        except Exception:
+            # Missing/failed scientific comparison must not reclassify the
+            # original safe D18 discharge as a successful restoration.
+            capacity_comparison=None
     if completed and capacity_binding is not None:
-        if (stage["id"]==capacity_binding.charge_stage_id
+        if (capacity_binding.for_charge(stage["id"]) is not None
                 or operation=="native" and getattr(host,"_research_model_finish_plan",None) is None):
             full_charge=getattr(host,"_research_capacity_full_charge",None)
-        elif stage["id"]==capacity_binding.rest_stage_id:
+        elif capacity_binding.for_rest(stage["id"]) is not None:
             from application.research_capacity_preparation import qualify_original_capacity_rest
             try:
                 rest_review=await qualify_original_capacity_rest(
@@ -895,6 +901,7 @@ async def run_existing_research_tick(
             "charge_exposure":(
                 host._research_stage_exposure_summary
                 if operation in ("step","desulf") else None),
+            "capacity_comparison":capacity_comparison,
             "discharge":(
                 {**paired_tick.metadata(),
                  "finalized_result":paired_terminal.finalized_result().value,
