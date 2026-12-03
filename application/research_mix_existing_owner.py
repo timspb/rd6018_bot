@@ -45,14 +45,19 @@ def reviewed_mix_pair(program:Mapping)->tuple[dict,dict]|None:
         raise ValueError("one original MIX owner may be reviewed per composite")
     i,mix=visits[0]
     native=stages[i-1]
+    from application.research_combined_recovery import reviewed_desulf_mix_program
+    combined=reviewed_desulf_mix_program(program)
     if (native["operation"]!="native"
             or native["transitions"]!=[{"to":mix["id"]}]
             or native["max_visits"]!=1 or mix["max_visits"]!=1
             or native.get("completion") is not None
             or mix.get("completion") is not None
-            or any(stage["operation"] in
+            or (any(stage["operation"] in
                    ("step","native","main","finish","mix","desulf")
-                   for stage in stages if stage is not native and stage is not mix)):
+                   for stage in stages if stage is not native and stage is not mix)
+                and not (combined is not None
+                         and combined[1] is native
+                         and combined[2] is mix))):
         raise ValueError("MIX review must follow one unrepeated whole Native RECOVERY")
     method=mix.get("method_profile")
     bound=program["bindings"].get(mix["id"])
@@ -85,9 +90,23 @@ async def preflight_original_research_mix(*,program,pending,service_review):
     if not isinstance(getattr(service_review,"review_id",None),int):
         raise ValueError("MIX requires original current recovery service review")
     record=await latest_service_review(pending.battery_id)
+    from application.research_combined_recovery import (
+        reviewed_desulf_mix_program,combined_scope,
+    )
+    combined=reviewed_desulf_mix_program(program)
+    expected=combined_scope(program)
+    positive_combined=(
+        combined is not None
+        and record is not None
+        and expected is not None
+        and record.recipe_scope==expected
+        and record.evidence.reviewed_budget is not None
+        and record.evidence.desulfation_domain is not None
+        and record.evidence.method_reference==combined[0]["method_reference"]
+    )
     if (record is None or record.current is not True
             or record.review_id!=service_review.review_id
-            or record.recipe_scope!="default"
+            or (record.recipe_scope!="default" and not positive_combined)
             or record.intent!=pending.intent
             or record.condition!=pending.condition
             or record.identity.battery_id!=pending.battery_id
@@ -108,8 +127,10 @@ async def preflight_original_research_mix(*,program,pending,service_review):
 
 def scoped_research_mix_objective(host,review,selected)->bool:
     """Exact scope-default D34 bridge, not blanket default-scope MIX access."""
+    from application.research_combined_recovery import combined_scope_runtime
     if (not isinstance(selected,NativeRecipeSessionSelection)
-            or review.scope!="default"
+            or (review.scope!="default"
+                and not combined_scope_runtime(host,review,selected))
             or getattr(host,"_research_session_id",None)!=review.session_id
             or getattr(host,"_research_sequence_cursor",None) is None):
         return False
@@ -135,9 +156,11 @@ def scoped_research_mix_objective(host,review,selected)->bool:
 
 def research_native_scope_in_document(document,review,native)->bool:
     """One canonical D34 Native research selection, not a generic default waiver."""
-    if (review.scope!="default" or not isinstance(native,Mapping)
-            or not isinstance(document,Mapping)):
+    if not isinstance(native,Mapping) or not isinstance(document,Mapping):
         return False
+    if review.scope!="default":
+        from application.research_combined_recovery import combined_scope_in_document
+        return combined_scope_in_document(document,review,native)
     snapshot=document.get("research_composite_session_v1")
     if (not isinstance(snapshot,Mapping)
             or snapshot.get("session_id")!=review.session_id

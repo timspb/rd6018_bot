@@ -117,6 +117,14 @@ async def revalidate_bound_service_review(host: Any) -> str | None:
             )
             if scoped_research_mix_objective(host,binding,native):
                 scope="default"
+        elif native is not None and binding.scope.startswith("step:"):
+            # A RECOVERY Native/MIX following an original DESULF budget is
+            # never automatically admitted by the old Step scope. Only the
+            # exact positively retired original D18 DESULF visit can bridge
+            # this same immutable independent review to the pinned MIX.
+            from application.research_combined_recovery import combined_scope_runtime
+            if not combined_scope_runtime(host,binding,native):
+                return "service_review:REVIEW_REQUIRED:combined_recovery_step_not_retired"
         from application.research_desulf_existing_owner import (
             scoped_research_desulf_review,
         )

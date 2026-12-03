@@ -726,6 +726,20 @@ async def run_existing_research_tick(
                 return await _halt(host,port,
                                    "original_Native_method_safety_stop",
                                    observed_output_on=output_is_on)
+            # If the existing original DESULF Step already consumed its
+            # independently budgeted exposure, the subsequent whole Native
+            # RECOVERY/MIX owner must NOT silently enter a second DESULF
+            # outside that reviewed method. Stop BEFORE the returned action
+            # batch can issue the extra physical SET.
+            from application.research_combined_recovery import (
+                reviewed_desulf_mix_program,
+            )
+            combined=reviewed_desulf_mix_program(program)
+            if (combined is not None and stage["id"]==combined[1]["id"]
+                    and host.current_stage==host.STAGE_DESULFATION):
+                return await _halt(host,port,
+                    "combined_recovery_duplicate_unreviewed_native_DESULF",
+                    observed_output_on=output_is_on)
             if (actions.get("turn_off")
                     and not actions.get("normal_completion_off_proof_required")
                     and not actions.get("model_main_finish_off_proof_required")):

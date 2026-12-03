@@ -64,8 +64,10 @@ def prepare_research_start(app,pending):
     mix_pair=reviewed_mix_pair(program)
     from application.research_desulf_existing_owner import reviewed_desulf_stage
     desulf_stage=reviewed_desulf_stage(program)
+    from application.research_combined_recovery import reviewed_desulf_mix_program
+    combined=reviewed_desulf_mix_program(program)
     if (desulf_stage is not None and (
-            finish_pair is not None or mix_pair is not None)):
+            finish_pair is not None or (mix_pair is not None and combined is None))):
         raise ValueError("DESULF and model MIX/FINISH cannot share physical owner")
     if finish_pair is not None and mix_pair is not None:
         raise ValueError("two different original terminal methods are not one owner")
@@ -103,7 +105,8 @@ def prepare_research_start(app,pending):
             if (stage["max_visits"]!=1 or stage.get("completion") is not None
                     or (recharge_stage is None and any(s["operation"] in (
                         "step","native","main","desulf")
-                        for s in program["stages"] if s is not stage))
+                        for s in program["stages"] if s is not stage)
+                        and not (combined is not None and combined[1] is stage))
                     or (mix_pair is not None and mix_pair[0] is not stage)):
 
                 raise ValueError(
