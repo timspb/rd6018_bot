@@ -429,6 +429,20 @@ async def run_existing_research_tick(
                     "original_DESULF_budget_before_SET_failed:"+type(exc).__name__,
                     observed_output_on=output_is_on)
             host._research_stage_binding=binding
+            if operation=="desulf":
+                # Once per original session: do not SET before the existing
+                # ESP edge deadline has positively armed with fresh Native
+                # post-action proof. Uncertain ARM never gets retried.
+                from application.research_desulf_edge_deadline import (
+                    arm_original_desulf_deadline,
+                )
+                try:
+                    await arm_original_desulf_deadline(
+                        host,binding=binding,port=port)
+                except Exception as exc:
+                    return await _halt(host,port,
+                        "DESULF_edge_deadline_ARM_unqualified:"+type(exc).__name__,
+                        observed_output_on=output_is_on)
         if operation=="step" and analysis.status in (
                 "GOAL_REACHED","PLANNED_DOSE","NO_EFFECT"):
             if not isinstance(receipt,ActionReceipt) or not receipt.output_off:
@@ -462,6 +476,21 @@ async def run_existing_research_tick(
                         return await _halt(host,port,
                             "DESULF_original_budget_retirement_or_OFF_unqualified",
                             observed_output_on=output_is_on)
+                    # Clear once AFTER original SQLite RETIRE and fresh
+                    # physical terminal R18 OFF, never on a software timer.
+                    from application.research_desulf_edge_deadline import (
+                        clear_original_desulf_deadline,
+                    )
+                    try:
+                        cleared=await clear_original_desulf_deadline(
+                            host,binding=binding,port=port,
+                            physical_terminal_completed=True)
+                    except Exception:
+                        cleared=False
+                    if not cleared:
+                        return await _halt(host,port,
+                            "DESULF_edge_deadline_CLEAR_unqualified",
+                            observed_output_on=output_is_on)
                     host._research_desulf_completed=desulf_result
                     outcome="COMPLETED"
                 completed=True
@@ -469,6 +498,16 @@ async def run_existing_research_tick(
                 values={"voltage":voltage,"current":current}
                 if temp_ext is not None:
                     values["temperature"]=temp_ext
+                if operation=="desulf":
+                    from application.research_desulf_edge_deadline import (
+                        inspect_original_desulf_deadline,
+                    )
+                    try:
+                        await inspect_original_desulf_deadline(host,port=port)
+                    except Exception as exc:
+                        return await _halt(host,port,
+                            "DESULF_edge_deadline_lost:"+type(exc).__name__,
+                            observed_output_on=output_is_on)
                 try:
                     updated,command_receipt=await advance_in_existing_session(
                         binding.session,host=SimpleNamespace(_cap_current=host._research_cap_current),port=port,

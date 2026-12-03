@@ -43,6 +43,8 @@ class FakeTransport:
         self.change=True
         self.age=0.1
         self.callback_stamp=time.monotonic()
+        self.callback_stamps={}
+        self.ages={}
         self.update_callbacks=True
 
     def _read_subscribed_state(self,oid,kind):
@@ -50,8 +52,9 @@ class FakeTransport:
         return self.states[oid],dict(
             source="esp_native_api",status="ok",
             native_type=entity_state,connection_generation=3,
-            subscription_timestamp_monotonic=self.callback_stamp,
-            age_s=self.age,
+            subscription_timestamp_monotonic=self.callback_stamps.get(
+                oid,self.callback_stamp),
+            age_s=self.ages.get(oid,self.age),
         )
 
     def execute_service(self,service,payload):
@@ -116,6 +119,28 @@ class WatchdogNativeActionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await execute_finish_watchdog_action(
             self.t,action="arm",request_id="finish-session-1",budget_ms=45000))
         self.assertEqual(len(self.t.calls),1)
+
+    async def test_latched_request_identity_survives_without_fresh_republish(self):
+        armed=await execute_finish_watchdog_action(
+            self.t,action="arm",request_id="finish-session-1",
+            budget_ms=45000)
+        self.assertIsNotNone(armed)
+        # Exact ARM request is static on real ESP; only dynamic status must
+        # refresh every ~1 s. Same connection generation and exact ID.
+        self.t.ages["finish_watchdog_request"]=40.
+        self.t.callback_stamps["finish_watchdog_request"]=(
+            time.monotonic()-40.)
+        active=await read_finish_watchdog_native(self.t)
+        self.assertIsNotNone(active)
+        self.assertEqual(active["request_id"],"finish-session-1")
+        self.assertTrue(active["armed"])
+        self.assertIsNotNone(await execute_finish_watchdog_action(
+            self.t,action="clear",request_id="finish-session-1"))
+
+    async def test_dynamic_watchdog_status_stale_even_if_request_is_latched(self):
+        self.t.ages["finish_watchdog_request"]=30.
+        self.t.ages["finish_watchdog_armed"]=6.
+        self.assertIsNone(await read_finish_watchdog_native(self.t))
 
     async def test_missing_fresh_native_never_grants_arm(self):
         self.t.age=20.

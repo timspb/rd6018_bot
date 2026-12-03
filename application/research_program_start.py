@@ -287,6 +287,9 @@ async def start_research_nonenergizing(
         host._research_mix_completed=None
         host._research_desulf_budget_source=desulf_source
         host._research_desulf_completed=None
+        host._research_desulf_edge_deadline=None
+        host._research_desulf_edge_off_upper_s=None
+        host._research_desulf_edge_bound_reference=None
         host._research_voltage_ceiling_v=float(envelope.voltage_ceiling_v)
         from application.execution_intent.models import SafetyContext
         host._research_safety_context=SafetyContext(

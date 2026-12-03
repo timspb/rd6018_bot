@@ -7,6 +7,7 @@ physical through-OFF bounds. Hardware without such a source remains HOLD.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import isfinite
 from typing import Any,Callable,Mapping
 
 from pb_domain import ChargeIntent
@@ -25,6 +26,10 @@ class OriginalDesulfBudgetBootstrap:
     budget: ReviewedRecipeBudget
     origin: ElapsedBounds
     initial_off_reference: str
+    # Required only when the original hardware owner also requests an ESP
+    # nonrenewable command deadline; this is NEVER inferred from the ESP.
+    physical_off_upper_s: float | None = None
+    physical_containment_reference: str | None = None
 
 
 @dataclass(frozen=True)
@@ -36,6 +41,9 @@ class OriginalDesulfBudgetSource:
     """
     port: Any
     prepare: Callable[...,OriginalDesulfBudgetBootstrap]
+    # Opt-in for an installed edge deadline. An independent physical OFF
+    # contract is still mandatory; the ESP timer only requests Modbus OFF.
+    edge_deadline_required: bool = False
 
 
 def reviewed_desulf_stage(program:Mapping)->dict|None:
@@ -226,6 +234,17 @@ async def initialize_original_desulf_budget(
             or not isinstance(result.initial_off_reference,str)
             or result.initial_off_reference!=qualified["source_reference"]):
         raise ValueError("original DESULF physical/clock evidence incomplete")
+    if source.edge_deadline_required:
+        upper=result.physical_off_upper_s
+        ref=result.physical_containment_reference
+        if (type(upper) not in (int,float) or not isfinite(upper)
+                or upper<=0 or not isinstance(ref,str)
+                or not ref.startswith("physical-edge:")):
+            raise ValueError("DESULF independently bounded physical OFF missing")
+        # No claim of physical containment from the ESP watchdog. The actual
+        # reviewed source still produces all StepContainmentBounds independently.
+        host._research_desulf_edge_off_upper_s=float(upper)
+        host._research_desulf_edge_bound_reference=ref
     await create_reviewed_budget(
         BudgetLedger(reviewed.bind(identity),result.origin,
                      result.initial_off_reference),
