@@ -540,10 +540,13 @@ async def run_existing_research_tick(
         completed=True
     elif operation in ("step","desulf"):
         binding=getattr(host,"_research_stage_binding",None)
-        if operation=="step":
-            # A D18 CAPACITY leaves XH charge contacts OPEN. The original
-            # paired owner must close/read back the charge path BEFORE any
-            # original Step SET, and re-check BW OFF/path on every live tick.
+        if operation in ("step","desulf"):
+            # A D18 CAPACITY leaves XH charge contacts OPEN. Both ordinary
+            # original Step and independently budgeted DESULF use the SAME
+            # paired owner to close/read back the charge path BEFORE SET.
+            # While active, original BW-OFF/XH-closed/RD state is rechecked;
+            # DESULF's separate budget and reviewed physical envelope remain
+            # independently mandatory, never substituted by the path check.
             from application.research_postload_step_owner import original_step_path_ready
             try:
                 path=await original_step_path_ready(
