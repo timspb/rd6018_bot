@@ -22,6 +22,8 @@ def program_browser_markup(items,*,page=0,total=1):
         if item.program_id.startswith("S01_model_normal_"):
             name=("Штатный заряд + FINISH"
                   if "finish" in item.operations else "Штатный заряд")
+        elif item.program_id.startswith("R02_reviewed_step_"):
+            name="Восстановление · проверенный Step"
         rows.append([InlineKeyboardButton(
             text=f"{name} · v{item.version} · {len(item.operations)} этапов",
             callback_data=callback)])
@@ -43,12 +45,19 @@ def browser_page(catalog,battery_id,page=0,*,current_auto=None,
                  restrict_auto=False):
     programs=published_for_battery(catalog,battery_id)
     if restrict_auto:
-        # Keep historical immutable revisions on disk, but never offer an
-        # expired automatically generated method as the current S01 START.
+        # Auto-generated S01/R02 historical editions stay immutable on disk,
+        # but are offered only if current sources still qualify them. An
+        # explicit user-published research programme remains independent.
+        current_set=(
+            {current_auto} if isinstance(current_auto,tuple)
+            and len(current_auto)==2
+            and isinstance(current_auto[0],str)
+            else set(current_auto or ()))
         programs=tuple(
             p for p in programs
-            if not p.program_id.startswith("S01_model_normal_")
-            or (p.program_id,p.version)==current_auto)
+            if not p.program_id.startswith((
+                "S01_model_normal_","R02_reviewed_step_"))
+            or (p.program_id,p.version) in current_set)
     items,selected,total=page_for_battery(programs,page)
     body=(f"📚 <b>Программы для выбранной АКБ</b> · "
           f"{len(programs)} сохранено\n"
