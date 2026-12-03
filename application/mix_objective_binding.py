@@ -40,7 +40,9 @@ async def read_bound_mix_objective(host: Any) -> MixObjective | None:
         if pinned.content_sha256!=selected.content_sha256:
             return None
         from battery_registry import latest_service_review
-        record=await latest_service_review(review.battery_id)
+        record=await latest_service_review(
+            review.battery_id,intent=ChargeIntent(review.intent),
+            recipe_scope=review.scope)
         chemistry={"Ca/Ca":BatteryChemistry.CA_CA,
                    "EFB":BatteryChemistry.EFB}[profile]
         if (record is None or record.current is not True

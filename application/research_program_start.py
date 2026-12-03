@@ -13,6 +13,7 @@ import time
 import uuid
 from pathlib import Path
 from dataclasses import dataclass
+from pb_domain import ChargeIntent
 from typing import Any
 
 from application.start_transaction_adapter import (
@@ -74,11 +75,13 @@ def prepare_research_start(app,pending):
     # visits can share ONE outer session without sharing method intent.
     # Each original physical owner and manufacturer FINISH remains exclusive
     # during its active visit; the topology no longer bans their coexistence.
-    if (desulf_stage is not None and mix_pair is not None
-            and combined is None):
-        raise ValueError("MIX requires its independently reviewed RECOVERY owner")
-    if finish_pair is not None and mix_pair is not None:
-        raise ValueError("two different original terminal methods are not one owner")
+    # Existing D08 NORMAL FINISH and existing Native RECOVERY MIX have
+    # different local original owners. Their presence within a reviewed
+    # D18 graph is not a shared simultaneous physical authorization.
+    if (finish_pair is not None and mix_pair is not None
+            and any(pair[0]["id"]==mix_pair[0]["id"]
+                    for pair in finish_pairs)):
+        raise ValueError("same original Native cannot own NORMAL FINISH and MIX")
     # Positive producer is deliberately narrower than schema. Unsupported
     # actual hardware methods are never converted into inactive 'success'.
     for stage in program["stages"]:
@@ -101,21 +104,36 @@ def prepare_research_start(app,pending):
             from application.research_native_existing_owner import (
                 resolve_original_native_stage,
             )
+            stage_intent=pending.intent
+            if mix_pair is not None and stage["id"]==mix_pair[0]["id"]:
+                from runtime.charge.programs.native_recipe_catalog import (
+                    get_native_recipe,
+                )
+                stage_intent=ChargeIntent(get_native_recipe(
+                    program["bindings"][stage["id"]]["document"][
+                        "base_recipe_id"]).intent)
             resolve_original_native_stage(
                 stage,program,
                 library=NativeRecipeDraftLibrary(
                     catalog.library.root.parent/"native_recipe_drafts"),
-                profile=pending.profile,intent=pending.intent)
+                profile=pending.profile,intent=stage_intent)
             # Original Native owns PREP/MAIN/physical terminal; manufacturer
             # FINISH is handed off only to the same original D08 model owner.
             # Unsupported neighboring energized stages never become virtual
             # completion, regardless of research programme topology.
             if (stage["max_visits"]!=1 or stage.get("completion") is not None
-                    or (recharge_stage is None and any(s["operation"] in (
+                    or (recharge_stage is None
+                        and (mix_pair is None or mix_pair[0] is not stage)
+                        and any(s["operation"] in (
                         "step","native","main","desulf")
-                        for s in program["stages"] if s is not stage)
+                        for s in program["stages"]
+                        if s is not stage
+                        and not (mix_pair is not None
+                                 and mix_pair[0] is s))
                         and not (combined is not None and combined[1] is stage))
-                    or (mix_pair is not None and mix_pair[0] is not stage)):
+                    or (mix_pair is not None
+                        and mix_pair[0] is not stage
+                        and stage_intent is not ChargeIntent.NORMAL)):
 
                 raise ValueError(
                     "Native model stage requires one full NORMAL owner, then passive review")
@@ -199,18 +217,39 @@ async def start_research_nonenergizing(
         from application.research_mix_existing_owner import (
             preflight_original_research_mix,
         )
-        await preflight_original_research_mix(
-            program=prepared.program,pending=pending,
-            service_review=service_review)
-        from application.research_desulf_existing_owner import (
-            preflight_original_research_desulf,
-        )
-        if method_reviews:
+        from application.research_mix_existing_owner import reviewed_mix_pair
+        pair=reviewed_mix_pair(prepared.program)
+        if pair is not None and method_reviews:
             from types import SimpleNamespace
             from application.start_service_review import StartServiceReview
             from runtime.charge.evidence.service_assessment import RecoveryReview
+            chosen=next((x for x in method_reviews
+                         if x.stage_id==pair[0]["id"]),None)
+            if chosen is None:
+                raise ValueError("MIX original independently reviewed method absent")
+            local_pending=SimpleNamespace(**vars(pending))
+            local_pending.intent=ChargeIntent(chosen.intent)
+            local_service=StartServiceReview(
+                RecoveryReview.CANDIDATE_REVIEWED,chosen.review_id)
+            await preflight_original_research_mix(
+                program=prepared.program,pending=local_pending,
+                service_review=local_service)
+        else:
+            await preflight_original_research_mix(
+                program=prepared.program,pending=pending,
+                service_review=service_review)
+        from application.research_desulf_existing_owner import (
+            preflight_original_research_desulf,
+        )
+        if method_reviews and any(
+                x["operation"]=="desulf" for x in prepared.program["stages"]):
+            from types import SimpleNamespace
+            from application.start_service_review import StartServiceReview
+            from runtime.charge.evidence.service_assessment import RecoveryReview
+            desulf_id=next(x["id"] for x in prepared.program["stages"]
+                           if x["operation"]=="desulf")
             selected=next((x for x in method_reviews
-                           if x.intent in ("recovery","conditioning")),None)
+                           if x.stage_id==desulf_id),None)
             if selected is None:
                 raise ValueError("original DESULF local approval unavailable")
             local_pending=SimpleNamespace(**vars(pending))
@@ -260,6 +299,8 @@ async def start_research_nonenergizing(
         candidate._research_sequence_cursor=SequenceCursor(prepared.plan)
         if method_reviews:
             candidate._research_method_reviews=method_reviews
+            if pair is not None and pending.intent is ChargeIntent.NORMAL:
+                candidate._research_original_start_intent=pending.intent.value
         candidate._research_initial_review_id=service_review.review_id
         from application.recipe_policy import chemistry_for_profile
         from pb_domain import ChargeContext,BatteryIdentity
@@ -343,6 +384,8 @@ async def start_research_nonenergizing(
         host._research_sequence_cursor=SequenceCursor(prepared.plan)
         if method_reviews:
             host._research_method_reviews=method_reviews
+            if pair is not None and pending.intent is ChargeIntent.NORMAL:
+                host._research_original_start_intent=pending.intent.value
         host._research_initial_review_id=service_review.review_id
         host._research_diagnostics_accepted=True
         host._research_session_id=host._v2_trace_session_id

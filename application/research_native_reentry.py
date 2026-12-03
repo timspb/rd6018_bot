@@ -10,7 +10,13 @@ from runtime.discharge.cdc_interlock import InterlockFacts,OutputState,ChargePat
 
 def normal_recharge_stage(program):
     stages=program["stages"]
-    natives=[s for s in stages if s["operation"]=="native"]
+    from application.research_mix_existing_owner import reviewed_mix_pair
+    mix=reviewed_mix_pair(program)
+    mix_native_id=mix[0]["id"] if mix is not None else None
+    # A separately reviewed RECOVERY Native belongs to the original MIX
+    # owner, not to the normal charge/recharge chain.
+    natives=[s for s in stages if s["operation"]=="native"
+             and s["id"]!=mix_native_id]
     if len(natives)<2:
         return None
     # This selector is only the existing Native re-entry adapter, not an
