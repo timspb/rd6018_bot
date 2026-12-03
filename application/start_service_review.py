@@ -41,7 +41,8 @@ def recipe_scope(*, recipe_id=None, recipe_version=None, native_name=None, nativ
 
 async def review_automatic_start(*, profile: str, capacity_ah: float, battery_id: str,
                                  intent: ChargeIntent, condition: BatteryCondition,
-                                 scope: str) -> StartServiceReview:
+                                 scope: str,
+                                 budgeted_research: bool = False) -> StartServiceReview:
     # NORMAL/DIAGNOSTIC do not require recovery evidence or query this store.
     if intent not in {ChargeIntent.RECOVERY, ChargeIntent.CONDITIONING}:
         return StartServiceReview(RecoveryReview.NOT_REQUESTED)
@@ -69,9 +70,17 @@ async def review_automatic_start(*, profile: str, capacity_ah: float, battery_id
                 return StartServiceReview(
                     RecoveryReview.REVIEW_REQUIRED, record.review_id, record.identity,
                     "numeric_domain_outside_existing_envelope", domain)
-            # Existing sampled exposure is explicitly not budget_eligible.
-            # Never silently execute a numeric-domain experiment as legacy
-            # fixed DESULF or discard its declared limits.
+            # A D34 non-energizing research START may bind the ORIGINAL
+            # Step-budget executor. This remains a registry review, NOT a
+            # physical ON grant: all original phase RESERVE/SET/SETTLE/RETIRE
+            # and independent through-OFF bounds are still mandatory.
+            # Standalone charge START continues to refuse numeric domains.
+            if (budgeted_research is True
+                    and scope.startswith("step:")
+                    and record.evidence.reviewed_budget is not None):
+                return StartServiceReview(
+                    status,record.review_id,record.identity,
+                    desulfation_domain=domain)
             return StartServiceReview(
                 RecoveryReview.REVIEW_REQUIRED, record.review_id, record.identity,
                 "numeric_domain_budget_not_executable", domain)
@@ -108,6 +117,12 @@ async def revalidate_bound_service_review(host: Any) -> str | None:
             )
             if scoped_research_mix_objective(host,binding,native):
                 scope="default"
+        from application.research_desulf_existing_owner import (
+            scoped_research_desulf_review,
+        )
+        budgeted_research=scoped_research_desulf_review(host,binding)
+        if budgeted_research:
+            scope=binding.scope
         if (binding.session_id != host._v2_trace_session_id
                 or binding.battery_id != host._v2_battery_id
                 or binding.intent != host._v2_intent.value or binding.scope != scope):
@@ -115,7 +130,8 @@ async def revalidate_bound_service_review(host: Any) -> str | None:
         result = await review_automatic_start(
             profile=host.battery_type, capacity_ah=host.ah_capacity,
             battery_id=binding.battery_id, intent=host._v2_intent,
-            condition=host._v2_condition_before, scope=scope)
+            condition=host._v2_condition_before, scope=scope,
+            budgeted_research=budgeted_research)
         if not result.allowed:
             return result.reason
         if result.review_id != binding.review_id:

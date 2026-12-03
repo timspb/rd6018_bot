@@ -32,12 +32,29 @@ def deserialize_reviewed_d18(document:dict)->ReviewedProgram:
     return ReviewedProgram(**payload)
 
 
-def snapshot_method(stage:Mapping,native_library,*,battery_id:str)->dict:
+def snapshot_method(stage:Mapping,native_library,*,battery_id:str,
+                    step_library=None)->dict:
     method=stage.get("method_profile")
     if type(method) is not dict or set(method)!={"kind","document"}:
         raise ValueError("reviewed method_profile must be typed and complete")
     kind=method["kind"]
     document=method["document"]
+    if kind=="step":
+        # D34 DESULF references the ORIGINAL audited Step/budget recipe,
+        # not a new high-voltage strategy or Native phase impersonation.
+        if (stage["operation"]!="desulf" or step_library is None
+                or type(document) is not dict
+                or set(document)!={"name","version"}
+                or type(document["name"]) is not str
+                or type(document["version"]) is not int):
+            raise ValueError("DESULF needs exact source Step recipe")
+        recipe=step_library.load(document["name"],document["version"])
+        from .recipe_preflight import inspect_recipe
+        if not inspect_recipe(recipe).admissible_structure or recipe.draft_only:
+            raise ValueError("DESULF original Step cannot execute")
+        return {"kind":"step","id":recipe.recipe_id,
+                "version":recipe.version,"digest":recipe.digest,
+                "method_reference":stage["method_reference"]}
     if kind=="native":
         if (type(document) is not dict or set(document)!={"name","version"}
                 or type(document["name"]) is not str
