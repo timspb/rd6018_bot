@@ -55,6 +55,10 @@ def prepare_research_start(app,pending):
     from application.research_mix_existing_owner import reviewed_mix_pair
     from application.research_native_reentry import normal_recharge_stage
     recharge_stage=normal_recharge_stage(program)
+    from runtime.charge.programs.research_postload_step import postload_step_ids
+    postload_steps=set()
+    for charge in recharge_stage or ():
+        postload_steps.update(postload_step_ids(program,charge["id"]) or ())
     finish_pairs=reviewed_finish_pairs(program)
     finish_pair=finish_pairs[0] if finish_pairs else None
     mix_pair=reviewed_mix_pair(program)
@@ -112,6 +116,22 @@ def prepare_research_start(app,pending):
             # watchdog/through-OFF proof.
             recipe=catalog.library.load(
                 stage["recipe"]["name"],stage["recipe"]["version"])
+            if stage["id"] in postload_steps:
+                # The original Step runner must positively retire the
+                # electrical treatment with physical R18 OFF before
+                # D18 may enable the following independently prepared MAIN.
+                # A timed advisory result is NOT an OFF command.
+                from runtime.charge.programs.recipe_preflight import inspect_recipe
+                if (not inspect_recipe(recipe).admissible_structure
+                        or not any(command["action"]=="set"
+                                   for command in recipe.steps)
+                        or recipe.steps[-1]["action"]!="off"):
+                    raise ValueError(
+                        "postload Step requires bounded original SET and terminal OFF")
+                from application.research_postload_step_owner import check_postload_normal_workpoints
+                check_postload_normal_workpoints(
+                    recipe=recipe,profile=pending.profile,
+                    capacity_ah=pending.capacity_ah)
             # A method-specific scientific current/voltage ceiling is also
             # an admission ceiling for every future SET, not merely a
             # measurement limit checked AFTER the first energized tick.

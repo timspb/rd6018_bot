@@ -52,22 +52,10 @@ def original_model_finish_step_retired(document,previous):
     stages=program["stages"]
     current=next((x for x in stages if isinstance(x,Mapping) and
                   x.get("id")==current_id),None)
-    last=history[-1]
+    from runtime.charge.programs.research_postload_step import original_capacity_step_boundary
     if (not isinstance(current,Mapping) or current.get("operation")!="native"
-            or not isinstance(last,Mapping) or last.get("next_stage")!=current_id
-            or last.get("outcome")!="COMPLETED"
-            or last.get("discharge_session") is None
-            or last["discharge_session"] not in sessions):
-        return False
-    discharge=(last.get("observed") or {}).get("discharge")
-    if (not isinstance(discharge,Mapping)
-            or discharge.get("session_id")!=last["discharge_session"]
-            or discharge.get("finalized_result")!="FULL_PROTOCOL_RESULT"
-            or discharge.get("off_proven") is not True
-            or any(not isinstance(discharge.get(k),str) or not discharge[k]
-                   for k in ("rd_off_reference","bw_off_reference",
-                             "physical_load_off_reference",
-                             "through_off_exposure_reference"))):
+            or original_capacity_step_boundary(program,history,sessions,current_id)
+                is None):
         return False
     # Most recent original manufacturer FINISH must have actually completed,
     # cleared its own edge-watchdog, and produced three distinct native OFFs.

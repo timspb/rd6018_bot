@@ -413,6 +413,21 @@ async def run_existing_research_tick(
         completed=True
     elif operation in ("step","desulf"):
         binding=getattr(host,"_research_stage_binding",None)
+        if operation=="step":
+            # A D18 CAPACITY leaves XH charge contacts OPEN. The original
+            # paired owner must close/read back the charge path BEFORE any
+            # original Step SET, and re-check BW OFF/path on every live tick.
+            from application.research_postload_step_owner import original_step_path_ready
+            try:
+                path=await original_step_path_ready(
+                    host,port,binding=binding,output_is_on=output_is_on)
+            except Exception:
+                path="LOST"
+            if path=="PENDING":
+                return {"log_event":"RESEARCH_PAIRED_CHARGE_PATH_PENDING"}
+            if path!="READY":
+                return await _halt(host,port,"original_step_paired_charge_path_lost",
+                                   observed_output_on=output_is_on)
         if binding is None:
             if operation=="desulf":
                 # A Native R18=OFF source field alone does not permit the
@@ -485,7 +500,13 @@ async def run_existing_research_tick(
             completed=True
         else:
             if binding.session.state.completed:
-                if not isinstance(receipt,ActionReceipt) or not receipt.output_off:
+                if (not isinstance(receipt,ActionReceipt)
+                        or receipt.accepted is not True
+                        or receipt.verified is not True
+                        or receipt.output_off is not True
+                        or not isinstance(receipt.native_off_witness_reference,str)
+                        or not receipt.native_off_witness_reference.startswith(
+                            "execution-port-off:") or not off):
                     return await _halt(host,port,"recipe_terminal_OFF_missing",
                                        observed_output_on=output_is_on)
                 if operation=="desulf":

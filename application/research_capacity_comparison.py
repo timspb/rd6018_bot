@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from math import isfinite
+import json
 from typing import Any,Mapping
 
 from runtime.discharge.charge_preparation import ReviewedFullChargePreparation
@@ -25,6 +26,10 @@ class IndependentCapacityPairReview:
     evidence_reference:str
     temperature_comparable:bool
     preparation_comparable:bool
+    first_absolute_uncertainty_ah:float|None=None
+    second_absolute_uncertainty_ah:float|None=None
+    minimum_practical_gain_ah:float|None=None
+    minimum_relevant_loss_ah:float|None=None
 
     def valid_for(self,*,battery_id,first_session,second_session,method):
         return (self.battery_id==battery_id
@@ -38,7 +43,13 @@ class IndependentCapacityPairReview:
                 and self.evidence_reference not in
                     (first_session,second_session,method,battery_id)
                 and type(self.temperature_comparable) is bool
-                and type(self.preparation_comparable) is bool)
+                and type(self.preparation_comparable) is bool
+                and all(x is None or (
+                    type(x) in (int,float) and isfinite(x) and x>0)
+                    for x in (self.first_absolute_uncertainty_ah,
+                              self.second_absolute_uncertainty_ah,
+                              self.minimum_practical_gain_ah,
+                              self.minimum_relevant_loss_ah)))
 
 
 def _prepared_pair(history,leg):
@@ -155,12 +166,27 @@ async def compare_original_capacity_visits(binding,cursor,terminal):
         "scientific_review_reference":evidence.evidence_reference if qualified else None,
         "automatically_proves_recovery":False,
     }
+    from application.research_intervention_trace import original_intervening_steps
+    payload["intervening_original_steps"]=original_intervening_steps(
+        json.loads(cursor.plan.research_document_json),
+        cursor.research_stage_history,first_session)
     if qualified:
         payload.update(
             difference_ah=q2-q1,
             relative_change_percent=(q2-q1)*100/q1,
             difference_wh=w2-w1,
         )
+        from runtime.discharge.capacity_effect_assessment import assess_capacity_difference
+        payload["observed_change_assessment"]=assess_capacity_difference(
+            q1,q2,
+            first_uncertainty_ah=evidence.first_absolute_uncertainty_ah,
+            second_uncertainty_ah=evidence.second_absolute_uncertainty_ah,
+            minimum_gain_ah=evidence.minimum_practical_gain_ah,
+            minimum_relevant_loss_ah=evidence.minimum_relevant_loss_ah)
+        if payload["intervening_original_steps"] is None:
+            payload["observed_change_assessment"]={
+                "status":"INTERVENTION_HISTORY_NOT_QUALIFIED",
+                "causal_recovery_proven":False}
     return payload
 
 
