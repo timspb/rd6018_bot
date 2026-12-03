@@ -1166,6 +1166,15 @@ async def run_existing_research_tick(
             "post_normal_function":(
                 function_decision.to_document()
                 if function_decision is not None else None),
+            # Last *actual* qualified Kelvin BW measurement is only a
+            # scientific source when the original paired owner completed
+            # its finite test and proved physical RD/BW/XH OFF. It never
+            # becomes a separate D34 sensor or actuator.
+            "bw_terminal_measurement":(
+                bw_discharge_observation(
+                    paired_tick,session_id=scope["session"],
+                    stage_id=stage["id"],visit=visit)
+                if paired_terminal is not None else None),
             "discharge":(
                 {**paired_tick.metadata(),
                  "finalized_result":paired_terminal.finalized_result().value,

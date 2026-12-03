@@ -128,6 +128,7 @@ def prepare_research_start(app,pending):
                         "step","native","main","desulf")
                         for s in program["stages"]
                         if s is not stage
+                        and s is not desulf_stage
                         and not (mix_pair is not None
                                  and mix_pair[0] is s))
                         and not (combined is not None and combined[1] is stage))

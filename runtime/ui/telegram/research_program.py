@@ -56,14 +56,29 @@ def format_research_program_status(view:ResearchProgramStatus|None)->str:
     if isinstance(view.post_normal_function,dict):
         assessment=view.post_normal_function
         outcome=assessment.get("outcome")
-        desc={
-            "GOAL_REACHED":"После штатного заряда функция подтверждена; восстановительное воздействие пропущено.",
-            "NO_EFFECT":"После штатного заряда подтверждена недостаточная функция; маршрут к предусмотренному восстановлению.",
-            "COMPLETED":"Недостаточно актуальных независимых данных о функции; восстановление не назначено автоматически.",
-        }.get(outcome)
+        load=assessment.get("load_test_evidence")
+        if isinstance(load,dict):
+            desc={
+                "GOAL_REACHED":"Конечная CC-проба: проверенная эксплуатационная нагрузка выдержана.",
+                "NO_EFFECT":"Конечная CC-проба: конкретный проверенный критерий нагрузки не выполнен.",
+                "COMPLETED":"Конечная CC-проба: функция по указанному критерию не установлена.",
+            }.get(outcome)
+        else:
+            desc={
+                "GOAL_REACHED":"После штатного заряда функция подтверждена; восстановительное воздействие пропущено.",
+                "NO_EFFECT":"После штатного заряда подтверждена недостаточная функция; маршрут к предусмотренному восстановлению.",
+                "COMPLETED":"Недостаточно актуальных независимых данных о функции; восстановление не назначено автоматически.",
+            }.get(outcome)
         if desc:
             lines.append("<b>Решение после штатного заряда</b>")
             lines.append(escape(desc))
+            if isinstance(load,dict):
+                voltage=load.get("observed_terminal_voltage_v")
+                if type(voltage) in (int,float):
+                    lines.append(f"Измеренный U под нагрузкой: {voltage:.2f} В.")
+                lines.append(
+                    "Короткая проба не измеряет C20/CCA и не подтверждает "
+                    "готовность к эксплуатации после отбора заряда.")
             lines.append("Заключение не устанавливает химическую причину.")
     if view.completed_physical_treatments:
         summary={}

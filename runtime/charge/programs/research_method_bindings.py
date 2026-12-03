@@ -45,12 +45,30 @@ def snapshot_method(stage:Mapping,native_library,*,battery_id:str,
         # chemistry threshold. Exact scope and source Native are published.
         if (stage["operation"]!="analysis"
                 or type(document) is not dict
-                or set(document)!={"charge_stage_id","review_scope"}
+                or not {"charge_stage_id","review_scope"}.issubset(document)
+                or not set(document).issubset(
+                    {"charge_stage_id","review_scope","load_test"})
                 or any(type(document[k]) is not str
                        or not document[k].strip()
                        or len(document[k])>128
                        for k in ("charge_stage_id","review_scope"))):
             raise ValueError("function analysis needs exact Native and review scope")
+        if "load_test" in document:
+            method=document["load_test"]
+            from math import isfinite
+            if (type(method) is not dict
+                    or set(method)!={"stage_id","criterion_reference",
+                                     "minimum_terminal_voltage_v",
+                                     "voltage_uncertainty_v"}
+                    or any(type(method[k]) is not str
+                           or not method[k].strip() or len(method[k])>128
+                           for k in ("stage_id","criterion_reference"))
+                    or any(type(method[k]) not in (int,float)
+                           or not isfinite(method[k]) for k in (
+                        "minimum_terminal_voltage_v","voltage_uncertainty_v"))
+                    or method["minimum_terminal_voltage_v"]<=0
+                    or method["voltage_uncertainty_v"]<=0):
+                raise ValueError("reviewed load function criterion incomplete")
         return {"kind":"function","document":dict(document)}
     if kind=="step":
         # D34 DESULF references the ORIGINAL audited Step/budget recipe,
