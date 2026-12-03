@@ -243,6 +243,45 @@ async def run_existing_research_tick(
                     return await _halt(host,port,
                         "original_mixed_method_transition_not_physically_retired",
                         observed_output_on=output_is_on)
+                # A preceding reviewed manufacturer's FINISH belongs to
+                # the completed NORMAL, not to the next RECOVERY/MIX. Retire
+                # only its source-proven original Step identity, never
+                # abandon an active D08 watchdog or unfinished recipe.
+                from application.research_finish_existing_owner import (
+                    reviewed_finish_pair,
+                )
+                finished=reviewed_finish_pair(
+                    program,native_id=physical["stage"])
+                if finished is not None:
+                    from runtime.charge.persistence import (
+                        read_canonical_session,SESSION_FILE,
+                    )
+                    from runtime.charge.programs.research_step_retirement import (
+                        original_model_finish_step_retired,
+                    )
+                    durable=read_canonical_session(SESSION_FILE) or {}
+                    if (not original_model_finish_step_retired(durable,durable)
+                            or getattr(host,"_existing_recipe_execution_binding",None)
+                               is not None
+                            or getattr(host,"_model_finish_watchdog_armed",None)
+                               is not False):
+                        return await _halt(host,port,
+                            "original_manufacturer_FINISH_not_retired_before_MIX",
+                            observed_output_on=output_is_on)
+                    host._step_recipe_session_identity=None
+                    host._model_finish_bound_plan=None
+                    host._model_finish_continuation=None
+                    host._research_model_finish_plan=None
+                    # The canonical original FINISH Step is retired while
+                    # the original NORMAL context still owns its immutable
+                    # terminal evidence. Only AFTER this original CAS may
+                    # the independent Recovery/MIX context be recorded.
+                    try:
+                        host._save_session(voltage,current,ah)
+                    except (ValueError,TypeError,OSError,RuntimeError):
+                        return await _halt(host,port,
+                            "original_FINISH_step_retirement_checkpoint_unverified",
+                            observed_output_on=output_is_on)
                 from runtime.charge.evidence.service_assessment import (
                     SessionServiceReview,
                 )

@@ -79,7 +79,13 @@ def original_model_finish_step_retired(document,previous):
                 is None and original_desulf_main_boundary(
                     program,history,current_id,session_id=sid,
                     method_reviews=snap.get("method_reviews_v1")) is None):
-            return False
+            from runtime.charge.programs.research_normal_mix_boundary import (
+                original_normal_mix_boundary,
+            )
+            if original_normal_mix_boundary(
+                    program,history,current_id,
+                    reviews=snap.get("method_reviews_v1")) is None:
+                return False
     else:
         return False
     # Most recent original manufacturer FINISH must have actually completed,

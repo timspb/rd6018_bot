@@ -41,7 +41,7 @@ def original_normal_mix_boundary(program,history,target_id,*,reviews):
         stage=graph.get(event.get("stage")) if isinstance(event,Mapping) else None
         if stage is None:
             return None
-        if stage.get("operation")=="native":
+        if stage.get("operation") in ("native","finish"):
             physical=i
             break
         if stage.get("operation") not in ("rest","analysis","manual"):
@@ -50,6 +50,47 @@ def original_normal_mix_boundary(program,history,target_id,*,reviews):
         return None
     first=history[physical]
     stage=graph.get(first["stage"])
+    if stage["operation"]=="finish":
+        # Manufacturer FINISH is the tail of the preceding NORMAL, not
+        # a separately selected Recovery method. It must have completed
+        # through the original D08 runner, watchdog and physical R18 OFF
+        # before the next independently reviewed MIX can enter.
+        from application.research_finish_existing_owner import reviewed_finish_pair
+        pair_finish=reviewed_finish_pair(program,finish_id=stage["id"])
+        if pair_finish is None or physical<1:
+            return None
+        complete=first
+        observed=complete.get("observed")
+        report=observed.get("model_finish") if isinstance(observed,Mapping) else None
+        preceding=history[physical-1]
+        if (not isinstance(preceding,Mapping)
+                or preceding.get("stage")!=pair_finish[0]["id"]
+                or preceding.get("next_stage")!=stage["id"]
+                or complete.get("visit")!=1
+                or complete.get("outcome")!="COMPLETED"
+                or not isinstance(report,Mapping)
+                or report.get("session_id") is None
+                or report.get("native_stage_id")!=preceding["stage"]
+                or report.get("finish_stage_id")!=stage["id"]
+                or report.get("battery_id")!=program["battery_id"]
+                or report.get("method_reference")!=stage["method_reference"]
+                or report.get("watchdog_clear_confirmed") is not True):
+            return None
+        witnesses=[report.get(name) for name in (
+            "main_off_witness","endpoint_off_witness","terminal_off_witness")]
+        native_observed=preceding.get("observed")
+        native_terminal=native_observed.get("native_model_terminal") if (
+            isinstance(native_observed,Mapping)) else None
+        if (not all(isinstance(w,str) and w.startswith("execution-port-off:")
+                    for w in witnesses)
+                or len(set(witnesses))!=3
+                or complete.get("verified_off_reference")!=witnesses[-1]
+                or not isinstance(native_terminal,Mapping)
+                or native_terminal.get("session_id")!=report["session_id"]
+                or native_terminal.get("off_witness")!=witnesses[-1]):
+            return None
+        first=preceding
+        stage=pair_finish[0]
     before=sources.get(stage["id"])
     if (not isinstance(before,Mapping)
             or before.get("intent")!="normal"
@@ -68,7 +109,7 @@ def original_normal_mix_boundary(program,history,target_id,*,reviews):
     from runtime.charge.programs.research_postload_passive import (
         original_postload_passive_visit,
     )
-    prior=first
+    prior=history[physical]
     visited={}
     for event in history[physical+1:]:
         method=graph.get(event.get("stage"))
