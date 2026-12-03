@@ -56,6 +56,9 @@ async def init_battery_diagnostics_store() -> None:
         "ON battery_dynamic_loop_probes(battery_id, measured_at)"
     )
     await db.commit()
+    # D01 uses the existing database and only operator-requested Native reads.
+    from battery_diagnostics_d01_store import init_passive_rd_d01_store
+    await init_passive_rd_d01_store()
 
 
 async def record_specific_gravity(measurement: SpecificGravityMeasurement) -> int:
