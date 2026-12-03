@@ -49,8 +49,9 @@ async def qualify_recorded_postcharge_rest(
         "SELECT run_key,segment,safe_wait_epoch_s,started_at_s,last_at_s "
         "FROM voltage_relaxation_runs "
         "WHERE battery_id=? AND session_id=? AND continuation='DONE' "
+        "AND safe_wait_epoch_s>=? "
         "ORDER BY last_at_s DESC LIMIT 2",
-        (charge.battery_id,charge.charge_session_reference),
+        (charge.battery_id,charge.charge_session_reference,charge.completed_at_s),
     )
     candidates=await cursor.fetchall()
     if len(candidates)!=1:

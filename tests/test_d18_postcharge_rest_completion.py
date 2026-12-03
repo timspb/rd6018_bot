@@ -111,6 +111,19 @@ class ModelRestCompletionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rested.cursor.pending_capacity_charge,self.charge)
         self.assertFalse(rested.may_actuate)
 
+    async def test_earlier_same_session_safe_wait_does_not_mask_postcharge_rest(self):
+        for stamp in (600,660,720):
+            kwargs=context(live=sample(v=13.1,temp=22.),stage="Done",
+                           now=stamp,epoch=600,session="s1",next_stage="DONE")
+            kwargs["safe_wait_stage"]="Done"
+            kwargs["battery_id"]="test-battery"
+            await self.recorder.observe(self.db,**kwargs)
+        await self.record()
+        rest=await qualify_recorded_postcharge_rest(**self.params)
+        self.assertIsNotNone(rest)
+        self.assertEqual(rest.started_at_s,1000.)
+        self.assertEqual(self.calls,[("test-battery","s1",1000.,4600.)])
+
     async def test_without_independent_isolation_no_positive_rest(self):
         await self.record()
         self.params["isolation_review"]=lambda *args: None
