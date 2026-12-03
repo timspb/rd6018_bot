@@ -56,7 +56,13 @@ def independent_main_epoch_evidence(document,old,successor):
         if original_desulf_main_boundary(
                 program,history,stage,session_id=old.session_id,
                 method_reviews=snap.get("method_reviews_v1")) is None:
-            return False
+            from runtime.charge.programs.research_postmix_main import (
+                original_postmix_main_boundary,
+            )
+            if original_postmix_main_boundary(
+                    program,history,stage,session_id=old.session_id,
+                    method_reviews=snap.get("method_reviews_v1")) is None:
+                return False
     current_stage=next((x for x in program["stages"]
                         if isinstance(x,Mapping) and x.get("id")==stage),None)
     if current_stage is None or current_stage.get("operation")!="native":

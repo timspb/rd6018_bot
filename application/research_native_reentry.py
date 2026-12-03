@@ -45,8 +45,12 @@ def normal_recharge_stage(program):
             )
             after_desulf=postdesulf_main_stages(program,charge["id"])
             if after_desulf is None:
-                raise ValueError(
-                    "Native recharge needs original CAPACITY or independently retired DESULF")
+                from runtime.charge.programs.research_postmix_main import (
+                    postmix_main_stages,
+                )
+                if postmix_main_stages(program, charge["id"]) is None:
+                    raise ValueError(
+                        "Native recharge needs original CAPACITY, retired DESULF or physical MIX")
             continue
         j=stages.index(charge)
         k=j-len(intervening)-1
@@ -141,9 +145,17 @@ def initialize_original_recharge(host,stage,program,*,now_s,ah):
         session_id=host._v2_trace_session_id,
         method_reviews=[m.to_document() for m in method_reviews]
         if method_reviews is not None else None)
-    if after_capacity is None and after_desulf is None:
+    from runtime.charge.programs.research_postmix_main import (
+        original_postmix_main_boundary,
+    )
+    after_mix = original_postmix_main_boundary(
+        program, cursor.research_stage_history, stage["id"],
+        session_id=host._v2_trace_session_id,
+        method_reviews=[m.to_document() for m in method_reviews]
+        if method_reviews is not None else None)
+    if after_capacity is None and after_desulf is None and after_mix is None:
         raise ValueError(
-            "original recharge requires physical D18 FULL or retired original DESULF")
+            "original recharge requires physical D18 FULL, retired DESULF or MIX")
     from runtime.charge.persistence import read_canonical_session,SESSION_FILE
     from application.research_program_checkpoint import SESSION_KEY
     durable=read_canonical_session(SESSION_FILE) or {}
