@@ -169,7 +169,8 @@ async def compare_original_capacity_visits(binding,cursor,terminal):
     from application.research_intervention_trace import original_intervening_steps
     payload["intervening_original_steps"]=original_intervening_steps(
         json.loads(cursor.plan.research_document_json),
-        cursor.research_stage_history,first_session)
+        cursor.research_stage_history,first_session,
+        session_id=charge.charge_session_reference)
     if qualified:
         payload.update(
             difference_ah=q2-q1,

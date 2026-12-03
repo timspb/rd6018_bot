@@ -9,7 +9,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 
-def original_intervening_steps(program,history,first_capacity_session):
+def original_intervening_steps(
+        program,history,first_capacity_session,*,session_id=None):
     if (not isinstance(program,Mapping)
             or not isinstance(history,(tuple,list))
             or not isinstance(first_capacity_session,str)):
@@ -32,6 +33,22 @@ def original_intervening_steps(program,history,first_capacity_session):
         stage=stage_by_id.get(event.get("stage"))
         if stage is None:
             return None
+        if stage.get("operation")=="desulf":
+            # D34.25/D34.26 uses the original budgeted DESULF owner.
+            # It is an actual intervention even though it is NOT a generic
+            # Step stage. Preserve its true review/budget/OFF provenance
+            # in the before/after capacity result.
+            from application.research_intervention_desulf_read_model import (
+                original_budgeted_desulf_intervention,
+            )
+            treatment=original_budgeted_desulf_intervention(
+                stage,bindings.get(stage["id"]),event,
+                battery_id=program.get("battery_id"),
+                session_id=session_id)
+            if treatment is None:
+                return None
+            evidence.append(treatment)
+            continue
         if stage.get("operation")!="step":
             continue
         ref=event.get("verified_off_reference")
