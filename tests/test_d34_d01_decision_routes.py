@@ -88,7 +88,7 @@ class D01OriginalD18Practical(IsolatedAsyncioTestCase):
             history_reference=(
                 history_ref or
                 "independent:ordinary-charge-protocol" if
-                history_kind!="unknown" else ""),
+                history_kind!="unknown" else ""))
         return await record_service_review(
             self.battery.battery_id,intent=ChargeIntent.NORMAL,
             recipe_scope="default",reviewed_at=500.,evidence=evidence)
