@@ -14,6 +14,7 @@ from battery_registry import init_battery_registry,upsert_battery
 from battery_diagnostics_store import init_battery_diagnostics_store
 from battery_diagnostics_d01_store import latest_passive_rd_d01
 from pb_domain import BatteryIdentity,BatteryChemistry,ChargeIntent
+from rd6018_telemetry import DEFAULT_CRITICAL_MAX_AGE_S
 from application.passive_rd_d01 import observe_operator_passive_d01
 from runtime.ui.telegram.passive_rd_d01_report import format_passive_rd_d01
 from runtime.ui.telegram.start_recipe_selection_buttons import (
@@ -110,7 +111,11 @@ class PassiveRDOneClick(IsolatedAsyncioTestCase):
             if mutation=="cache":
                 meta["source"]="ha_cache"
             elif mutation=="stale":
-                meta["subscription_timestamp_monotonic"]=90.
+                # Preserve the canonical (user-expanded) Native freshness
+                # window; stale means older than that source policy, not an
+                # invented fixed 10-second limit.
+                meta["subscription_timestamp_monotonic"]=(
+                    100.-float(DEFAULT_CRITICAL_MAX_AGE_S)-1.)
             else:
                 meta["connection_generation"]=3
             self.source.live=live
