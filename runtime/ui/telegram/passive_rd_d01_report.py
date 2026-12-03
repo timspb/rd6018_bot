@@ -40,7 +40,7 @@ def format_passive_rd_d01(result:OperatorD01Result)->str:
             "Повторно прочитан уже сохранённый аппаратный Native-отсчёт. "
             "Новая точка не создана; ΔU и интервал от нажатий "
             "не рассчитываются.")
-        return "\\n".join(lines)
+        return "\n".join(lines)
     comparison=result.comparison
     if comparison is None or comparison.status=="BASELINE_ONLY":
         lines.append(
@@ -131,6 +131,6 @@ def format_d01_d18_followup(result)->str:
         "Внешняя нагрузка, фактический отстой, SOC и химический эффект "
         "не выводятся из R18=OFF. Это выбор следующего действия, "
         "не аппаратный допуск.")
-    return "\\n".join(text)
+    return "\n".join(text)
 
 __all__=["format_passive_rd_d01","format_d01_d18_followup"]
