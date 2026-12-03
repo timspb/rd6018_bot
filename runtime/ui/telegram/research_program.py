@@ -84,6 +84,20 @@ def format_research_program_status(view:ResearchProgramStatus|None)->str:
         else:
             lines.append("Сопоставимость не установлена; два Qout сохранены")
         lines.append("Эффект химического восстановления и причинность не доказаны")
+    if isinstance(view.service_disposition,dict):
+        result=view.service_disposition
+        actions={
+            "REVIEW":"Требуется оценка текущей пригодности и доказательств",
+            "STOP_METHOD_AND_REVIEW":"Не повторять этот метод; проверить ухудшение",
+            "ASSESS_OPERATIONAL_FUNCTION":"Проверить функцию для конкретного применения",
+            "REVIEW_UNPRODUCTIVE_METHOD":"Проверить результативность метода без нового цикла",
+        }
+        lines.append("<b>Итог обслуживания</b>")
+        lines.append(escape(actions.get(
+            result.get("recommended_next_action"),
+            "Требуется отдельная оценка следующего действия")))
+        lines.append("Пригодность: НЕ УСТАНОВЛЕНА")
+        lines.append("Повторный START по этому отчёту не разрешён")
     lines.append("<i>Отчёт из журнала. Не подтверждает Output OFF сейчас и не разрешает START.</i>")
     return "\n".join(lines)
 

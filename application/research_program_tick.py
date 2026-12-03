@@ -819,6 +819,15 @@ async def run_existing_research_tick(
     full_charge=None
     rest_review=None
     capacity_comparison=None
+    service_disposition=None
+    if completed and operation=="disposition":
+        from application.research_service_disposition import disposition_from_original_history
+        try:
+            service_disposition=disposition_from_original_history(
+                program=program,cursor=cursor,off_proven=off)
+        except (ValueError,TypeError,KeyError):
+            return await _halt(host,port,"original_D11_service_disposition_unqualified",
+                               observed_output_on=output_is_on)
     if (completed and operation=="capacity" and capacity_binding is not None
             and paired_terminal is not None):
         from application.research_capacity_comparison import compare_original_capacity_visits
@@ -923,6 +932,7 @@ async def run_existing_research_tick(
                 host._research_stage_exposure_summary
                 if operation in ("step","desulf") else None),
             "capacity_comparison":capacity_comparison,
+            "service_disposition":service_disposition,
             "discharge":(
                 {**paired_tick.metadata(),
                  "finalized_result":paired_terminal.finalized_result().value,
