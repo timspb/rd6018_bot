@@ -82,7 +82,7 @@ class PassiveRDOneClick(IsolatedAsyncioTestCase):
         self.assertEqual(first.source_record_id,1)
         self.assertEqual(first.comparison.status,"BASELINE_ONLY")
         second=await self.take(
-            stamp=200.,wall=103600.,voltage=12.55,temperature=25.2)
+            stamp=3700.,wall=103600.,voltage=12.55,temperature=25.2)
         self.assertEqual(second.comparison.status,
                          "MEASURED_RD_OFF_DELTA_ONLY")
         self.assertAlmostEqual(second.comparison.delta_v,-.05)
@@ -139,7 +139,7 @@ class PassiveRDOneClick(IsolatedAsyncioTestCase):
     async def test_backwards_clock_keeps_record_without_false_trend(self):
         await self.take(stamp=100.,wall=100000.)
         result=await self.take(stamp=200.,wall=99999.,voltage=12.4)
-        self.assertEqual(result.comparison.status,"CLOCK_NOT_FORWARD")
+        self.assertEqual(result.comparison.status,"OPERATOR_WALL_CLOCK_REVERSED")
         self.assertIsNone(result.comparison.delta_v)
 
     async def test_unregistered_battery_does_not_read_rd(self):
@@ -182,9 +182,10 @@ class PassiveRDOneClick(IsolatedAsyncioTestCase):
         self.assertIs(state[7],pending)
         self.assertEqual(sent[-1][0],"answer")
         self.assertIn("D01 · пассивная диагностика",sent[-1][1])
-        self.assertEqual(
-            sent[-1][2]["reply_markup"].inline_keyboard[0][0].callback_data,
-            "v2_d01_observe")
+        self.assertTrue(any(
+            button.callback_data.startswith("v2_d01_repeat:")
+            for row in sent[-1][2]["reply_markup"].inline_keyboard
+            for button in row))
         self.assertEqual(self.source.read_count,1)
         self.assertEqual(self.source.commands,[])
 
