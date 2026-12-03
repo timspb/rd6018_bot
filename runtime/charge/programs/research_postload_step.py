@@ -58,13 +58,24 @@ def postload_step_ids(program, next_native_id):
             allowed_exits.add(before["id"])
         if before["operation"]=="analysis":
             allowed_exits.update(s["id"] for s in stages
-                                 if s.get("operation")=="disposition")
+                                 if s.get("operation")=="disposition"
+                                 or s.get("operation")=="native")
         if (after["id"] not in exits or not exits<=allowed_exits):
             return None
         incoming=[s for s in stages
                   if any(edge.get("to")==after["id"]
                          for edge in s["transitions"])]
         permitted={before["id"]}
+        if after["operation"]=="native":
+            # Other reviewed D18 ANALYSIS stages may jump to this final
+            # model recharge on their explicit scientific fallback. Such
+            # paths never bypass the run-time original FULL CAPACITY and
+            # every actual intervening physically witnessed visit check.
+            permitted.update(
+                candidate["id"] for candidate in stages
+                if candidate.get("operation")=="analysis"
+                and any(edge.get("to")==after["id"]
+                        for edge in candidate.get("transitions",())))
         if (after["operation"] in allowed
                 and after.get("max_visits",1)>1):
             permitted.add(after["id"])
@@ -74,8 +85,8 @@ def postload_step_ids(program, next_native_id):
     return tuple(s["id"] for s in reversed(intervening))
 
 
-def original_capacity_step_boundary(program,history,sessions,next_native_id,
-                                    *,session_id=None):
+def _linear_original_capacity_step_boundary(program,history,sessions,next_native_id,
+                                            *,session_id=None):
     """Return original COMPLETE FULL D18 result for the actual D18 route.
 
     Original Step visits require their exact independent terminal R18 OFF.
@@ -166,6 +177,25 @@ def original_capacity_step_boundary(program,history,sessions,next_native_id,
     if intervening and current!=len(intervening)-1:
         return None
     return first
+
+
+def original_capacity_step_boundary(program,history,sessions,next_native_id,
+                                    *,session_id=None):
+    """Original D18 full-load/physical-OFF evidence for either reviewed route.
+
+    The original straight route is unchanged. For explicit ANALYSIS
+    alternative to the FINAL model recharge, accept only the independently
+    checked actual original D18 branch and same physical evidence.
+    """
+    full=_linear_original_capacity_step_boundary(
+        program,history,sessions,next_native_id,session_id=session_id)
+    if full is not None:
+        return full
+    from runtime.charge.programs.research_optional_final_recharge import (
+        original_optional_final_charge_path,
+    )
+    return original_optional_final_charge_path(
+        program,history,sessions,next_native_id,session_id=session_id)
 
 
 __all__=["postload_step_ids","original_capacity_step_boundary"]
