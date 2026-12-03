@@ -9,7 +9,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 
-def disposition_from_original_history(*,program,cursor,off_proven):
+def disposition_from_original_history(*,program,cursor,off_proven,
+                                      independent_function=None):
     from runtime.discharge.sequence import SequenceCursor
     if (not isinstance(program,Mapping) or not isinstance(cursor,SequenceCursor)
             or cursor.halted or type(off_proven) is not bool
@@ -102,6 +103,28 @@ def disposition_from_original_history(*,program,cursor,off_proven):
     )
     return_state,last_load_stage,postload_charge=original_postcapacity_charge_state(
         program,history)
+    function=(independent_function if isinstance(independent_function,Mapping)
+              else {})
+    from runtime.charge.evidence.service_assessment import FunctionalAssessment
+    functional_state=function.get("status")
+    if functional_state not in (
+            "ADEQUATE","INSUFFICIENT","UNKNOWN","DANGEROUS_DEFECT"):
+        functional_state="UNKNOWN"
+    function_reference=function.get("function_reference")
+    if (functional_state in ("ADEQUATE","INSUFFICIENT")
+            and (not isinstance(function_reference,str)
+                 or not function_reference.strip())):
+        functional_state="UNKNOWN"
+    can_return=(functional_state=="ADEQUATE"
+                and function.get("independent_no_charge_need") is True
+                and function.get("independent_defect_absence") is True
+                and return_state!="RECHARGE_REQUIRED")
+    if functional_state=="DANGEROUS_DEFECT":
+        route="STOP_METHOD_AND_REVIEW"
+        reason="current_independent_dangerous_defect"
+    elif can_return and route not in ("STOP_METHOD_AND_REVIEW",):
+        route="USE_FOR_REVIEWED_FUNCTION"
+        reason="independent_function_adequate_and_charge_need_absent"
     return {
         "schema":1,
         "type":"D11_PROGRAM_SERVICE_DISPOSITION",
@@ -126,7 +149,21 @@ def disposition_from_original_history(*,program,cursor,off_proven):
         "programme_method_finished":True,
         "fresh_output_off_seen_at_disposition":True,
         "current_physical_output_off_claimed":False,
-        "independent_functional_suitability":"UNKNOWN",
+        "independent_functional_suitability":(
+            functional_state if functional_state in ("ADEQUATE","INSUFFICIENT")
+            else "UNKNOWN"),
+        "independent_functional_reference":(
+            function_reference if functional_state in ("ADEQUATE","INSUFFICIENT")
+            else ""),
+        "independent_no_charge_need_verified":(
+            function.get("independent_no_charge_need") is True),
+        "independent_charge_need_reference":(
+            function.get("charge_need_reference","")
+            if function.get("independent_no_charge_need") is True else ""),
+        "post_treatment_functional_pair_verified":(
+            function.get("matched_post_treatment_function") is True),
+        "operational_function_supported":can_return,
+        "operational_return_advice_not_physical_grant":True,
         "chemical_restoration_proven":False,
         "treatment_causality_proven":False,
         "longitudinal_retention_proven":False,
