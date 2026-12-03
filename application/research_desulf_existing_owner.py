@@ -57,11 +57,14 @@ def reviewed_desulf_stage(program:Mapping)->dict|None:
     stage=matches[0]
     method=stage.get("method_profile")
     bound=program["bindings"].get(stage["id"])
+    from application.research_combined_recovery import reviewed_desulf_mix_program
+    combined=reviewed_desulf_mix_program(program)
     if (stage.get("completion") is not None
             or stage["max_visits"]!=1
-            or any(s["operation"] in
+            or (combined is None and any(s["operation"] in
                    ("native","step","main","finish","mix","desulf")
-                   for s in stages if s is not stage)
+                   for s in stages if s is not stage))
+            or (combined is not None and combined[0] is not stage)
             or not isinstance(method,dict)
             or method.get("kind")!="step"
             or not isinstance(method.get("document"),dict)
