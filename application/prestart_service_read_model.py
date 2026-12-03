@@ -52,6 +52,44 @@ async def load_initial_service_assessment(*, battery: BatteryIdentity,
         logger.debug("Pre-START registry observations unavailable", exc_info=True)
         return _unknown(battery, observation, "battery_registry_unavailable")
 
+    # D34.36: consume already stored battery-specific measurements BEFORE
+    # suggesting another physical D01 click. Never reclassify an archived
+    # Native reading as fresh telemetry or grant hardware admission.
+    stored_d01=None
+    sg_items=()
+    dynamic_probes=()
+    try:
+        from battery_diagnostics_d01_store import latest_passive_rd_d01
+        stored_d01=await latest_passive_rd_d01(battery.battery_id)
+    except Exception:
+        logger.debug("D01 history unavailable",exc_info=True)
+    if stored_d01 is not None and (
+            stored_d01.registry_snapshot!=record.registry_snapshot):
+        stored_d01=None
+    if stored_d01 is not None and not observation.fresh:
+        observation=ServiceObservation(
+            stored_d01.voltage_v,stored_d01.current_a,
+            stored_d01.external_temp_c,"stored_native_rd_output_off",
+            "battery:d01:"+(
+                stored_d01.reading_identity
+                or str(stored_d01.source_stamp_s)),
+            False)
+    try:
+        from battery_diagnostics_store import (
+            list_specific_gravity,list_dynamic_loop_probes,
+        )
+        sg_items=tuple(await list_specific_gravity(
+            battery.battery_id,limit=3))
+        dynamic_probes=tuple(await list_dynamic_loop_probes(
+            battery.battery_id,limit=3))
+    except Exception:
+        logger.debug("Original SG/dynamic history unavailable",exc_info=True)
+    if sg_items:
+        observation=replace(
+            observation,
+            specific_gravity_reference=(
+                f"battery:sg:{battery.battery_id}:"
+                f"{sg_items[-1].measured_at}"))
     completed = tuple(c for c in cycles if c.completed_at is not None)
     references = tuple(
         f"registry:recovery_cycle:{battery.battery_id}:{c.started_at}"
@@ -143,6 +181,24 @@ async def load_initial_service_assessment(*, battery: BatteryIdentity,
         except Exception:
             logger.warning("Independent functional comparison invalid", exc_info=True)
             comparison_reason = "functional_comparison_analysis_unavailable"
+    if stored_d01 is not None:
+        facts += ("original_native_rd_d01_history_recorded",)
+    if sg_items:
+        facts += ("battery_specific_gravity_history_recorded",)
+        # Reuse the existing SG assessment; imbalance is a question for
+        # investigation, not a diagnosis of internal short circuit.
+        from battery_diagnostics import assess_specific_gravity
+        sg=assess_specific_gravity(sg_items[-1])
+        if sg.reason=="cell_specific_gravity_imbalance":
+            facts += ("original_sg_cell_imbalance_requires_verification",)
+    if dynamic_probes:
+        facts += ("original_dynamic_loop_probe_recorded_not_battery_R",)
+    # A completed service event and a later D01 wall timestamp only prove
+    # elapsed calendar time. External load and a qualified unloaded REST
+    # remain UNKNOWN unless independently documented elsewhere.
+    if (stored_d01 is not None and completed
+            and stored_d01.measured_at_s>=completed[-1].completed_at):
+        facts += ("service_to_d01_elapsed_calendar_time_only",)
     if record.lifecycle.measured_capacity_ah is not None:
         facts += ("capacity_estimate_recorded_method_unverified",)
     if record.lifecycle.internal_resistance_mohm is not None:
