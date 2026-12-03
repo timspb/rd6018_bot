@@ -35,6 +35,12 @@ def format_passive_rd_d01(result:OperatorD01Result)->str:
         "Источник: свежий ESP Native, R18=OFF, "
         f"поколение {escape(s.native_epoch)}.",
     ]
+    if result.status=="REUSED_NATIVE_SAMPLE":
+        lines.append(
+            "Повторно прочитан уже сохранённый аппаратный Native-отсчёт. "
+            "Новая точка не создана; ΔU и интервал от нажатий "
+            "не рассчитываются.")
+        return "\\n".join(lines)
     comparison=result.comparison
     if comparison is None or comparison.status=="BASELINE_ONLY":
         lines.append(
@@ -42,16 +48,22 @@ def format_passive_rd_d01(result:OperatorD01Result)->str:
             "показать фактическое изменение U и T.")
     elif comparison.status=="MEASURED_RD_OFF_DELTA_ONLY":
         hours=float(comparison.elapsed_s)/3600.
+        delta_temp=(
+            f"{comparison.delta_temp_c:+.1f} °C"
+            if comparison.delta_temp_c is not None
+            else "UNKNOWN (нового T-отсчёта нет)")
         lines.append(
-            f"Две записи: ΔU {comparison.delta_v:+.3f} В, "
-            f"ΔT {comparison.delta_temp_c:+.1f} °C "
-            f"за {hours:.2f} ч.")
+            f"Два аппаратных отсчёта: ΔU {comparison.delta_v:+.3f} В, "
+            f"ΔT {delta_temp} "
+            f"за {hours:.2f} ч по Native source timestamps.")
     elif comparison.status=="REGISTERED_IDENTITY_CHANGED":
         lines.append(
             "Данные прежней регистрации АКБ сохранены, "
             "но с новой идентичностью не сравниваются.")
     else:
-        lines.append("История сохранена; часы измерений не сопоставимы.")
+        lines.append(
+            "История сохранена, но динамика UNKNOWN: исходные отсчёты "
+            "не сравнимы по Native epoch/source, перезапуску или часам.")
     reviews={
         "DOCUMENTED_DANGEROUS_DEFECT":
             "Независимая запись: опасный дефект. "
@@ -78,4 +90,47 @@ def format_passive_rd_d01(result:OperatorD01Result)->str:
     return "\n".join(lines)
 
 
-__all__=["format_passive_rd_d01"]
+
+
+def format_d01_d18_followup(result)->str:
+    """One compact appended decision, not a second dashboard or START."""
+    from application.d01_d18_action_projection import D01D18NextAction
+    if not isinstance(result,D01D18NextAction):
+        raise ValueError("typed existing D18 action required")
+    labels={
+        "STOP_SAFETY":"STOP_SAFETY",
+        "USE_OR_MONITOR":"Завершить обслуживание / эксплуатация",
+        "NORMAL_PROFILE":"Штатный заряд",
+        "REVIEWED_RECOVERY":"Рассмотреть принятую R02",
+        "RECOVERY_REVIEW_NO_METHOD":"Пересмотр метода без воздействия",
+        "TARGETED_RETENTION_OBSERVATION":"Целевое пассивное наблюдение",
+        "SG_VERIFICATION":"Подтвердить межбаночный разбаланс",
+        "CHECK_CHARGE_NEED":"Уточнить необходимость заряда",
+        "MEASURE_USEFUL_FUNCTION":"Проверить полезную функцию",
+    }
+    text=[
+        "<b>D18 · следующий обоснованный шаг:</b> "+
+            escape(labels.get(result.action,result.action)),
+        "<b>Диагностический вопрос:</b> "+escape(result.question),
+        escape(result.explanation),
+    ]
+    if result.evidence:
+        known={
+            "original_native_rd_d01_history_recorded":"Native D01",
+            "battery_specific_gravity_history_recorded":"SG",
+            "original_sg_cell_imbalance_requires_verification":"межбаночный SG",
+            "original_dynamic_loop_probe_recorded_not_battery_R":"токовый отклик",
+            "qualified_functional_pair_recorded":"сопоставимая функция",
+            "completed_recovery_history_recorded":"история обслуживания",
+            "service_to_d01_elapsed_calendar_time_only":"календарный интервал",
+        }
+        text.append(
+            "Учтены прежние записи: "+
+            escape(", ".join(known.get(k,k) for k in result.evidence)))
+    text.append(
+        "Внешняя нагрузка, фактический отстой, SOC и химический эффект "
+        "не выводятся из R18=OFF. Это выбор следующего действия, "
+        "не аппаратный допуск.")
+    return "\\n".join(text)
+
+__all__=["format_passive_rd_d01","format_d01_d18_followup"]
