@@ -6,9 +6,9 @@ until the original D18 research cursor reaches the pinned Native stage.
 Afterwards the UNCHANGED production charge-session stage body owns PREP,
 MAIN, safety, and normal terminal. D34 cannot declare that owner's endpoint.
 
-Only NORMAL whole-Native charge is supported here; the existing recovery
-DESULF/MIX and exact manufacturer FINISH require their own positive physical
-method contracts before being embedded into D34.
+Whole Native NORMAL charge is supported here; the existing manufacturer
+FINISH is paired by the original D08 Step/watchdog owner per reviewed charge.
+Recovery DESULF/MIX need their own positive physical method contracts.
 """
 from __future__ import annotations
 
@@ -40,6 +40,7 @@ class OriginalNativeStage:
     revision: int
     started_wall_s: float
     enabled: bool = True
+    initial_observation: Any = None
 
 
 def resolve_original_native_stage(stage,program,*,library,profile,intent):
@@ -129,6 +130,12 @@ async def begin_original_native_stage(
             or ("voltage_v" in stage["limits"]
                 and requested_v>stage["limits"]["voltage_v"])):
         raise ValueError("Native original target outside qualified research/recipe limits")
+    from application.research_native_initial_observation import capture_original_native_initial
+    initial=capture_original_native_initial(
+        session_id=host._v2_trace_session_id,battery_id=host._v2_battery_id,
+        stage_id=stage["id"],visit=host._research_stage_key[2],
+        observed_at_s=now_s,snapshot=snapshot,
+        requested_voltage_v=requested_v,requested_current_a=requested_i)
     identity=execution_identity_for_start(
         controller_context=host.recovery_trace_context,
         event_context=None,pending_battery_id=host._v2_battery_id,
@@ -165,7 +172,7 @@ async def begin_original_native_stage(
         session_id=host._v2_trace_session_id,
         stage_id=stage["id"],visit=host._research_stage_key[2],
         program_id=program["id"],revision=program["version"],
-        started_wall_s=now_s)
+        started_wall_s=now_s,initial_observation=initial)
     pending=host._research_native_enable_pending
     host._research_native_enable_pending=None
     try:

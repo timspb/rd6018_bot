@@ -48,13 +48,15 @@ def prepare_research_start(app,pending):
     ).load(pending.research_program_id,pending.research_program_version)
     if program["battery_id"]!=pending.battery_id:
         raise ValueError("research program bound to another registered battery")
-    # Original D08 FINISH can only extend the same whole Native NORMAL;
-    # never manufacture a second independent charge or weaker SET owner.
-    from application.research_finish_existing_owner import reviewed_finish_pair
+    # Each manufacturer FINISH must extend its own original Native NORMAL;
+    # repeated charges reuse the D08 physical owner with separate durable
+    # per-visit FINISH journals and physical readback, not a second executor.
+    from application.research_finish_existing_owner import reviewed_finish_pair,reviewed_finish_pairs
     from application.research_mix_existing_owner import reviewed_mix_pair
     from application.research_native_reentry import normal_recharge_stage
     recharge_stage=normal_recharge_stage(program)
-    finish_pair=reviewed_finish_pair(program)
+    finish_pairs=reviewed_finish_pairs(program)
+    finish_pair=finish_pairs[0] if finish_pairs else None
     mix_pair=reviewed_mix_pair(program)
     from application.research_desulf_existing_owner import reviewed_desulf_stage
     desulf_stage=reviewed_desulf_stage(program)
@@ -73,7 +75,7 @@ def prepare_research_start(app,pending):
                 "composite method has no original runtime stage binding: "
                 +stage["operation"])
         if stage["operation"]=="finish":
-            if (finish_pair is None or stage is not finish_pair[1]):
+            if not any(stage is pair[1] for pair in finish_pairs):
                 raise ValueError("unbound original manufacturer FINISH")
         if stage["operation"]=="mix":
             if (mix_pair is None or stage is not mix_pair[1]):
@@ -90,10 +92,10 @@ def prepare_research_start(app,pending):
                 library=NativeRecipeDraftLibrary(
                     catalog.library.root.parent/"native_recipe_drafts"),
                 profile=pending.profile,intent=pending.intent)
-            # A complete NORMAL Native charge owns its internal PREP/MAIN
-            # and terminal OFF, not a bespoke phase handoff in D34. Repeated
-            # or neighboring energized stages need an independent model
-            # handoff owner and are refused until implemented.
+            # Original Native owns PREP/MAIN/physical terminal; manufacturer
+            # FINISH is handed off only to the same original D08 model owner.
+            # Unsupported neighboring energized stages never become virtual
+            # completion, regardless of research programme topology.
             if (stage["max_visits"]!=1 or stage.get("completion") is not None
                     or (recharge_stage is None and any(s["operation"] in (
                         "step","native","main","desulf")
@@ -217,6 +219,9 @@ async def start_research_nonenergizing(
             program=prepared.program,app=app,pending=pending,
             candidate=candidate,port=port,started_at_s=now,
             voltage_ceiling_v=float(envelope.voltage_ceiling_v))
+        from application.research_finish_visit_plans import bind_original_finish_visit_plans
+        finish_visit_plans=(bind_original_finish_visit_plans(prepared.program,finish_plan)
+                            if finish_plan is not None else None)
         if (capacity_binding is not None and finish_plan is not None
                 and finish_plan.review!=capacity_binding.review.evidence.manufacturer_finish_review):
             raise ValueError("CAPACITY model FINISH review changed during START")
@@ -299,6 +304,7 @@ async def start_research_nonenergizing(
         host._research_native_terminal_off=None
         host._model_finish_continuation=finish_plan
         host._research_model_finish_plan=finish_plan
+        host._research_finish_visit_plans=finish_visit_plans
         host._research_finish_completion=None
         host._research_mix_live_proof=None
         host._research_mix_completed=None
