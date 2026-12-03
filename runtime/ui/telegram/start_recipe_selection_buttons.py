@@ -76,8 +76,16 @@ def _recipe_preview_keyboard(app, start_callback: str,
     if battery_id is not None:
         # D01 is operator-requested Native read, not a START or another
         # sensor recorder. Keep all pending charge selections unchanged.
-        rows.insert(1,[InlineKeyboardButton(
-            text="🔎 D01 · Измерить АКБ",callback_data="v2_d01_observe")])
+        from runtime.ui.telegram.d01_context import d01_battery_token
+        binding=d01_battery_token(battery_id)
+        rows.insert(1,[
+            InlineKeyboardButton(
+                text="🔎 D01 · Измерить",
+                callback_data="v2_d01_begin:"+binding),
+            InlineKeyboardButton(
+                text="🧭 Решение D18",
+                callback_data="v2_d01_assess:"+binding),
+        ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -131,6 +139,10 @@ def install_start_recipe_selection_routes(
         return body,markup
 
     @app.router.callback_query(F.data=="v2_d01_observe")
+    @app.router.callback_query(F.data.startswith("v2_d01_begin:"))
+    @app.router.callback_query(F.data.startswith("v2_d01_assess:"))
+    @app.router.callback_query(F.data.startswith("v2_d01_repeat:"))
+    @app.router.callback_query(F.data.startswith("v2_d01_decide:"))
     @app.router.callback_query(F.data.startswith("v2_research_list:"))
     @app.router.callback_query(F.data.startswith("v2_research_pick_id:"))
     @app.router.callback_query(F.data.startswith("v2_research_pick:"))
@@ -138,38 +150,112 @@ def install_start_recipe_selection_routes(
         if not await app._check_chat_and_respond(call):
             return
         user_id=call.from_user.id if call.from_user else 0
-        if str(call.data)=="v2_d01_observe":
+        data=str(call.data)
+        if (data=="v2_d01_observe"
+                or data.startswith((
+                    "v2_d01_begin:","v2_d01_assess:",
+                    "v2_d01_repeat:","v2_d01_decide:"))):
+            if data=="v2_d01_observe":
+                # Old D34.35 button has no original battery identity.
+                # Never silently reinterpret it for a newly selected AKБ.
+                await acknowledge(
+                    call,"Откройте D01 из текущего выбора АКБ",
+                    show_alert=True)
+                return
             pending=pending_start.get(user_id)
-            if pending is None:
+            if pending is None or not getattr(pending,"battery_id",None):
                 await acknowledge(call,"Сначала выберите АКБ",
                                   show_alert=True)
                 return
+            from runtime.ui.telegram.d01_context import (
+                d01_context_token,d01_battery_token,
+            )
+            from battery_registry import get_battery
+            selected_id=pending.battery_id
             try:
-                from application.passive_rd_d01 import (
-                    observe_operator_passive_d01,
+                registered=await get_battery(selected_id)
+                if registered is None:
+                    raise ValueError("battery missing")
+                token=d01_context_token(
+                    user_id=user_id,battery_id=selected_id,
+                    registry_snapshot=registered.registry_snapshot)
+                if data.startswith(("v2_d01_begin:","v2_d01_assess:")):
+                    if data.partition(":")[2]!=d01_battery_token(selected_id):
+                        await acknowledge(
+                            call,"Изменён выбор АКБ. Откройте новое меню.",
+                            show_alert=True)
+                        return
+                if data.startswith(("v2_d01_repeat:","v2_d01_decide:")):
+                    if data.partition(":")[2]!=token:
+                        await acknowledge(
+                            call,"Выбрана другая АКБ или изменился реестр. "
+                                 "Начните D01 из текущего выбора.",
+                            show_alert=True)
+                        return
+                from application.d01_d18_action_projection import (
+                    project_existing_d01_d18_action,
                 )
                 from runtime.ui.telegram.passive_rd_d01_report import (
-                    format_passive_rd_d01,
+                    format_passive_rd_d01,format_d01_d18_followup,
                 )
-                result=await observe_operator_passive_d01(
-                    app,pending.battery_id)
-                message=format_passive_rd_d01(result)
+                d01=None
+                if data.startswith(("v2_d01_begin:","v2_d01_repeat:")):
+                    from application.passive_rd_d01 import (
+                        observe_operator_passive_d01,
+                    )
+                    d01=await observe_operator_passive_d01(
+                        app,selected_id)
+                    message=format_passive_rd_d01(d01)
+                else:
+                    # History-only D18 from original registry/SQLite. There
+                    # is NO fresh sensor read or compulsory D01 before START.
+                    message=(
+                        "🧭 <b>D18 · решение по накопленной истории</b>"
+                        "\nНовый опрос Native не выполнялся.")
+                follow=await project_existing_d01_d18_action(
+                    app=app,battery_id=selected_id,
+                    current_d01=(
+                        d01.sample if d01 is not None
+                        and d01.status=="MEASURED_RD_OUTPUT_OFF"
+                        else None))
+                message+="\n\n"+format_d01_d18_followup(follow)
+                # Same selected battery and registration must still be true
+                # AFTER all async reads before a callback is returned.
+                current=pending_start.get(user_id)
+                actual=await get_battery(selected_id)
+                if (current is None
+                        or current.battery_id!=selected_id
+                        or actual is None
+                        or actual.registry_snapshot!=registered.registry_snapshot):
+                    raise ValueError("D01 battery selection changed")
             except (ValueError,TypeError,KeyError,OSError,
                     RuntimeError,ConnectionError,TimeoutError):
                 await acknowledge(
-                    call,"Нет подтверждённого измерения D01",
+                    call,"D01: контекст АКБ или данные изменились",
                     show_alert=True)
                 return
+            rows=[]
+            if (follow.action_callback is not None
+                    and follow.action_label is not None):
+                callback=(
+                    "v2_d01_repeat:"+token
+                    if follow.action_callback=="v2_d01_observe"
+                    else follow.action_callback)
+                rows.append([InlineKeyboardButton(
+                    text=follow.action_label,callback_data=callback)])
+            if follow.action!="STOP_SAFETY":
+                rows.append([
+                    InlineKeyboardButton(
+                        text="🔁 D01",callback_data="v2_d01_repeat:"+token),
+                    InlineKeyboardButton(
+                        text="🧭 D18 без опроса",
+                        callback_data="v2_d01_decide:"+token),
+                ])
+            rows.append([InlineKeyboardButton(
+                text="⬅️ Режимы",callback_data=CHARGE_CALLBACK_DATA)])
             await acknowledge(call)
-            # A repeat is another explicit click, never a polling loop.
-            markup=InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(
-                    text="🔁 D01 · Снова измерить",
-                    callback_data="v2_d01_observe")],
-                [InlineKeyboardButton(
-                    text="⬅️ Режимы",callback_data=CHARGE_CALLBACK_DATA)],
-            ])
-            await answer(call,message,reply_markup=markup)
+            await answer(call,message,reply_markup=InlineKeyboardMarkup(
+                inline_keyboard=rows))
             return
         if str(call.data).startswith("v2_research_list:"):
             try:

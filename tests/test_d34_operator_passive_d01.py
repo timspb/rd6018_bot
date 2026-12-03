@@ -82,7 +82,7 @@ class PassiveRDOneClick(IsolatedAsyncioTestCase):
         self.assertEqual(first.source_record_id,1)
         self.assertEqual(first.comparison.status,"BASELINE_ONLY")
         second=await self.take(
-            stamp=200.,wall=103600.,voltage=12.55,temperature=25.2)
+            stamp=3700.,wall=103600.,voltage=12.55,temperature=25.2)
         self.assertEqual(second.comparison.status,
                          "MEASURED_RD_OFF_DELTA_ONLY")
         self.assertAlmostEqual(second.comparison.delta_v,-.05)
@@ -139,7 +139,7 @@ class PassiveRDOneClick(IsolatedAsyncioTestCase):
     async def test_backwards_clock_keeps_record_without_false_trend(self):
         await self.take(stamp=100.,wall=100000.)
         result=await self.take(stamp=200.,wall=99999.,voltage=12.4)
-        self.assertEqual(result.comparison.status,"CLOCK_NOT_FORWARD")
+        self.assertEqual(result.comparison.status,"OPERATOR_WALL_CLOCK_REVERSED")
         self.assertIsNone(result.comparison.delta_v)
 
     async def test_unregistered_battery_does_not_read_rd(self):
@@ -170,21 +170,24 @@ class PassiveRDOneClick(IsolatedAsyncioTestCase):
             self.app,"v2_battery_start",battery_id="virtual-efb")
         callbacks=[b.callback_data for row in keyboard.inline_keyboard
                    for b in row]
-        self.assertEqual(callbacks.count("v2_d01_observe"),1)
+        self.assertEqual(sum(
+            value.startswith("v2_d01_begin:") for value in callbacks),1)
         install_start_recipe_selection_routes(
             self.app,pending_start=state,acknowledge=ack,
             answer=answer,preview_keyboard=lambda cb:cb)
         call=SimpleNamespace(
-            data="v2_d01_observe",from_user=SimpleNamespace(id=7))
+            data=next(x for x in callbacks if x.startswith("v2_d01_begin:")),
+            from_user=SimpleNamespace(id=7))
         import time
         self.source.live=native_rd(stamp=time.monotonic())
         await self.app.router.handlers["pick_research_program_handler"](call)
         self.assertIs(state[7],pending)
         self.assertEqual(sent[-1][0],"answer")
         self.assertIn("D01 · пассивная диагностика",sent[-1][1])
-        self.assertEqual(
-            sent[-1][2]["reply_markup"].inline_keyboard[0][0].callback_data,
-            "v2_d01_observe")
+        self.assertTrue(any(
+            button.callback_data.startswith("v2_d01_repeat:")
+            for row in sent[-1][2]["reply_markup"].inline_keyboard
+            for button in row))
         self.assertEqual(self.source.read_count,1)
         self.assertEqual(self.source.commands,[])
 

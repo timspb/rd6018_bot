@@ -114,12 +114,17 @@ class RegistryAssessmentTests(unittest.IsolatedAsyncioTestCase):
                 blocked=preview_service_program(self.battery,candidate,"recovery")
                 self.assertIsNone(blocked.recipe_id)
                 self.assertEqual(blocked.status,"RECOVERY_METHOD_REVIEW_REQUIRED")
-        # Stale/invalid live sensor cannot suggest a recovery transition.
+        # D34.36: an independently CURRENT reviewed method remains
+        # selectable without an artificial D01 reading ceremony. This
+        # assessment is NEVER a physical START/Recovery permission; the
+        # original preflight still requires fresh actual Safety telemetry.
         stale=await load_initial_service_assessment(
             battery=self.battery,
             observation=replace(self.observation,fresh=False),
             registry=self.registry(review=current))
-        self.assertIs(stale.strategy,ServiceStrategy.OBSERVE)
+        self.assertIs(stale.strategy,ServiceStrategy.RECOVERY_REVIEW)
+        self.assertFalse(preview_service_program(
+            self.battery,stale,"recovery").physical_start_authorized)
 
     async def test_reviewed_independent_danger_is_visible_before_start(self):
         from dataclasses import replace

@@ -10,7 +10,7 @@ from time import monotonic,time
 from application.operator_read_source import OperatorReadSource
 from battery_registry import get_battery,latest_service_review
 from battery_diagnostics_d01_store import (
-    latest_passive_rd_d01,record_passive_rd_d01)
+    latest_passive_rd_d01,append_passive_rd_d01)
 from runtime.charge.evidence.passive_rd_d01 import (
     PassiveRdD01,PassiveRdD01Comparison,
     qualify_passive_rd_d01,compare_passive_rd_d01)
@@ -49,7 +49,14 @@ async def observe_operator_passive_d01(
             "NATIVE_OFF_OR_FRESH_U_I_T_UNQUALIFIED",battery_id)
     previous=await latest_passive_rd_d01(battery_id)
     comparison=compare_passive_rd_d01(previous,sample)
-    row=await record_passive_rd_d01(sample)
+    row,created=await append_passive_rd_d01(sample)
+    if not created:
+        # Even two concurrent Telegram clicks can only persist one source
+        # reading. The report still exposes the original row, not a new
+        # artificial relaxation or charge-retention interval.
+        return OperatorD01Result(
+            "REUSED_NATIVE_SAMPLE",battery_id,sample,
+            compare_passive_rd_d01(previous,sample),row)
     review=await latest_service_review(battery_id)
     independent="UNKNOWN"
     if review is not None and review.current is True:
