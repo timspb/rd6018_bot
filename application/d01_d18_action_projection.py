@@ -1,0 +1,205 @@
+"""D34.36: practical NEXT ACTION projection of the ORIGINAL D18 decision.
+
+Not a new battery diagnostic engine or executor. The actual strategy is
+produced exclusively by load_initial_service_assessment/assess_initial_service;
+this adapter selects a real existing Telegram programme/method/command and
+asks a specific unanswered question where no method is currently admitted.
+D01 voltage changes never become charge/recovery or safety permissions.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from battery_registry import get_battery,latest_service_review
+from battery_diagnostics_d01_store import latest_passive_rd_d01
+from runtime.charge.evidence.service_assessment import (
+    ServiceAssessment,ServiceObservation,ServiceStrategy,
+)
+from application.prestart_service_read_model import (
+    load_initial_service_assessment,
+)
+
+
+@dataclass(frozen=True)
+class D01D18NextAction:
+    decision:ServiceAssessment
+    action:str
+    question:str
+    explanation:str
+    action_callback:str|None=None
+    action_label:str|None=None
+    evidence:tuple[str,...]=()
+    has_stored_d01:bool=False
+
+
+async def project_existing_d01_d18_action(
+        *,app,battery_id:str,current_d01=None,
+        registry=None)->D01D18NextAction:
+    """No additional hardware read, and NEVER a physical START.
+
+    Used by an on-demand D01 and by a history-only Telegram callback. All
+    original human-reviewed facts must still be current for this exact
+    registered battery. An old D01 sample is recorded context, not a fresh
+    snapshot. Original D18 decides action; this supplies its next valid route.
+    """
+    if registry is None:
+        import battery_registry as registry
+    record=await registry.get_battery(battery_id)
+    if record is None:
+        raise KeyError("battery not registered")
+    stored=await latest_passive_rd_d01(battery_id)
+    # A caller's fresh sample is only current Native evidence from D01; an
+    # already-stored sample is always marked historical/possibly stale.
+    qualified=(current_d01 is not None
+               and current_d01.battery_id==battery_id
+               and current_d01.registry_snapshot==record.registry_snapshot)
+    sample=current_d01 if qualified else stored
+    if sample is not None and sample.registry_snapshot!=record.registry_snapshot:
+        sample=None
+    observation=ServiceObservation(
+        sample.voltage_v if sample is not None else None,
+        sample.current_a if sample is not None else None,
+        sample.external_temp_c if sample is not None else None,
+        "qualified_native_rd_d01" if qualified else
+        "stored_native_rd_d01" if sample is not None else
+        "battery_registry_no_live_d01",
+        "battery:d01:"+(sample.reading_identity or str(sample.source_stamp_s))
+        if sample is not None else f"battery:{battery_id}",
+        bool(qualified),
+    )
+    decision=await load_initial_service_assessment(
+        battery=record.identity,observation=observation,registry=registry)
+    history=tuple(x for x in decision.facts if x in (
+        "original_native_rd_d01_history_recorded",
+        "battery_specific_gravity_history_recorded",
+        "original_sg_cell_imbalance_requires_verification",
+        "original_dynamic_loop_probe_recorded_not_battery_R",
+        "qualified_functional_pair_recorded",
+        "completed_recovery_history_recorded",
+        "service_to_d01_elapsed_calendar_time_only",
+    ))
+    base=dict(decision=decision,evidence=history,
+              has_stored_d01=sample is not None)
+    if decision.strategy is ServiceStrategy.STOP:
+        return D01D18NextAction(**base,action="STOP_SAFETY",
+            question="Есть ли независимое снятие подтверждённого опасного дефекта?",
+            explanation=(
+                "STOP_SAFETY: действующая независимая запись об опасности. "
+                "Не предлагать заряд, DESULF, MIX, КТЦ или START. "
+                "Повтор D01 не снимает установленный дефект."))
+    if decision.strategy is ServiceStrategy.USE:
+        return D01D18NextAction(**base,action="USE_OR_MONITOR",
+            question="Остались ли эксплуатационные жалобы?",
+            explanation=(
+                "Независимо подтверждена достаточная функция и отсутствие "
+                "потребности в штaтном заряде. Обслуживание можно завершить "
+                "или наблюдать в эксплуатации; дополнительное воздействие "
+                "не назначается."))
+    if decision.strategy is ServiceStrategy.ORDINARY_CHARGE:
+        from runtime.ui.telegram.charge import CHARGE_CALLBACK_DATA
+        button=CHARGE_CALLBACK_DATA
+        label="Выбрать штатный режим"
+        catalog=getattr(app,"_user_recipe_catalog",None)
+        if catalog is not None:
+            from application.research_service_program_publisher import (
+                publish_current_model_s01,
+            )
+            published=await publish_current_model_s01(catalog,battery_id)
+            if published.program_id and published.version:
+                from runtime.ui.telegram.research_program_catalog import (
+                    program_selection_token,
+                )
+                button=("v2_research_pick_id:"+
+                    program_selection_token(
+                        published.program_id,published.version))
+                label="Выбрать проверенную S01"
+        return D01D18NextAction(**base,action="NORMAL_PROFILE",
+            question="Какой модельный NORMAL/FINISH применим?",
+            explanation=(
+                "Независимо установлена потребность в штатном заряде. "
+                "Выбрать исходный NORMAL или модельную S01 в существующем "
+                "меню. Физическое разрешение и уставки проверяются "
+                "исключительно при исходном START."),
+            action_callback=button,action_label=label)
+    if decision.strategy is ServiceStrategy.RECOVERY_REVIEW:
+        from application.research_reviewed_recovery_publisher import (
+            publish_current_recovery_r02,
+        )
+        candidates=await publish_current_recovery_r02(app,battery_id)
+        # Review alone is NOT executable: existing source owner and immutable
+        # reviewed Step method must also exist at time of selection/START.
+        current=[x for x in candidates if x.program_id and x.version]
+        if current:
+            from runtime.ui.telegram.research_program_catalog import (
+                program_selection_token,
+            )
+            chosen=current[0]
+            callback=("v2_research_pick_id:"+
+                program_selection_token(chosen.program_id,chosen.version))
+            return D01D18NextAction(**base,action="REVIEWED_RECOVERY",
+                question="Какой из уже утверждённых методов отвечает дефекту?",
+                explanation=(
+                    "Недостаточная функция независимо подтверждена после "
+                    "надлежащей штатной подготовки либо известной истории "
+                    "потери. Показан отдельно проверенный R02/Step; выбор "
+                    "откроет предпросмотр, но не запускает DESULF."),
+                action_callback=callback,
+                action_label="Рассмотреть проверенный R02")
+        return D01D18NextAction(**base,action="RECOVERY_REVIEW_NO_METHOD",
+            question="Есть ли физически допустимый reviewed recovery method?",
+            explanation=(
+                "Основание недостаточной функции есть, но оригинальный "
+                "исполняемый метод или его физический владелец не допущен. "
+                "Не заменять R02 выдуманным MIX/HV или КТЦ."))
+    # Remaining ServiceStrategy OBSERVE/DIAGNOSTIC: only a specific
+    # missing scientific question, never a numerical voltage classifier.
+    review=await registry.latest_service_review(battery_id)
+    evidence=review.evidence if (review is not None
+                                and review.current is True
+                                and review.identity==record.identity) else None
+    if (evidence is not None
+            and evidence.history_kind=="confirmed_loss"
+            and evidence.history_reference.strip()):
+        return D01D18NextAction(**base,action="TARGETED_RETENTION_OBSERVATION",
+            question=(
+                "Сохраняется ли наблюдавшаяся потеря заряда при сопоставимых "
+                "температуре, внешней нагрузке и фактическом отстое?"),
+            explanation=(
+                "Подтверждена независимая история потери. Использовать "
+                "имеющуюся D01/SG и запланировать сравнимое пассивное "
+                "наблюдение; RD Output OFF не доказывает отсутствия "
+                "внешнего потребления. Не вычислять химический саморазряд "
+                "или доступную ёмкость по двум U."),
+            action_callback="v2_d01_observe",
+            action_label="Измерить D01 при следующем наблюдении")
+    if "original_sg_cell_imbalance_requires_verification" in history:
+        return D01D18NextAction(**base,action="SG_VERIFICATION",
+            question=(
+                "Сохраняется ли межбаночный разрыв SG при сопоставимых "
+                "температуре, подготовке и доступе к flooded банкам?"),
+            explanation=(
+                "В оригинальном реестре SG есть межбаночный разбаланс. "
+                "Повторить целевое измерение плотности по исходной методике "
+                "при физической доступности; SG не доказывает внутреннее "
+                "КЗ и не даёт разрешения на повышенное напряжение."))
+    if (evidence is None
+            or evidence.ordinary_charge_needed is None):
+        return D01D18NextAction(**base,action="CHECK_CHARGE_NEED",
+            question="Требуется ли обычный заряд по условиям эксплуатации?",
+            explanation=(
+                "Нужна независимая оценка потребности в штaтном заряде, "
+                "а не ещё одна точка U как суррогат SOC. "
+                "Используйте существующую команду /battery_need да|нет|неизвестно "
+                "для выбранной АКБ; запись ссылается на сообщение оператора."))
+    return D01D18NextAction(**base,action="MEASURE_USEFUL_FUNCTION",
+        question="Достаточна ли эксплуатационная функция после подготовки?",
+        explanation=(
+            "Потребность в заряде оценена, но полезная функция не "
+            "подтверждена. Используйте существующий /service_assess для "
+            "независимого документированного результата, либо "
+            "/battery_pair для сопоставимого Q/нагрузочного протокола "
+            "когда он действительно нужен. Не назначать D18 разряд без "
+            "BW600/XH A1–A7 и отдельной методики."))
+
+
+__all__=["D01D18NextAction","project_existing_d01_d18_action"]
