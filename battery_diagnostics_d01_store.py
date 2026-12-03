@@ -55,7 +55,7 @@ async def init_passive_rd_d01_store()->None:
         "ON battery_d01_passive_rd(battery_id,measured_at_s,id)")
     await db.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_d01_native_reading "
-        "ON battery_d01_passive_rd(battery_id,reading_identity) "
+        "ON battery_d01_passive_rd(battery_id,registry_snapshot,reading_identity) "
         "WHERE reading_identity!=''")
     await db.commit()
 
@@ -122,8 +122,8 @@ async def append_passive_rd_d01(
         # Unique native key only. Never return an unrelated conflicting row.
         async with db.execute(
             "SELECT id FROM battery_d01_passive_rd "
-            "WHERE battery_id=? AND reading_identity=?",
-            (sample.battery_id,sample.reading_identity),
+            "WHERE battery_id=? AND registry_snapshot=? AND reading_identity=?",
+            (sample.battery_id,sample.registry_snapshot,sample.reading_identity),
         ) as cur:
             row=await cur.fetchone()
         if row is None:
