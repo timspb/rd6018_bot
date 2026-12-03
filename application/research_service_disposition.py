@@ -97,6 +97,11 @@ def disposition_from_original_history(*,program,cursor,off_proven):
             route="REVIEW"
             reason="capacity_change_uncertainty_or_practical_relevance_unknown"
 
+    from application.research_postcapacity_return import (
+        original_postcapacity_charge_state,
+    )
+    return_state,last_load_stage,postload_charge=original_postcapacity_charge_state(
+        program,history)
     return {
         "schema":1,
         "type":"D11_PROGRAM_SERVICE_DISPOSITION",
@@ -104,6 +109,13 @@ def disposition_from_original_history(*,program,cursor,off_proven):
         "program_version":program["version"],
         "battery_id":program["battery_id"],
         "original_completed_capacity_visits":len(loads),
+        "postcapacity_return_state":return_state,
+        "last_full_capacity_stage":last_load_stage,
+        "subsequent_model_charge_stage":postload_charge,
+        "requires_model_recharge_before_return":return_state=="RECHARGE_REQUIRED",
+        "model_charge_after_last_capacity_observed":(
+            return_state=="MODEL_CHARGE_AFTER_CAPACITY_OBSERVED"),
+        "battery_return_to_service_proven":False,
         "original_completed_model_charge_visits":len(completed_charges),
         "original_verified_treatment_visits":len(interventions),
         "original_verified_generic_step_visits":len(ordinary_step_visits),

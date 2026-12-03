@@ -52,6 +52,9 @@ class OriginalD18Finish(IsolatedAsyncioTestCase):
         self.assertEqual(outcome["independent_capacity_comparability"],
                          "NOT_ASSESSED")
         self.assertEqual(outcome["independent_functional_suitability"],"UNKNOWN")
+        self.assertEqual(outcome["postcapacity_return_state"],"RECHARGE_REQUIRED")
+        self.assertTrue(outcome["requires_model_recharge_before_return"])
+        self.assertFalse(outcome["battery_return_to_service_proven"])
         self.assertFalse(outcome["current_physical_output_off_claimed"])
         self.assertFalse(outcome["may_start_next_charge"])
         self.assertFalse(outcome["chemical_restoration_proven"])
@@ -64,6 +67,8 @@ class OriginalD18Finish(IsolatedAsyncioTestCase):
         self.assertIn("Итог обслуживания",rendered)
         self.assertIn("Повторный START",rendered)
         self.assertIn("Пригодность: НЕ УСТАНОВЛЕНА",rendered)
+        self.assertIn("повторный модельный заряд НЕ ПОДТВЕРЖДЁН",rendered)
+        self.assertIn("Не возвращать АКБ в эксплуатацию",rendered)
         self.assertEqual(self.paired.actions.count("BW_ON"),1)
         self.assertEqual(self.paired.actions.count("BW_OFF"),1)
 
@@ -103,6 +108,10 @@ class RepeatedFullCapacityDisposition(IsolatedAsyncioTestCase):
         self.assertEqual(history[-1]["stage"],"disposition")
         outcome=history[-1]["observed"]["service_disposition"]
         self.assertEqual(outcome["original_completed_capacity_visits"],2)
+        self.assertEqual(outcome["postcapacity_return_state"],
+                         "MODEL_CHARGE_AFTER_CAPACITY_OBSERVED")
+        self.assertFalse(outcome["requires_model_recharge_before_return"])
+        self.assertFalse(outcome["battery_return_to_service_proven"])
         self.assertEqual(outcome["independent_capacity_comparability"],
                          "COMPARABILITY_NOT_ESTABLISHED")
         self.assertEqual(outcome["recommended_next_action"],"REVIEW")
