@@ -43,10 +43,11 @@ def _recipe_preview_keyboard(app, start_callback: str,
     # paged browser, unlike the former hardcoded first-three alphabetical
     # listing, never hides the other published compatible programmes.
     research_root=catalog.library.root/"_programs"
-    program_library_available=research_root.is_dir()
-    if program_library_available and battery_id is not None:
-        from runtime.ui.telegram.research_program_catalog import published_for_battery
-        program_library_available=bool(published_for_battery(catalog,battery_id))
+    # The same entry works before the FIRST publication: the existing
+    # battery-specific browser may source-pin an approved S01 automatically.
+    # No START or hardware action occurs while opening the catalogue.
+    program_library_available=(
+        battery_id is not None or research_root.is_dir())
     # Saved native recipe copies reuse the same pending START transaction.
     native_store = NativeRecipeDraftLibrary(
         catalog.library.root.parent / "native_recipe_drafts"
@@ -98,7 +99,25 @@ def install_start_recipe_selection_routes(
         catalog=getattr(app,"_user_recipe_catalog",None)
         if pending is None or catalog is None:
             return ("Сначала выберите АКБ и цель обслуживания.",None)
-        return browser_page(catalog,pending.battery_id,page)
+        from application.research_service_program_publisher import (
+            publish_current_model_s01,
+        )
+        publication=await publish_current_model_s01(
+            catalog,pending.battery_id)
+        current_auto=(
+            (publication.program_id,publication.version)
+            if publication.program_id is not None else None)
+        body,markup=browser_page(
+            catalog,pending.battery_id,page,
+            current_auto=current_auto,restrict_auto=True)
+        if publication.status in (
+                "NO_CURRENT_NORMAL_REVIEW","NO_EXACT_MODEL_METHOD",
+                "NO_EXECUTABLE_MANUFACTURER_FINISH"):
+            body+=(
+                "\nАвтоматическая S01 не опубликована: для этой АКБ "
+                "нет актуального модельного NORMAL/FINISH. "
+                "Штатный одиночный заряд остаётся доступен.")
+        return body,markup
 
     @app.router.callback_query(F.data.startswith("v2_research_list:"))
     @app.router.callback_query(F.data.startswith("v2_research_pick_id:"))
@@ -146,6 +165,16 @@ def install_start_recipe_selection_routes(
             doc=research.load(name,version)
             if doc["battery_id"]!=pending.battery_id:
                 raise ValueError("Исследовательская программа создана для другой АКБ")
+            if name.startswith("S01_model_normal_"):
+                from application.research_service_program_publisher import (
+                    publish_current_model_s01,
+                )
+                current=await publish_current_model_s01(
+                    catalog,pending.battery_id)
+                if (current.program_id!=name
+                        or current.version!=version):
+                    raise ValueError(
+                        "Модельная S01 изменилась: выберите актуальную версию")
             # All methods are still fully revalidated by ONE actual START;
             # this UI selection is data-only and cannot energize RD/BW.
         except (ValueError,OSError,KeyError,FileNotFoundError) as exc:

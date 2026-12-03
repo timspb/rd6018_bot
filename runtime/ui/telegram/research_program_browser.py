@@ -19,6 +19,9 @@ def program_browser_markup(items,*,page=0,total=1):
             item.program_id,item.version)
         name=(item.program_id[:42]+"…" if len(item.program_id)>42
               else item.program_id)
+        if item.program_id.startswith("S01_model_normal_"):
+            name=("Штатный заряд + FINISH"
+                  if "finish" in item.operations else "Штатный заряд")
         rows.append([InlineKeyboardButton(
             text=f"{name} · v{item.version} · {len(item.operations)} этапов",
             callback_data=callback)])
@@ -36,8 +39,16 @@ def program_browser_markup(items,*,page=0,total=1):
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def browser_page(catalog,battery_id,page=0):
+def browser_page(catalog,battery_id,page=0,*,current_auto=None,
+                 restrict_auto=False):
     programs=published_for_battery(catalog,battery_id)
+    if restrict_auto:
+        # Keep historical immutable revisions on disk, but never offer an
+        # expired automatically generated method as the current S01 START.
+        programs=tuple(
+            p for p in programs
+            if not p.program_id.startswith("S01_model_normal_")
+            or (p.program_id,p.version)==current_auto)
     items,selected,total=page_for_battery(programs,page)
     body=(f"📚 <b>Программы для выбранной АКБ</b> · "
           f"{len(programs)} сохранено\n"
