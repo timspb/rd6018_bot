@@ -76,11 +76,15 @@ def _recipe_preview_keyboard(app, start_callback: str,
     if battery_id is not None:
         # D01 is operator-requested Native read, not a START or another
         # sensor recorder. Keep all pending charge selections unchanged.
+        from runtime.ui.telegram.d01_context import d01_battery_token
+        binding=d01_battery_token(battery_id)
         rows.insert(1,[
             InlineKeyboardButton(
-                text="🔎 D01 · Измерить",callback_data="v2_d01_observe"),
+                text="🔎 D01 · Измерить",
+                callback_data="v2_d01_begin:"+binding),
             InlineKeyboardButton(
-                text="🧭 Решение D18",callback_data="v2_d01_assess"),
+                text="🧭 Решение D18",
+                callback_data="v2_d01_assess:"+binding),
         ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -135,7 +139,8 @@ def install_start_recipe_selection_routes(
         return body,markup
 
     @app.router.callback_query(F.data=="v2_d01_observe")
-    @app.router.callback_query(F.data=="v2_d01_assess")
+    @app.router.callback_query(F.data.startswith("v2_d01_begin:"))
+    @app.router.callback_query(F.data.startswith("v2_d01_assess:"))
     @app.router.callback_query(F.data.startswith("v2_d01_repeat:"))
     @app.router.callback_query(F.data.startswith("v2_d01_decide:"))
     @app.router.callback_query(F.data.startswith("v2_research_list:"))
@@ -146,14 +151,25 @@ def install_start_recipe_selection_routes(
             return
         user_id=call.from_user.id if call.from_user else 0
         data=str(call.data)
-        if (data in ("v2_d01_observe","v2_d01_assess")
-                or data.startswith(("v2_d01_repeat:","v2_d01_decide:"))):
+        if (data=="v2_d01_observe"
+                or data.startswith((
+                    "v2_d01_begin:","v2_d01_assess:",
+                    "v2_d01_repeat:","v2_d01_decide:"))):
+            if data=="v2_d01_observe":
+                # Old D34.35 button has no original battery identity.
+                # Never silently reinterpret it for a newly selected AKБ.
+                await acknowledge(
+                    call,"Откройте D01 из текущего выбора АКБ",
+                    show_alert=True)
+                return
             pending=pending_start.get(user_id)
             if pending is None or not getattr(pending,"battery_id",None):
                 await acknowledge(call,"Сначала выберите АКБ",
                                   show_alert=True)
                 return
-            from runtime.ui.telegram.d01_context import d01_context_token
+            from runtime.ui.telegram.d01_context import (
+                d01_context_token,d01_battery_token,
+            )
             from battery_registry import get_battery
             selected_id=pending.battery_id
             try:
@@ -163,6 +179,12 @@ def install_start_recipe_selection_routes(
                 token=d01_context_token(
                     user_id=user_id,battery_id=selected_id,
                     registry_snapshot=registered.registry_snapshot)
+                if data.startswith(("v2_d01_begin:","v2_d01_assess:")):
+                    if data.partition(":")[2]!=d01_battery_token(selected_id):
+                        await acknowledge(
+                            call,"Изменён выбор АКБ. Откройте новое меню.",
+                            show_alert=True)
+                        return
                 if data.startswith(("v2_d01_repeat:","v2_d01_decide:")):
                     if data.partition(":")[2]!=token:
                         await acknowledge(
@@ -177,8 +199,7 @@ def install_start_recipe_selection_routes(
                     format_passive_rd_d01,format_d01_d18_followup,
                 )
                 d01=None
-                if data=="v2_d01_observe" or data.startswith(
-                        "v2_d01_repeat:"):
+                if data.startswith(("v2_d01_begin:","v2_d01_repeat:")):
                     from application.passive_rd_d01 import (
                         observe_operator_passive_d01,
                     )
