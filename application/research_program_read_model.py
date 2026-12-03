@@ -29,6 +29,7 @@ class ResearchProgramStatus:
     observed_discharge_ah:float
     physically_verified_now:bool=False
     actuators_enabled_by_report:bool=False
+    service_disposition:dict|None=None
 
 
 def _evidence(event,program):
@@ -102,6 +103,12 @@ def original_research_status(document,*,session_id:str,battery_id:str|None=None)
         completed_physical_treatments=treatments,
         observed_charge_ah=float(observed.get("observed_charge_ah") or 0.),
         observed_discharge_ah=float(observed.get("observed_discharge_ah") or 0.),
+        service_disposition=next((
+            dict(e["observed"]["service_disposition"])
+            for e in reversed(events)
+            if isinstance(e.get("observed"),Mapping)
+            and isinstance(e["observed"].get("service_disposition"),Mapping)
+        ),None),
     )
 
 
