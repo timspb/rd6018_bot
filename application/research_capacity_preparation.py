@@ -108,12 +108,12 @@ async def preflight_capacity_preparation(app,pending,program,*,started_at_s):
         legs.append(CapacityPreparationLeg(
             charge["id"],rest["id"],load["id"],method,profile))
     if len(legs)>1:
-        # Keep each reviewed preparation comparable and avoid the unsupported
-        # multi-FINISH original Step handoff in this positive Native route.
+        # Repeated model charge/FINISH uses the SAME original Native and
+        # D08 manufacturer owner, with separately fenced Step journals.
         from application.research_native_reentry import normal_recharge_stage
         if not normal_recharge_stage(program) or any(
-                stages[i-2]["operation"]!="native" for i in loads):
-            raise ValueError("repeated CAPACITY needs original Native model re-entry")
+                stages[i-2]["operation"] not in ("native","finish") for i in loads):
+            raise ValueError("repeated CAPACITY needs original model charge re-entry")
         if any(leg.discharge_profile!=legs[0].discharge_profile
                or leg.rest_method!=legs[0].rest_method for leg in legs[1:]):
             raise ValueError("repeated CAPACITY requires comparable pinned protocols")
@@ -186,13 +186,21 @@ async def qualify_original_model_charge(host,terminal):
     result=getattr(host,"_research_finish_completion",None)
     if finish is None or result is None:
         return None
-    return await qualify_separate_finish_full_charge(
+    approved=await qualify_separate_finish_full_charge(
         battery=review.identity,terminal_main=recorded,current_review=review,
         finish_owner=finish.manufacturer_finish_owner,finish_session=finish.session,
         finish_off_reference=terminal["off_witness"],
         finish_off_observed_at_s=terminal["observed_at_s"],
         independent_method_review=binding.sources.independent_method_review,
         main_off_reference=result.main_off_witness)
+    if approved is None:
+        return None
+    for event in host._research_sequence_cursor.research_stage_history:
+        previous=(event.get("observed") or {}).get("full_charge_preparation")
+        if previous and (previous["physical_off_reference"]==approved.physical_off_reference
+                         or previous["completed_at_s"]>=approved.completed_at_s):
+            return None
+    return approved
 
 
 async def qualify_original_capacity_rest(host,charge,*,now_s):

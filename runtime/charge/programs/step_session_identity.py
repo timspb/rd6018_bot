@@ -58,7 +58,9 @@ def project_step_session(host,document,previous):
     same=document.get("v2_trace_session_id") and document.get("v2_trace_session_id")==previous.get("v2_trace_session_id")
     if selection is None:
         if same and SESSION_KEY in previous:
-            raise ValueError("existing step recipe identity lost")
+            from runtime.charge.programs.research_step_retirement import original_model_finish_step_retired
+            if not original_model_finish_step_retired(document,previous):
+                raise ValueError("existing step recipe identity lost")
         document.pop(SESSION_KEY,None)
         return
     if not isinstance(selection,StepSessionIdentity):

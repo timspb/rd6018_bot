@@ -911,6 +911,12 @@ async def run_existing_research_tick(
                  "physical_load_off_reference":paired_terminal.physical_load_off_reference,
                  "through_off_exposure_reference":paired_terminal.through_off_exposure_reference}
                 if paired_terminal is not None else None),
+            "native_initial":(
+                host._research_native_stage_binding.initial_observation.to_document()
+                if operation=="native" and
+                getattr(getattr(host,"_research_native_stage_binding",None),
+                        "initial_observation",None) is not None
+                else None),
             "native_model_terminal":(
                 dict(host._research_native_terminal_off)
                 if operation in ("native","finish") and

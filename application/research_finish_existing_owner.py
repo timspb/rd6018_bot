@@ -35,32 +35,53 @@ class ResearchFinishResult:
         return asdict(self)
 
 
-def reviewed_finish_pair(program:Mapping)->tuple[dict,dict]|None:
-    """Only Native NORMAL -> its original reviewed FINISH, no second ON stage."""
+def reviewed_finish_pairs(program:Mapping)->tuple[tuple[dict,dict],...]:
+    """Typed per-visit Native -> original model FINISH handoffs.
+
+    One immutable reviewed manufacturer's method may be applied to multiple
+    independently prepared model charges, each having its OWN original Step
+    journal, edge watchdog, observed MAIN endpoint and terminal OFF.
+    """
     stages=program["stages"]
-    found=[(i,s) for i,s in enumerate(stages) if s["operation"]=="finish"]
-    if not found:
+    pairs=[]
+    for index,finish in enumerate(stages):
+        if finish["operation"]!="finish":
+            continue
+        if index<1 or stages[index-1]["operation"]!="native":
+            raise ValueError("model FINISH must extend preceding whole Native NORMAL")
+        native=stages[index-1]
+        if (native.get("transitions")!=[{"to":finish["id"]}]
+                or native.get("max_visits")!=1 or finish.get("max_visits")!=1
+                or finish.get("completion") is not None
+                or native.get("completion") is not None):
+            raise ValueError("model FINISH needs unique non-repeating Native successor")
+        method=finish.get("method_profile")
+        bound=program["bindings"].get(finish["id"])
+        if (not isinstance(method,dict) or method.get("kind")!="finish"
+                or not isinstance(bound,dict) or bound.get("kind")!="finish"
+                or not isinstance(bound.get("document"),dict)):
+            raise ValueError("model FINISH requires exact pinned manufacturer program")
+        pairs.append((native,finish))
+    if pairs:
+        method=pairs[0][1]
+        if any(finish["method_reference"]!=method["method_reference"]
+               or program["bindings"][finish["id"]]["document"]!=
+                    program["bindings"][method["id"]]["document"]
+               for _,finish in pairs[1:]):
+            raise ValueError("independent model FINISH method mismatch")
+    return tuple(pairs)
+
+
+def reviewed_finish_pair(program:Mapping,*,native_id=None,finish_id=None):
+    """Select a specific original visit, or the first pair for old callers."""
+    pairs=reviewed_finish_pairs(program)
+    if not pairs:
         return None
-    if len(found)!=1:
-        raise ValueError("one original model FINISH method per NORMAL session")
-    index,finish=found[0]
-    if index<1 or stages[index-1]["operation"]!="native":
-        raise ValueError("model FINISH must extend preceding whole Native NORMAL")
-    native=stages[index-1]
-    if (native.get("transitions")!=[{"to":finish["id"]}]
-            or native.get("max_visits")!=1 or finish.get("max_visits")!=1
-            or finish.get("completion") is not None
-            or any(s["operation"] in
-                   ("step","native","main","finish","mix","desulf")
-                   for s in stages if s is not native and s is not finish)):
-        raise ValueError("model FINISH must be unique non-repeating Native successor")
-    method=finish.get("method_profile")
-    bound=program["bindings"].get(finish["id"])
-    if (not isinstance(method,dict) or method.get("kind")!="finish"
-            or not isinstance(bound,dict) or bound.get("kind")!="finish"
-            or not isinstance(bound.get("document"),dict)):
-        raise ValueError("model FINISH requires exact pinned manufacturer program")
-    return native,finish
+    if native_id is not None:
+        return next((pair for pair in pairs if pair[0]["id"]==native_id),None)
+    if finish_id is not None:
+        return next((pair for pair in pairs if pair[1]["id"]==finish_id),None)
+    return pairs[0]
 
 
 async def preflight_original_research_finish(
@@ -93,6 +114,18 @@ async def preflight_original_research_finish(
         raise ValueError(
             "original manufacturer model FINISH edge/watchdog/source not admitted")
     actual=plan.review.program
+    for later_native,later_finish in reviewed_finish_pairs(program)[1:]:
+        if (later_finish["method_reference"]!=plan.review.evidence_reference
+                or program["bindings"][later_finish["id"]]["document"]!=asdict(actual)
+                or ("voltage_v" in later_finish["limits"]
+                    and actual.voltage_upper_v>later_finish["limits"]["voltage_v"])
+                or ("current_a" in later_finish["limits"]
+                    and actual.current_upper_a>later_finish["limits"]["current_a"])
+                or ("temperature_c" in later_finish["limits"]
+                    and actual.battery_temp_upper_c>later_finish["limits"]["temperature_c"])
+                or later_native["limits"]["max_s"]<
+                    actual.max_wall_s+plan.physical_off_upper_s):
+            raise ValueError("repeated model FINISH differs from pinned manufacturer method")
     binding=program["bindings"].get(finish["id"])
     if (plan.review.evidence_reference!=finish["method_reference"]
             or binding.get("document")!=asdict(actual)
@@ -115,12 +148,13 @@ async def preflight_original_research_finish(
 
 def scoped_research_model_finish(host,plan:ModelFinishContinuation)->bool:
     """Exception to standalone no-Native binding, only in this exact D34 run."""
+    binding=getattr(host,"_research_native_stage_binding",None)
     pair=reviewed_finish_pair(json.loads(
-        host._research_sequence_cursor.plan.research_document_json))
+        host._research_sequence_cursor.plan.research_document_json),
+        native_id=getattr(binding,"stage_id",None))
     if pair is None or getattr(host,"_research_model_finish_plan",None) is not plan:
         return False
     native,finish=pair
-    binding=getattr(host,"_research_native_stage_binding",None)
     current=getattr(host,"_native_recipe_session_selection",None)
     return bool(
         binding is not None and current is not None
@@ -145,8 +179,10 @@ def capture_original_finish_completion(host,binding,*,watchdog_cleared:bool):
             or watchdog_cleared is not True
             or getattr(host,"_model_finish_watchdog_armed",None) is not False):
         return False
+    active=getattr(host,"_research_native_stage_binding",None)
     pair=reviewed_finish_pair(json.loads(
-        host._research_sequence_cursor.plan.research_document_json))
+        host._research_sequence_cursor.plan.research_document_json),
+        native_id=getattr(active,"stage_id",None))
     if pair is None:
         return False
     native,finish=pair
@@ -178,8 +214,8 @@ def capture_original_finish_completion(host,binding,*,watchdog_cleared:bool):
 
 def verified_prior_finish(host,*,program:dict,stage:dict,
                           terminal:Mapping|None)->ResearchFinishResult|None:
-    pair=reviewed_finish_pair(program)
-    if pair is None or stage["id"]!=pair[1]["id"]:
+    pair=reviewed_finish_pair(program,finish_id=stage["id"])
+    if pair is None:
         return None
     result=getattr(host,"_research_finish_completion",None)
     if (not isinstance(result,ResearchFinishResult)
@@ -196,7 +232,7 @@ def verified_prior_finish(host,*,program:dict,stage:dict,
 
 
 __all__=[
-    "ResearchFinishResult","reviewed_finish_pair",
+    "ResearchFinishResult","reviewed_finish_pair","reviewed_finish_pairs",
     "preflight_original_research_finish",
     "scoped_research_model_finish","capture_original_finish_completion",
     "verified_prior_finish",

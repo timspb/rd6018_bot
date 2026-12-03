@@ -13,9 +13,16 @@ def normal_recharge_stage(program):
     natives=[s for s in stages if s["operation"]=="native"]
     if len(natives)<2:
         return None
-    if any(s["operation"] in
-            ("step","main","finish","mix","desulf") for s in stages):
-        raise ValueError("Native model stage requires supported whole NORMAL owner sequence")
+    # This selector is only the existing Native re-entry adapter, not an
+    # exhaustive global D18 composition validator. Manufacturer FINISH is
+    # permitted directly after each Native when the ORIGINAL D08 owner is
+    # independently bound; unrelated operations remain governed by their
+    # existing typed preflight and original physical operation owners.
+    from application.research_finish_existing_owner import reviewed_finish_pairs
+    finish_pairs=reviewed_finish_pairs(program)
+    finish_by_native={native["id"]:finish["id"] for native,finish in finish_pairs}
+    if finish_by_native and len(finish_by_native)!=len(natives):
+        raise ValueError("model FINISH must follow each reviewed Native segment")
     first=natives[0]
     if any(s["recipe"]!=first["recipe"] or s["max_visits"]!=1
            or s.get("completion") is not None for s in natives):
@@ -25,9 +32,13 @@ def normal_recharge_stage(program):
     # No implicit jumps between tests and no fresh human START.
     for charge in natives[1:]:
         j=stages.index(charge)
-        if j<3 or [s["operation"] for s in stages[j-3:j]]!=[
-                "native","rest","capacity"]:
-            raise ValueError("Native recharge must follow a completed charge/REST/CAPACITY block")
+        if (j<3 or stages[j-1]["operation"]!="capacity"
+                or stages[j-2]["operation"]!="rest"
+                or (stages[j-3]["operation"]!="native"
+                    and not (j>=4
+                             and stages[j-3]["operation"]=="finish"
+                             and stages[j-4]["operation"]=="native"))):
+            raise ValueError("Native recharge must follow a completed model charge/REST/CAPACITY block")
         predecessor=stages[j-1]
         incoming=[s for s in stages for edge in s["transitions"]
                   if edge["to"]==charge["id"]]
@@ -135,6 +146,27 @@ def initialize_original_recharge(host,stage,program,*,now_s,ah):
                 or record["snapshot"]!=guard.snapshot()
                 or revision!=host._main_current_guard_revision):
             raise ValueError("original MAIN guard unresolved before recharge")
+    # Each pinned manufacturer FINISH must have its OWN original Step
+    # session/edge watchdog. Retire only a positively completed original
+    # FINISH after paired D18 FULL, never erase an active Step identity.
+    plans=getattr(host,"_research_finish_visit_plans",None)
+    next_finish=plans.for_native(stage["id"]) if plans is not None else None
+    retirement=False
+    if next_finish is not None:
+        from application.research_finish_existing_owner import ResearchFinishResult
+        from runtime.charge.programs.research_step_retirement import original_model_finish_step_retired
+        current_finish=getattr(host,"_research_finish_completion",None)
+        retirement=(isinstance(current_finish,ResearchFinishResult)
+                    and current_finish.session_id==host._v2_trace_session_id
+                    and current_finish.watchdog_clear_confirmed is True
+                    and getattr(host,"_step_recipe_session_identity",None) is not None
+                    and getattr(host,"_existing_recipe_execution_binding",None) is None
+                    and getattr(host,"_model_finish_watchdog_armed",None) is False
+                    and original_model_finish_step_retired(durable,durable))
+        if not retirement:
+            raise ValueError("previous original manufacturer FINISH not physically retired")
+    elif plans is not None:
+        raise ValueError("new model charge lacks reviewed FINISH visit plan")
     # Independent charge visit after a qualified physical load OFF:
     # reapply the original model-current ceiling and currently allowed
     # hardware/current cap. The existing ExecutionPort later proves Iset/ON.
@@ -157,6 +189,21 @@ def initialize_original_recharge(host,stage,program,*,now_s,ah):
     initialize_session(host,host.battery_type,host.ah_capacity,host.STAGE_PREP,
                        now_s=now_s,clear_session=False)
     host._service_review_binding=previous_review
+    if retirement:
+        # Original previous Step/FINISH has no remaining pending command,
+        # and its positively cleared watchdog is recorded in D18 history.
+        # The canonical Step projector separately verifies that history.
+        host._step_recipe_session_identity=None
+        host._model_finish_bound_plan=None
+        host._model_finish_off_pending=False
+        host._model_finish_watchdog_attempted=False
+        host._model_finish_watchdog_armed=False
+        host._model_finish_watchdog_request=None
+        host._model_finish_continuation_active=False
+        host._model_finish_main_off_witness=None
+        host._research_finish_completion=None
+        host._model_finish_continuation=next_finish
+        host._research_model_finish_plan=next_finish
     if replacement_guard is not None:
         host._main_current_guard=replacement_guard
         # The next original canonical writer advances the revision via
@@ -175,8 +222,9 @@ def initialize_original_recharge(host,stage,program,*,now_s,ah):
     host._device_set_voltage=None
     host._device_set_current=None
     host.last_update_time=now_s
-    if replacement_guard is not None:
-        # Commit new *independent* MAIN segment in canonical PREP while
+    if replacement_guard is not None or retirement:
+        # Commit new *independent* MAIN segment and retired previous model
+        # FINISH Step selection in canonical PREP while
         # physical RD/BW remain OFF, before original target selection may
         # advance the controller into MAIN. Later ON/SET remains exclusively
         # owned and verified by ExecutionPort, never this adapter.
