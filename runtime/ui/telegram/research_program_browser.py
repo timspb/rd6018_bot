@@ -1,0 +1,50 @@
+"""Compact paged D34 programme selection in the ORIGINAL pending START wizard.
+
+Selection callback still belongs to start_recipe_selection_buttons. This
+browser cannot issue START, switch XH/RD/BW or extend a method's safe limits.
+"""
+from __future__ import annotations
+
+from aiogram.types import InlineKeyboardButton,InlineKeyboardMarkup
+
+from runtime.ui.telegram.research_program_catalog import (
+    published_for_battery,page_for_battery,program_selection_token,
+)
+
+
+def program_browser_markup(items,*,page=0,total=1):
+    rows=[]
+    for item in items:
+        callback="v2_research_pick_id:"+program_selection_token(
+            item.program_id,item.version)
+        name=(item.program_id[:42]+"…" if len(item.program_id)>42
+              else item.program_id)
+        rows.append([InlineKeyboardButton(
+            text=f"{name} · v{item.version} · {len(item.operations)} этапов",
+            callback_data=callback)])
+    pager=[]
+    if page>0:
+        pager.append(InlineKeyboardButton(
+            text="←",callback_data=f"v2_research_list:{page-1}"))
+    if page+1<total:
+        pager.append(InlineKeyboardButton(
+            text="→",callback_data=f"v2_research_list:{page+1}"))
+    if pager:
+        rows.append(pager)
+    rows.append([InlineKeyboardButton(
+        text="⬅ К выбору АКБ",callback_data="ui:nav.charge")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def browser_page(catalog,battery_id,page=0):
+    programs=published_for_battery(catalog,battery_id)
+    items,selected,total=page_for_battery(programs,page)
+    body=(f"📚 <b>Программы для выбранной АКБ</b> · "
+          f"{len(programs)} сохранено\n"
+          f"Страница {selected+1}/{total}" if total
+          else "Для этой АКБ пока нет опубликованных составных программ.")
+    body+="\nВыбор не запускает оборудование; START проверяет все методы повторно."
+    return body,program_browser_markup(items,page=selected,total=total)
+
+
+__all__=["program_browser_markup","browser_page"]

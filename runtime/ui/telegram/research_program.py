@@ -1,0 +1,135 @@
+"""Compact read-only Telegram D34 operator status; never a START route."""
+from __future__ import annotations
+
+from html import escape
+
+from aiogram.filters import Command
+
+from application.research_program_read_model import (
+    ResearchProgramStatus,original_research_status,
+)
+
+
+_OUTCOMES={
+    "RECIPE_SEQUENCE_FINISHED":"Программа завершена",
+    "STOP_AND_REVIEW":"Остановлено; требуется проверка",
+    "RECONCILE_UNCERTAIN_ON":"Неопределённый Output ON: проверить аппаратно",
+    "RECONCILE_UNCERTAIN_OFF":"Неопределённый Output OFF: проверить аппаратно",
+    "RESTORED_INACTIVE_OR_RUNNING_UNVERIFIED":"Сохранённое состояние; актуальная физика не подтверждена",
+    "NOT_FOUND":"Программа не обнаружена",
+}
+_OPS={
+    "diagnostics":"Диагностика",
+    "native":"Штатный заряд",
+    "finish":"Модельный FINISH",
+    "step":"Step-воздействие",
+    "desulf":"DESULF",
+    "mix":"MIX",
+    "capacity":"Измерение ёмкости",
+    "rest":"REST",
+    "bw_discharge":"Разряд",
+    "manual":"Измерение вручную",
+    "analysis":"Анализ",
+    "disposition":"Решение",
+}
+
+
+def format_research_program_status(view:ResearchProgramStatus|None)->str:
+    if view is None:
+        return "Составная программа для выбранной АКБ не найдена."
+    lines=[
+        "<b>🔋 Обслуживание АКБ</b>",
+        f"{escape(view.program_id)} · v{view.version}",
+        f"АКБ: {escape(view.battery_id)}",
+        escape(_OUTCOMES.get(view.status,view.status)),
+        "Этап: " + escape(
+            (_OPS.get(view.current_operation,view.current_operation or "")+
+             (" · "+view.current_stage if view.current_stage else ""))
+            if view.current_stage else "все предусмотренные этапы завершены"),
+        f"История: {view.total_completed} завершённых посещений",
+    ]
+    if view.last_events:
+        lines.append("<b>Последние этапы</b>")
+        lines.extend(
+            f"• {escape(stage)} — {escape(outcome)}"
+            for stage,outcome in view.last_events)
+    if view.completed_physical_treatments:
+        summary={}
+        for kind,_,_ in view.completed_physical_treatments:
+            summary[kind]=summary.get(kind,0)+1
+        lines.append("Завершённые воздействия (физический OFF): "+
+                     ", ".join(f"{escape(kind)} ×{count}"
+                               for kind,count in sorted(summary.items())))
+    compared=view.capacity_pair
+    if compared is not None:
+        lines.append("<b>Сопоставление CAPACITY</b>")
+        status=compared.get("status")
+        if status=="COMPARABLE_REVIEWED":
+            lines.append("Протоколы сопоставимы по независимой оценке")
+            before=compared.get("first_observed_ah")
+            after=compared.get("second_observed_ah")
+            if all(type(x) in (float,int) for x in (before,after)):
+                lines.append(f"Qout: {before:.2f} → {after:.2f} А·ч")
+            assessment=compared.get("observed_change_assessment")
+            if isinstance(assessment,dict):
+                label={
+                    "OBSERVED_GAIN_EXCEEDS_REVIEWED_BAND":"Измеренный прирост выше оценённой погрешности и практического порога",
+                    "OBSERVED_LOSS_EXCEEDS_REVIEWED_BAND":"Измеренное ухудшение выше установленного порога",
+                    "OBSERVED_CHANGE_WITHIN_REVIEWED_EQUIVALENCE_BAND":"Изменение в пределах практической эквивалентности",
+                    "OBSERVED_CHANGE_INDETERMINATE":"Значимость изменения не установлена",
+                    "UNCERTAINTY_OR_CRITERIA_NOT_REVIEWED":"Погрешность/критерии не подтверждены",
+                    "INTERVENTION_HISTORY_NOT_QUALIFIED":"История воздействий не квалифицирована",
+                }.get(assessment.get("status"),"Значимость изменения не установлена")
+                lines.append(label)
+        else:
+            lines.append("Сопоставимость не установлена; два Qout сохранены")
+        lines.append("Эффект химического восстановления и причинность не доказаны")
+    lines.append("<i>Отчёт из журнала. Не подтверждает Output OFF сейчас и не разрешает START.</i>")
+    return "\n".join(lines)
+
+
+def inspect_operator_research_status(app,*,battery_id=None):
+    from runtime.charge import persistence
+    document=persistence.read_canonical_session(persistence.SESSION_FILE)
+    if not isinstance(document,dict):
+        return None
+    session=document.get("v2_trace_session_id")
+    if not isinstance(session,str) or not session:
+        return None
+    return original_research_status(document,session_id=session,battery_id=battery_id)
+
+
+def install_research_program_status(app):
+    """One user-facing command; same existing callback ACL, no new buttons."""
+    if getattr(app,"_d34_research_program_status_installed",False):
+        return
+
+    @app.router.message(Command("program"))
+    async def _program(message):
+        if not await app._check_chat_and_respond(message):
+            return
+        from runtime.ui.telegram.battery_selection import selected_battery_for_user
+        user=int(message.from_user.id if message.from_user else 0)
+        chosen=selected_battery_for_user(user)
+        if chosen is None:
+            await message.answer(
+                "Выберите сохранённую АКБ: команда /program показывает только её программу.",
+                parse_mode=None)
+            return
+        try:
+            view=inspect_operator_research_status(
+                app,battery_id=chosen.identity.battery_id)
+            output=format_research_program_status(view)
+        except (ValueError,TypeError,OSError,KeyError):
+            output=("Журнал составной программы повреждён либо не подтверждён. "
+                    "Повторный START по этому сообщению запрещён.")
+        await message.answer(output[:3850],parse_mode=app.ParseMode.HTML)
+
+    app._d34_research_program_status_handler=_program
+    app._d34_research_program_status_installed=True
+
+
+__all__=[
+    "format_research_program_status",
+    "inspect_operator_research_status","install_research_program_status",
+]

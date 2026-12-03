@@ -19,6 +19,7 @@ from operator_destructive_guard import install_operator_destructive_guard
 from operator_hmi import install_operator_hmi
 from runtime.optional_modules import ModuleManager
 from runtime.ui.telegram.charge import install_charge_program_screen
+from runtime.ui.telegram.research_program import install_research_program_status
 from runtime.ui.telegram.recipes import install_recipe_catalog_commands
 from runtime.charge.programs.recipe_library import RecipeLibrary
 from runtime.charge.programs.recipe_catalog import RecipeCatalog
@@ -268,6 +269,7 @@ class ProductionComposition:
                     == "interrupted"
                 ),
             )
+            install_research_program_status(app)
             install_custom_cancel_route(
                 app,
                 home_handler=app._operator_home_handler,
