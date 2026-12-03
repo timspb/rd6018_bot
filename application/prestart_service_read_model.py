@@ -136,6 +136,17 @@ async def load_initial_service_assessment(*, battery: BatteryIdentity,
         history_reference = references[-1] if references else ""
         latest_ref = ""
 
+    # Only independently referenced CURRENT registry conclusions may be
+    # used with an archival or missing Native snapshot. Raw U/I/T, lifecycle
+    # Ah/CCA and old cycles NEVER upgrade stale telemetry into that proof.
+    reviewed_evidence_current=bool(
+        latest_ref and (
+            (dangerous_defect is True and defect_reference)
+            or (ordinary_charge_needed is True and charge_need_reference)
+            or (function is FunctionalAssessment.ADEQUATE
+                and function_reference and ordinary_charge_needed is False)
+            or (recovery_review_admitted and recovery_method_reference)
+        ))
     result = assess_initial_service(
         battery=battery, observation=observation,
         function=function,
@@ -148,6 +159,7 @@ async def load_initial_service_assessment(*, battery: BatteryIdentity,
         ordinary_charge_needed=ordinary_charge_needed,
         recovery_review=recovery_review,
         recovery_admitted=recovery_review_admitted,
+        reviewed_evidence_current=reviewed_evidence_current,
     )
     facts = result.facts
     if latest_ref:
