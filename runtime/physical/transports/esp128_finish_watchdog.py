@@ -53,14 +53,21 @@ async def read_finish_watchdog_native(transport)->dict[str,Any]|None:
                 or meta.get("connection_generation")!=connection
                 or type(meta.get("age_s")) not in (int,float)
                 or not math.isfinite(meta["age_s"])
-                or not 0<=meta["age_s"]<=_MAX_NATIVE_AGE_S
+                or meta["age_s"]<0
+                # Request ID is a latched identity, published only on ARM
+                # and explicit recovery. Its callback may be old within the
+                # SAME connection; freshness applies to armed/tripped/
+                # generation/remaining, not to an unchanged identity.
+                or (field!="request_id"
+                    and meta["age_s"]>_MAX_NATIVE_AGE_S)
                 or type(meta.get("subscription_timestamp_monotonic"))
                    not in (int,float)):
             return None
         stamp=float(meta["subscription_timestamp_monotonic"])
         if not math.isfinite(stamp):
             return None
-        stamps.append(stamp)
+        if field!="request_id":
+            stamps.append(stamp)
         callback_times[field]=stamp
         values[field]=value
     if (max(stamps)-min(stamps)>_MAX_NATIVE_AGE_S
