@@ -20,4 +20,15 @@ def d01_context_token(*,user_id:int,battery_id:str,
             "utf-8")).hexdigest()[:20]
 
 
-__all__=["d01_context_token"]
+def d01_battery_token(battery_id:str)->str:
+    """Bind the INITIAL menu button to the original selected battery ID.
+
+    The subsequent D01 repeat/decision buttons additionally bind the exact
+    immutable registry snapshot and requesting Telegram operator.
+    """
+    if type(battery_id) is not str or not battery_id.strip():
+        raise ValueError("selected battery identity required")
+    return sha256(battery_id.encode("utf-8")).hexdigest()[:16]
+
+
+__all__=["d01_context_token","d01_battery_token"]
