@@ -154,6 +154,9 @@ def attach_guard(document: Mapping[str, Any], guard: MainCurrentGuard, *,
                 raise GuardJournalError("storage_requires_resolved_main_guard")
             if guard.snapshot() != previous.get("snapshot"):
                 raise GuardJournalError("storage_cannot_mutate_main_guard")
+        from runtime.charge.programs.research_main_epoch import independent_main_epoch_evidence
+        verified_independent = (guard.segment_id != old.segment_id
+                                and independent_main_epoch_evidence(document,old,guard))
         if guard.segment_id != old.segment_id:
             verified_return_shape = (
                 document.get("stage") == "Безопасное ожидание"
@@ -171,8 +174,9 @@ def attach_guard(document: Mapping[str, Any], guard: MainCurrentGuard, *,
                 and guard.last_output_on is False and guard.last_stage_main is True
                 and guard.last_observed_at_s is not None
             )
-            if not (verified_return_shape or interrupted_return_compensation):
-                raise GuardJournalError("new_main_epoch_requires_verified_desulfation_return")
+            if not (verified_return_shape or interrupted_return_compensation
+                    or verified_independent):
+                raise GuardJournalError("new_main_epoch_requires_physical_discharge_or_desulfation_return")
         verified_return = (
             guard.segment_id != old.segment_id
             and document.get("stage") == "Безопасное ожидание"
@@ -180,7 +184,7 @@ def attach_guard(document: Mapping[str, Any], guard: MainCurrentGuard, *,
             and old.hardware_limit_a < guard.hardware_limit_a
         )
         if (guard.hardware_limit_a > old.hardware_limit_a + READBACK_TOLERANCE_A
-                and not verified_return):
+                and not (verified_return or verified_independent)):
             raise GuardJournalError("guard_ceiling_cannot_be_enlarged")
         if guard.proposal_sequence < old.proposal_sequence:
             raise GuardJournalError("proposal_sequence_rollback")

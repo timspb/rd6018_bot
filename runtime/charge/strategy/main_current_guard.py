@@ -71,6 +71,29 @@ class MainCurrentGuard:
         return cls(session_id, battery_id, segment_id, cap, recipe, initial, initial,
                    last_observed_at_s=_time(now_s) if now_s is not None else None)
 
+    def next_independent_main(self, *,segment_id:str,allowed_current_a:float) -> "MainCurrentGuard":
+        """Pure new-segment cap; requires separate durable D18 boundary proof.
+
+        Does not write Iset, enable RD, clear faults, grant a new START,
+        or reset the program-level budget. Existing ExecutionPort owns
+        fresh independent Iset/ON readbacks.
+        """
+        allowed=_positive(allowed_current_a,"new current hardware bound")
+        if (self.pending is not None or self.fault is not None
+                or self.last_output_on is True or not segment_id
+                or segment_id==self.segment_id):
+            raise GuardError("independent_MAIN_requires_resolved_OFF_previous_segment")
+        next_guard=MainCurrentGuard.start(
+            session_id=self.session_id,battery_id=self.battery_id,
+            segment_id=segment_id,capacity_ah=self.capacity_ah,
+            recipe_initial_current_a=self.recipe_initial_current_a)
+        if allowed < HARDWARE_CURRENT_FLOOR_A:
+            raise GuardError("new main below physical current floor")
+        return replace(next_guard,
+                       hardware_limit_a=min(next_guard.initial_limit_a,allowed),
+                       proposal_sequence=self.proposal_sequence,
+                       last_output_on=False,last_stage_main=False)
+
     @property
     def next_deadline_s(self) -> float:
         if self.pending:

@@ -135,11 +135,32 @@ def initialize_original_recharge(host,stage,program,*,now_s,ah):
                 or record["snapshot"]!=guard.snapshot()
                 or revision!=host._main_current_guard_revision):
             raise ValueError("original MAIN guard unresolved before recharge")
+    # Independent charge visit after a qualified physical load OFF:
+    # reapply the original model-current ceiling and currently allowed
+    # hardware/current cap. The existing ExecutionPort later proves Iset/ON.
+    replacement_guard=None
+    if guard is not None:
+        stage_current=stage["limits"].get("current_a",guard.initial_limit_a)
+        cap_current=getattr(host,"_research_cap_current",None)
+        if not callable(cap_current):
+            raise ValueError("original application hardware current cap unavailable")
+        permitted=float(cap_current(min(guard.initial_limit_a,stage_current)))
+        next_segment=(f"{guard.session_id}:MAIN:{stage['id']}:"
+                      f"{cursor.completed.count(stage['id'])+1}")
+        replacement_guard=guard.next_independent_main(
+            segment_id=next_segment,allowed_current_a=permitted)
+        from runtime.charge.programs.research_main_epoch import independent_main_epoch_evidence
+        if not independent_main_epoch_evidence(durable,guard,replacement_guard):
+            raise ValueError("independent MAIN segment lacks original D18 load proof")
     from runtime.charge.lifecycle import initialize_session
     previous_review=getattr(host,"_service_review_binding",None)
     initialize_session(host,host.battery_type,host.ah_capacity,host.STAGE_PREP,
                        now_s=now_s,clear_session=False)
     host._service_review_binding=previous_review
+    if replacement_guard is not None:
+        host._main_current_guard=replacement_guard
+        # The next original canonical writer advances the revision via
+        # attach_guard after independently bound D18 FULL/dual-OFF.
     host._start_ah=host._stage_start_ah=float(ah)
     host._recovery_safe_wait=None
     host._final_safe_wait=None
@@ -154,3 +175,10 @@ def initialize_original_recharge(host,stage,program,*,now_s,ah):
     host._device_set_voltage=None
     host._device_set_current=None
     host.last_update_time=now_s
+    if replacement_guard is not None:
+        # Commit new *independent* MAIN segment in canonical PREP while
+        # physical RD/BW remain OFF, before original target selection may
+        # advance the controller into MAIN. Later ON/SET remains exclusively
+        # owned and verified by ExecutionPort, never this adapter.
+        host._save_session(float(getattr(host,"_research_last_voltage",0.)),
+                           float(getattr(host,"_research_last_current",0.)),float(ah))
