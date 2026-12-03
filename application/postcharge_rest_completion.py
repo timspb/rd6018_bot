@@ -10,7 +10,7 @@ from collections.abc import Callable
 from math import isfinite
 
 from runtime.discharge.charge_preparation import ReviewedFullChargePreparation
-from runtime.discharge.postcharge_rest import ReviewedPostChargeRest
+from runtime.discharge.postcharge_rest import ReviewedPostChargeRest,PostChargeRestMethod
 from runtime.charge.observability.voltage_relaxation import MAX_CONTINUOUS_GAP_S
 
 
@@ -33,14 +33,14 @@ async def qualify_recorded_postcharge_rest(
         return None
     references=(model_rest_method_reference,charge.charge_session_reference,
                 charge.independent_review_reference,charge.physical_off_reference)
+    try:
+        PostChargeRestMethod(model_rest_method_reference,minimum_rest_s,
+                             maximum_battery_temp_span_c,maximum_reported_rest_current_a)
+    except ValueError:
+        return None
     if (any(not isinstance(ref,str) or not ref.strip() or ref!=ref.strip()
             for ref in references)
             or len(set(references)) != 4
-            or any(type(x) not in (int,float) or not isfinite(x) or x<=0
-                   for x in (minimum_rest_s,maximum_battery_temp_span_c))
-            or type(maximum_reported_rest_current_a) not in (int,float)
-            or not isfinite(maximum_reported_rest_current_a)
-            or not 0<=maximum_reported_rest_current_a<=.03
             or not callable(isolation_review)):
         return None
 

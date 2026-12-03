@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from runtime.discharge.offline_monitor import DischargeTick
+from runtime.discharge.offline_monitor import DischargeTick,finalize_observed_discharge
 from runtime.discharge.stop_policy import Reason,Result
 from runtime.discharge.program import DischargeProgram
 from runtime.discharge.cdc_interlock import InterlockFacts,OutputState,ChargePath
@@ -28,6 +28,13 @@ class D18PairedTerminal:
     physical_load_off_reference: str
     through_off_exposure_reference: str
     review_reference: str
+
+    def finalized_result(self)->Result:
+        """Only after validate_original_paired_terminal checked dual OFF."""
+        return finalize_observed_discharge(
+            self.tick,independent_physical_load_off=True,
+            total_exposure_until_physical_off_bounded=True,
+            full_protocol_coverage_verified=True)
 
 
 def validate_original_paired_terminal(
@@ -66,4 +73,36 @@ def validate_original_paired_terminal(
     return result
 
 
-__all__=["D18PairedTerminal","validate_original_paired_terminal"]
+async def stop_original_paired_owner(owner,port)->bool:
+    """The same accepted paired owner stops both outputs and reads back OFF."""
+    if (getattr(owner,"port",None) is not port
+            or not callable(getattr(owner,"stop",None))):
+        return False
+    facts=await owner.stop()
+    return (isinstance(facts,InterlockFacts)
+            and facts.rd is OutputState.OFF and facts.bw is OutputState.OFF
+            and facts.fresh is True)
+
+
+def active_paired_research_stage(host):
+    cursor=getattr(host,"_research_sequence_cursor",None)
+    return (cursor is not None and cursor.position<len(cursor.plan.steps)
+            and cursor.plan.steps[cursor.position].program is not None)
+
+
+async def stop_paired_before_operator_retirement(host,port)->bool:
+    """Called under the original STOP lock; no additional physical owner."""
+    if not active_paired_research_stage(host):
+        return True
+    from dataclasses import replace
+    host._research_sequence_cursor=replace(host._research_sequence_cursor,halted=True)
+    try:
+        return await stop_original_paired_owner(
+            getattr(host,"_research_discharge_owner",None),port)
+    except Exception:
+        return False
+
+
+__all__=["D18PairedTerminal","validate_original_paired_terminal",
+         "stop_original_paired_owner","active_paired_research_stage",
+         "stop_paired_before_operator_retirement"]

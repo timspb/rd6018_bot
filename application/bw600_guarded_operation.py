@@ -23,6 +23,7 @@ _MUTATING=_ENERGIZING+_SWITCHING+(
 async def advance_paired_existing_owner(
     *, port: Any, goal: str, read_facts: Callable,
     dispatch: Callable, pending_switch: Callable,
+    before_bw_on: Callable | None = None,
 ) -> Request:
     """One serialized decision, one original-owner dispatch, no replay.
 
@@ -61,6 +62,12 @@ async def advance_paired_existing_owner(
                 return Request.HOLD
             if request is Request.BW_ON and (
                 facts.rd is not OutputState.OFF or facts.nonconducting is not True):
+                return Request.HOLD
+        if request is Request.BW_ON and before_bw_on is not None:
+            # CAPACITY owner binds the original untouched reducer attempt to
+            # charge+REST before the same serialized dispatch. A refusal or
+            # exception prevents the physical command, not just its report.
+            if await before_bw_on() is not True:
                 return Request.HOLD
         if request in _MUTATING:
             # One owner performs the actual request. An ambiguous timeout

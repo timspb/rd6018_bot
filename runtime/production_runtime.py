@@ -544,7 +544,30 @@ async def _apply_controller_output_actions(
 
 async def _hard_stop_charge(clear_session: bool = True) -> None:
     """Finish AUTO after verified OFF."""
-    if not await _runtime_execution_port().request_verified_off():
+    port=_runtime_execution_port()
+    from application.research_discharge_handoff import (
+        stop_paired_before_operator_retirement,
+    )
+    if getattr(charge_controller,"_research_sequence_cursor",None) is not None:
+        # The same guard lock prevents a new paired BW ON between STOP and
+        # retirement. A fresh RD-only receipt must never retire a live load.
+        async with port._guard_owner_lock:
+            paired_off=await stop_paired_before_operator_retirement(charge_controller,port)
+            try:
+                rd_off=await port.request_verified_off()
+            except Exception:
+                if paired_off:
+                    raise
+                rd_off=False
+            if not paired_off:
+                port.session_recovery_guard.quarantine("research_paired_OFF_unconfirmed")
+                raise RuntimeError("STOP refused: paired Output OFF not verified")
+            if not rd_off:
+                raise RuntimeError("STOP refused: physical Output OFF not verified")
+            charge_controller.stop(clear_session=clear_session)
+            _clear_operator_pause()
+            return
+    if not await port.request_verified_off():
         raise RuntimeError("STOP refused: physical Output OFF not verified")
     charge_controller.stop(clear_session=clear_session)
     _clear_operator_pause()
