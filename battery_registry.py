@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 import json
 import math
+from uuid import uuid4
 from typing import List, Optional
 
 from database import get_db
@@ -22,6 +23,7 @@ class BatteryRecord:
     identity: BatteryIdentity
     lifecycle: BatteryLifecycle
     registry_snapshot: str = ""
+    instance_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -72,10 +74,27 @@ async def init_battery_registry() -> None:
             measured_capacity_ah REAL,
             cca_a REAL,
             internal_resistance_mohm REAL,
-            updated_at REAL NOT NULL
+            updated_at REAL NOT NULL,
+            battery_instance_id TEXT NOT NULL DEFAULT ''
         )
         """
     )
+    # D34.37: stable physical-instance key; cosmetic card corrections do
+    # not rotate it. Existing unbound diagnostic rows remain UNKNOWN.
+    async with db.execute("PRAGMA table_info(batteries)") as cur:
+        columns={row[1] for row in await cur.fetchall()}
+    if "battery_instance_id" not in columns:
+        await db.execute(
+            "ALTER TABLE batteries ADD COLUMN battery_instance_id "
+            "TEXT NOT NULL DEFAULT ''")
+    async with db.execute(
+        "SELECT battery_id FROM batteries WHERE battery_instance_id=''") as cur:
+        legacy_ids=[row[0] for row in await cur.fetchall()]
+    for old_id in legacy_ids:
+        await db.execute(
+            "UPDATE batteries SET battery_instance_id=? "
+            "WHERE battery_id=? AND battery_instance_id=''",
+            (uuid4().hex,old_id))
     await db.execute(
         """
         CREATE TABLE IF NOT EXISTS recovery_cycles (
@@ -156,7 +175,12 @@ async def upsert_battery(
     lifecycle: Optional[BatteryLifecycle] = None,
     *,
     updated_at: float,
+    replace_instance: bool = False,
 ) -> None:
+    # Replacement is explicit. A routine identity/card edit does not
+    # silently turn history into a different physical battery.
+    if type(replace_instance) is not bool:
+        raise ValueError("replace_instance must be bool")
     lifecycle = lifecycle or BatteryLifecycle()
     db = await get_db()
     await db.execute(
@@ -165,9 +189,10 @@ async def upsert_battery(
             battery_id, chemistry, nominal_capacity_ah, manufacturer, model,
             condition, water_added_total_ml, water_added_per_cell_ml,
             refill_timestamp, cycles_since_refill, measured_capacity_ah,
-            cca_a, internal_resistance_mohm, updated_at
+            cca_a, internal_resistance_mohm, updated_at,
+            battery_instance_id
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(battery_id) DO UPDATE SET
             chemistry=excluded.chemistry,
             nominal_capacity_ah=excluded.nominal_capacity_ah,
@@ -181,7 +206,9 @@ async def upsert_battery(
             measured_capacity_ah=excluded.measured_capacity_ah,
             cca_a=excluded.cca_a,
             internal_resistance_mohm=excluded.internal_resistance_mohm,
-            updated_at=excluded.updated_at
+            updated_at=excluded.updated_at,
+            battery_instance_id=CASE WHEN ? THEN excluded.battery_instance_id
+                ELSE batteries.battery_instance_id END
         """,
         (
             identity.battery_id,
@@ -198,6 +225,8 @@ async def upsert_battery(
             lifecycle.cca_a,
             lifecycle.internal_resistance_mohm,
             float(updated_at),
+            uuid4().hex,
+            int(replace_instance),
         ),
     )
     await db.commit()
@@ -251,7 +280,8 @@ async def get_battery(battery_id: str) -> Optional[BatteryRecord]:
         ),
     )
     return BatteryRecord(identity=identity, lifecycle=lifecycle,
-                         registry_snapshot=_service_review_battery_snapshot(row))
+                         registry_snapshot=_service_review_battery_snapshot(row),
+                         instance_id=row["battery_instance_id"] or "")
 
 
 async def mark_battery_refilled(
@@ -433,6 +463,7 @@ _SERVICE_REVIEW_SNAPSHOT_FIELDS = (
     "model", "condition", "refill_timestamp", "updated_at",
     "measured_capacity_ah", "cca_a", "internal_resistance_mohm",
     "water_added_total_ml", "water_added_per_cell_ml", "cycles_since_refill",
+    "battery_instance_id",
 )
 
 
