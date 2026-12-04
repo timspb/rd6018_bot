@@ -288,6 +288,49 @@ class D01OriginalD18Practical(IsolatedAsyncioTestCase):
         self.assertTrue(sent[-1][2].get("show_alert"))
         self.assertEqual(self.source.commands,[])
 
+    async def test_13_worsened_outcome_suppresses_previously_admitted_recovery(self):
+        initial=(await self.decide()).decision
+        from runtime.charge.evidence.post_service_recommendation import ServiceNextAction
+        previous=replace(
+            initial,strategy=ServiceStrategy.RECOVERY_REVIEW,
+            post_service_next_action=ServiceNextAction.STOP_METHOD_AND_REVIEW.value)
+        with patch("application.d01_d18_action_projection.load_initial_service_assessment",
+                   return_value=previous):
+            result=await self.decide()
+        self.assertEqual(result.action,"REVIEW_PREVIOUS_METHOD")
+        self.assertIsNone(result.action_callback)
+        self.assertEqual(result.method_options,())
+
+    async def test_14_noncomparable_outcome_is_not_no_effect(self):
+        initial=(await self.decide()).decision
+        from runtime.charge.evidence.post_service_recommendation import ServiceNextAction
+        previous=replace(
+            initial,strategy=ServiceStrategy.RECOVERY_REVIEW,
+            post_service_next_action=ServiceNextAction.REPEAT_MATCHED_MEASUREMENT.value)
+        with patch("application.d01_d18_action_projection.load_initial_service_assessment",
+                   return_value=previous):
+            result=await self.decide()
+        self.assertEqual(result.action,"REPEAT_COMPARABLE_FUNCTION")
+        self.assertIn("НЕ доказано",result.explanation)
+        self.assertIsNone(result.action_callback)
+
+    async def test_15_multiple_reviewed_r02_are_options_not_first_wins(self):
+        from application.research_service_program_publisher import ServicePublication
+        initial=(await self.decide()).decision
+        previous=replace(initial,strategy=ServiceStrategy.RECOVERY_REVIEW)
+        variants=(ServicePublication("PUBLISHED","R02_reviewed_step_one",1),
+                  ServicePublication("PUBLISHED","R02_reviewed_step_two",1))
+        with patch("application.d01_d18_action_projection.load_initial_service_assessment",
+                   return_value=previous), patch(
+                       "application.research_reviewed_recovery_publisher.publish_current_recovery_r02",
+                       return_value=variants):
+            result=await self.decide()
+        self.assertEqual(result.action,"REVIEWED_RECOVERY_OPTIONS")
+        self.assertEqual(len(result.method_options),2)
+        self.assertIsNone(result.action_callback)
+        self.assertNotEqual(result.method_options[0][0],
+                            result.method_options[1][0])
+
 
 class D01ReviewedOriginalR02(IsolatedAsyncioTestCase):
     async def test_12_insufficient_after_normal_can_select_only_original_reviewed_r02(self):
