@@ -157,6 +157,21 @@ async def project_existing_d01_d18_action(
                 "Сопоставимое независимое испытание подтверждает достаточную "
                 "функцию. Восстановительные воздействия завершить; отдельная "
                 "потребность в штатном заряде рассматривается независимо."))
+    if prior==ServiceNextAction.REVIEW_OTHER_METHOD.value:
+        return D01D18NextAction(**base,action="REVIEW_ALTERNATE_METHOD",
+            question="Какой иной отдельно обоснованный метод допустим при оставшемся бюджете?",
+            explanation=(
+                "После предыдущего воздействия функция осталась недостаточной. "
+                "Не повторять автоматически прежний R02 по его старому review; "
+                "проверить результат, точную причину дефицита, оставшийся "
+                "бюджет и независимое основание альтернативы."))
+    if prior==ServiceNextAction.CONFIRM_USEFUL_FUNCTION.value:
+        return D01D18NextAction(**base,action="CONFIRM_USEFUL_FUNCTION",
+            question="Достаточна ли функция для реального назначения батареи?",
+            explanation=(
+                "Практически значимое улучшение поддержано сопоставимыми "
+                "измерениями, но эксплуатационная достаточность ещё не "
+                "установлена. Не назначать следующий R02 без проверки функции."))
     if prior==ServiceNextAction.REPEAT_MATCHED_MEASUREMENT.value:
         return D01D18NextAction(**base,action="REPEAT_COMPARABLE_FUNCTION",
             question="Можно ли получить сопоставимое измерение функции?",
