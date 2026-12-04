@@ -331,6 +331,64 @@ class D01OriginalD18Practical(IsolatedAsyncioTestCase):
         self.assertNotEqual(result.method_options[0][0],
                             result.method_options[1][0])
 
+    async def test_16_physical_replacement_cannot_inherit_sg_probe_or_d01(self):
+        from battery_diagnostics_store import (
+            list_specific_gravity,list_dynamic_loop_probes)
+        await self.sample(stamp=100.,wall=100000.)
+        sg=SpecificGravityMeasurement.from_iterable(
+            battery_id=self.battery.battery_id,measured_at=100001.,
+            cells=(1.25,)*6,source="manual",context="before_replacement")
+        await record_specific_gravity(sg)
+        await record_dynamic_loop_probe(DynamicLoopProbe(
+            battery_id=self.battery.battery_id,measured_at=100002.,
+            stage="before_replacement",baseline_voltage_v=12.6,
+            baseline_current_a=.1,stepped_voltage_v=12.62,
+            stepped_current_a=1.1))
+        from battery_registry import get_battery
+        before=await get_battery(self.battery.battery_id)
+        await upsert_battery(self.battery,updated_at=101.,
+                             replace_instance=True)
+        after=await get_battery(self.battery.battery_id)
+        self.assertNotEqual(before.instance_id,after.instance_id)
+        self.assertEqual(await list_specific_gravity(self.battery.battery_id),[])
+        self.assertEqual(await list_dynamic_loop_probes(self.battery.battery_id),[])
+        self.assertIsNone(await latest_passive_rd_d01(self.battery.battery_id))
+        from database import get_db
+        db=await get_db()
+        for table in ("battery_specific_gravity",
+                      "battery_dynamic_loop_probes","battery_d01_passive_rd"):
+            async with db.execute("SELECT COUNT(*) FROM "+table) as cur:
+                self.assertEqual((await cur.fetchone())[0],1)
+
+    async def test_17_card_refinement_preserves_instance_and_history(self):
+        from battery_registry import get_battery
+        from battery_diagnostics_store import list_specific_gravity
+        await self.sample(stamp=100.,wall=100000.)
+        await record_specific_gravity(
+            SpecificGravityMeasurement.from_iterable(
+                battery_id=self.battery.battery_id,measured_at=100001.,
+                cells=(1.25,)*6,source="manual",context="card_refinement"))
+        before=await get_battery(self.battery.battery_id)
+        await upsert_battery(self.battery,updated_at=200.)
+        after=await get_battery(self.battery.battery_id)
+        self.assertEqual(before.instance_id,after.instance_id)
+        self.assertNotEqual(before.registry_snapshot,after.registry_snapshot)
+        self.assertEqual(len(await list_specific_gravity(self.battery.battery_id)),1)
+        self.assertIsNotNone(await latest_passive_rd_d01(self.battery.battery_id))
+
+    async def test_18_legacy_unattributed_sg_is_retained_but_not_current(self):
+        from battery_diagnostics_store import list_specific_gravity
+        from database import get_db
+        db=await get_db()
+        await db.execute(
+            "INSERT INTO battery_specific_gravity "
+            "(battery_id,measured_at,source,cell_1) VALUES (?,?,?,?)",
+            (self.battery.battery_id,100.,"legacy",1.24))
+        await db.commit()
+        self.assertEqual(await list_specific_gravity(self.battery.battery_id),[])
+        async with db.execute("SELECT COUNT(*) FROM battery_specific_gravity") as cur:
+            self.assertEqual((await cur.fetchone())[0],1)
+
 
 class D01ReviewedOriginalR02(IsolatedAsyncioTestCase):
     async def test_12_insufficient_after_normal_can_select_only_original_reviewed_r02(self):
