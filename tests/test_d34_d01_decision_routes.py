@@ -331,6 +331,50 @@ class D01OriginalD18Practical(IsolatedAsyncioTestCase):
         self.assertNotEqual(result.method_options[0][0],
                             result.method_options[1][0])
 
+    async def test_19_real_d11_matched_loss_controls_d18_followup(self):
+        from runtime.charge.evidence.functional_comparison import (
+            FunctionalMeasurement,FunctionalMetric,ReviewedFunctionalComparison)
+        battery_id=self.battery.battery_id
+        def measured(value,stamp,ref):
+            return FunctionalMeasurement(
+                battery_id=battery_id,
+                metric=FunctionalMetric.AVAILABLE_CAPACITY_AH,
+                value=value,uncertainty=1.,measured_at_s=stamp,
+                evidence_reference=ref,method_reference="C20:identical",
+                preparation_protocol_reference="same-charge-rest",
+                temperature_c=25.,protocol_qualified=True,
+                capacity_preparation_reviewed=True,
+                charge_preparation_reference="charge:"+ref,
+                rest_preparation_reference="rest:"+ref,
+                preparation_completed_at_s=stamp-100.)
+        pair=ReviewedFunctionalComparison(
+            before=measured(40.,1000.,"before"),
+            after=measured(35.,3000.,"after"),
+            treatment_completed_at_s=2000.,
+            treatment_reference="original:service:treated",
+            review_reference="independent:matched-function",
+            minimum_meaningful_gain=3.,required_usable_value=45.,
+            max_temperature_difference_c=2.)
+        evidence=ServiceReviewEvidence(
+            function=FunctionalAssessment.INSUFFICIENT,
+            function_reference="independent:post-function",
+            history_kind="ordinary_charge",
+            history_reference="independent:completed-normal",
+            dangerous_defect=False,
+            defect_reference="inspection:normal",
+            ordinary_charge_needed=False,
+            charge_need_reference="independent:no-charge-need",
+            functional_comparison=pair)
+        await record_service_review(
+            battery_id,intent=ChargeIntent.NORMAL,recipe_scope="default",
+            reviewed_at=4000.,evidence=evidence)
+        sample=await self.sample(stamp=100.,wall=100000.)
+        result=await self.decide(current_d01=sample.sample)
+        self.assertEqual(result.decision.comparison_effect,"WORSENED")
+        self.assertEqual(result.action,"REVIEW_PREVIOUS_METHOD")
+        self.assertIsNone(result.action_callback)
+        self.assertIn("qualified_functional_pair_recorded",result.evidence)
+
     async def test_16_physical_replacement_cannot_inherit_sg_probe_or_d01(self):
         from battery_diagnostics_store import (
             list_specific_gravity,list_dynamic_loop_probes)
