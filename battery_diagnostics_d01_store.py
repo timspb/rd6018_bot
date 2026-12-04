@@ -16,6 +16,7 @@ _NEW_SOURCE_COLUMNS=(
     ("process_epoch","TEXT NOT NULL DEFAULT ''"),
     ("voltage_source_stamp_s","REAL"),
     ("temperature_source_stamp_s","REAL"),
+    ("battery_instance_id","TEXT NOT NULL DEFAULT ''"),
 )
 
 
@@ -38,6 +39,7 @@ async def init_passive_rd_d01_store()->None:
             process_epoch TEXT NOT NULL DEFAULT '',
             voltage_source_stamp_s REAL,
             temperature_source_stamp_s REAL,
+            battery_instance_id TEXT NOT NULL DEFAULT '',
             FOREIGN KEY (battery_id) REFERENCES batteries(battery_id)
         )
     """)
@@ -57,6 +59,10 @@ async def init_passive_rd_d01_store()->None:
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_d01_native_reading "
         "ON battery_d01_passive_rd(battery_id,registry_snapshot,reading_identity) "
         "WHERE reading_identity!=''")
+    await db.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_d01_native_instance_reading "
+        "ON battery_d01_passive_rd(battery_id,battery_instance_id,reading_identity) "
+        "WHERE battery_instance_id!='' AND reading_identity!=''")
     await db.commit()
 
 
@@ -75,16 +81,24 @@ def _from_row(row)->PassiveRdD01:
         source_identity=row["source_identity"] or "",
         process_epoch=row["process_epoch"] or "",
         voltage_source_stamp_s=row["voltage_source_stamp_s"],
-        temperature_source_stamp_s=row["temperature_source_stamp_s"])
+        temperature_source_stamp_s=row["temperature_source_stamp_s"],
+        battery_instance_id=row["battery_instance_id"] or "")
 
 
 async def latest_passive_rd_d01(battery_id:str)->PassiveRdD01|None:
+    from battery_registry import get_battery
+    current=await get_battery(battery_id)
+    if current is None:
+        return None
     db=await get_db()
     # Append order, not a local operator wall clock, identifies the last
     # received Native callback. Operator wall time can jump backwards.
     async with db.execute(
         "SELECT * FROM battery_d01_passive_rd WHERE battery_id=? "
-        "ORDER BY id DESC LIMIT 1",(battery_id,)) as cur:
+        "AND (battery_instance_id=? OR "
+        "(battery_instance_id='' AND registry_snapshot=?)) "
+        "ORDER BY id DESC LIMIT 1",
+        (battery_id,current.instance_id,current.registry_snapshot)) as cur:
         row=await cur.fetchone()
     return _from_row(row) if row is not None else None
 
@@ -100,7 +114,10 @@ async def append_passive_rd_d01(
         raise ValueError("qualified uniquely identified Native RD D01 required")
     from battery_registry import get_battery
     current=await get_battery(sample.battery_id)
-    if current is None or current.registry_snapshot!=sample.registry_snapshot:
+    if (current is None
+            or current.registry_snapshot!=sample.registry_snapshot
+            or (sample.battery_instance_id
+                and sample.battery_instance_id!=current.instance_id)):
         raise ValueError("D01 battery registry changed before measurement append")
     db=await get_db()
     async with db.execute(
@@ -108,13 +125,15 @@ async def append_passive_rd_d01(
         "(battery_id,registry_snapshot,measured_at_s,voltage_v,current_a,"
         "external_temp_c,native_epoch,source_stamp_s,output_off_reference,"
         "reading_identity,source_identity,process_epoch,"
-        "voltage_source_stamp_s,temperature_source_stamp_s) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "voltage_source_stamp_s,temperature_source_stamp_s,"
+        "battery_instance_id) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (sample.battery_id,sample.registry_snapshot,sample.measured_at_s,
          sample.voltage_v,sample.current_a,sample.external_temp_c,
          sample.native_epoch,sample.source_stamp_s,sample.output_off_reference,
          sample.reading_identity,sample.source_identity,sample.process_epoch,
-         sample.voltage_source_stamp_s,sample.temperature_source_stamp_s),
+         sample.voltage_source_stamp_s,sample.temperature_source_stamp_s,
+         current.instance_id),
     ) as cur:
         created=cur.rowcount==1
         inserted=int(cur.lastrowid) if created else None
@@ -122,8 +141,9 @@ async def append_passive_rd_d01(
         # Unique native key only. Never return an unrelated conflicting row.
         async with db.execute(
             "SELECT id FROM battery_d01_passive_rd "
-            "WHERE battery_id=? AND registry_snapshot=? AND reading_identity=?",
-            (sample.battery_id,sample.registry_snapshot,sample.reading_identity),
+            "WHERE battery_id=? AND reading_identity=? AND "
+            "battery_instance_id=? ORDER BY id DESC LIMIT 1",
+            (sample.battery_id,sample.reading_identity,current.instance_id),
         ) as cur:
             row=await cur.fetchone()
         if row is None:
