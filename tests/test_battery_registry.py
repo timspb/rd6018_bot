@@ -131,8 +131,16 @@ class BatteryRegistryTests(unittest.IsolatedAsyncioTestCase):
         await db.commit()
 
         await init_battery_registry()
+        # Old rows remain durably archived, but their physical instance was
+        # not recorded; do not silently assign them to the new current instance.
         cycles = await list_recovery_cycles(identity.battery_id)
-        self.assertEqual(len(cycles), 1)
+        self.assertEqual(len(cycles), 0)
+        async with db.execute(
+            "SELECT COUNT(*) AS n FROM recovery_cycles "
+            "WHERE battery_id=? AND battery_instance_id=''",
+            (identity.battery_id,),
+        ) as cursor:
+            self.assertEqual(int((await cursor.fetchone())["n"]), 1)
 
         async with db.execute(
             "SELECT COUNT(*) AS n FROM sqlite_master WHERE type='index' AND name='idx_recovery_cycles_session'"
