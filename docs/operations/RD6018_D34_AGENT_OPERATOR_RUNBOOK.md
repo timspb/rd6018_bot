@@ -117,3 +117,58 @@ recipe root, authorized one-shot SSH CLI handoff, selected version visible in
 bot UI, one explicit owner START on a safe approved battery, durable journal/
 current hardware verification, and operator result classification. Do not
 silently activate a source-only staged release.
+
+
+## D34.37 — предметная проверка практических маршрутов по НИР (04.12.2026)
+
+Источник: E:/CODEX/Pb-Research/CHAT_MEMORY.md, CHAT_MEMORY_CASE002.md,
+CURRENT_CHECKPOINT.md, PRACTICAL_WORKFLOW.md, PRACTICAL_CHARGE_DECISIONS.md,
+PRACTICAL_CHARGE_OBSERVABILITY.md, PRACTICAL_RECOVERY_METHODS.md,
+PRACTICAL_DISCHARGE_PROGRAMS.md, PRACTICAL_SERVICE_DECISIONS.md,
+PRACTICAL_OUTCOME_ASSESSMENT.md, INTEGRATION_RD6018.md,
+BW600_INTEGRATION_CONTRACT.md. Базовый source main D34.36
+b9a353fdf1e547efe341efedc0b5db83fbca0be8, post-merge CI SUCCESS.
+Current source-only D34.37 work: draft PR #229, branch
+work/d34-37-outcome-history-method-selection.
+
+Обозначения: **S** — реализованная source/virtual positive integration,
+**H** — физическая приёмка/реальный установленный маршрут НЕ подтверждены,
+**M** — модельная применимость/документ конкретной АКБ необходим,
+**N/A** — аспект не требуется. Ни один S не означает приёмку оборудования.
+
+| Метод | Диагностическое основание | Профиль | Исполнение | Аналитика окончания | Обычный/аварийный OFF | Независимый результат | Следующее действие | Композиция |
+|---|---|---|---|---|---|---|---|---|
+| D01 Native U/I/T, OFF | S | N/A | S read-only, installed H | N/A | N/A | Только наблюдение; эффекта нет | S D18 | Оригинальный diagnostics/read-only |
+| SG побаночно | S при физическом доступе | N/A | Оператор вручную, не автоматический датчик | N/A | N/A | SG-разбаланс — вопрос для проверки | S D18 | S manual |
+| D11 эксплуатационная функция | S независимый протокол | M | Самостоятельный тест/ввод; не подмена C20 | S при сопоставимости | N/A | S UNKNOWN/adequate/insufficient | S D34.37 | S disposition |
+| NORMAL / MAIN CC/CV | S registry+D18 | M exact model | S original Native/ExecutionPort virtual, H installed | S model endpoint, live CV | S virtual OFF/guard, H physical | D11 отдельно от полного SOC | S D18 | S one START |
+| Manufacturer FINISH | S по отдельному maker review | M FinishProgram | S original Step/watchdog virtual, H installed | S exact endpoint | S source virtual, H physical | D11 отдельно | S | S repeated |
+| REST | S если нужен для измерения | M условия из метода | S D063 virtual, H actual disconnected isolation | S epoch/observations | S original separation virtual | Не доказывает unloaded без подтверждения | S | S |
+| Budgeted DESULF / R02 | S independent deficit + review | M exact Step+budget/domain | S original Step and reserve/retire virtual, H physical | S bounded phase/edge | S original terminal OFF virtual, H physical | S comparison, chemical effect UNKNOWN | S D34.37, no automatic repeat | S |
+| Native MIX/conditioning | S separately reviewed flooded objective | M exact model purpose, no generic HV | S original owner virtual, H physical | S original hold/SAFE_WAIT | S original physical-owner virtual, H real | D11/SG independent | S D18 | S |
+| Diagnostic LOAD_TEST / partial | S known load goal | M exact source-backed D18 method pending for real model | S D18 BW/XH virtual; H BW600 A1–A7 | S bounded load / stop | S paired dual OFF virtual, H physical | D11 load function, not CCA | S conditional | S |
+| C20 / capacity | S only reproducible model charge+REST+matched discharge | M exact Q protocol and BW600 | S paired virtual, H BW600 A1–A7 | S actual Ah/Wh/cutoff virtual | S paired OFF virtual, H physical | S comparable assessment, not generic SOC | S D11 | S pre/post + final charge |
+| Composite one START | S D18 reviewed local method stages | M each method independent review | S real original virtual owners; H integrated live | S per-method analytic | S original controls virtual; H actual | S D11 terminal results | S, D34.37 connects post-service | S |
+
+**Оставшиеся реальные пробелы:** (a) квалифицированный физический контур
+BW600/XH A1–A7 и подключённые модельные LOAD_TEST/CAPACITY;
+(b) installed versus source D34.36/37 и реальный безопасный аппаратный
+маршрут после активного CASE-002; (c) модельно-специфичные положительные
+источники для S02–S05/R01/R03/R04 — не подменять test JSON универсальным
+методом; (d) доказательность последующего эффекта восстановления при
+сопоставимых испытаниях; (e) полностью проследить battery-instance
+provenance для каждого оригинального store/read model.
+
+**D34.37 code:** original post_service_recommendation now affects read-only
+next method; no further recovery on adequate function, no repeat for worsening
+or unproductive outcomes, noncomparable UNKNOWN not called failure. Multiple
+reviewed R02 are shown as operator alternatives, never first by catalog order.
+Same battery_id can represent a replaced physical battery: existing registry
+acquires stable battery_instance_id, explicit replace_instance transition;
+SG/DynamicLoop/D01/recovery cycle writes attribute it. Legacy no-key rows
+remain durable with UNKNOWN attribution and are not used automatically.
+The current D18 and physical START owners remain unchanged.
+
+**No physical deployment**: CASE-002 and its independent temperature guard,
+node104/ESP, 900 s lease and BW600 acceptance are untouched. Draft PR #229
+is NOT main; required CI and application regression remain open until verified.
