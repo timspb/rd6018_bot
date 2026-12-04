@@ -54,6 +54,7 @@ class RecoveryCycleEvidence:
     internal_resistance_mohm: Optional[float] = None
     outcome: str = ""
     notes: str = ""
+    battery_instance_id: str = ""
 
 
 async def init_battery_registry() -> None:
@@ -125,10 +126,19 @@ async def init_battery_registry() -> None:
             internal_resistance_mohm REAL,
             outcome TEXT NOT NULL DEFAULT '',
             notes TEXT NOT NULL DEFAULT '',
+            battery_instance_id TEXT NOT NULL DEFAULT '',
             FOREIGN KEY (battery_id) REFERENCES batteries(battery_id)
         )
         """
     )
+    # Do not backfill old cycles: their physical battery ownership was
+    # never recorded. They stay queryable in SQLite, not in current decisions.
+    async with db.execute("PRAGMA table_info(recovery_cycles)") as cur:
+        columns={row[1] for row in await cur.fetchall()}
+    if "battery_instance_id" not in columns:
+        await db.execute(
+            "ALTER TABLE recovery_cycles ADD COLUMN battery_instance_id "
+            "TEXT NOT NULL DEFAULT ''")
     # `battery_id + started_at` is the durable session identity. Keep old test/dev
     # databases migratable: if duplicates were created before this invariant existed,
     # retain the earliest row and remove the accidental retry copies first.
@@ -307,7 +317,8 @@ async def mark_battery_refilled(
 
 
 async def record_recovery_cycle(evidence: RecoveryCycleEvidence) -> int:
-    if await get_battery(evidence.battery_id) is None:
+    physical=await get_battery(evidence.battery_id)
+    if physical is None:
         raise KeyError(f"unknown battery_id: {evidence.battery_id}")
     db = await get_db()
     cursor = await db.execute(
@@ -319,9 +330,9 @@ async def record_recovery_cycle(evidence: RecoveryCycleEvidence) -> int:
             temp_start_c, temp_max_c, max_dtemp_c_per_min,
             relax_v_5m, relax_v_15m, relax_v_1h, relax_v_12h, relax_v_24h,
             measured_capacity_ah, cca_a, internal_resistance_mohm,
-            outcome, notes
+            outcome, notes, battery_instance_id
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             evidence.battery_id,
@@ -350,6 +361,7 @@ async def record_recovery_cycle(evidence: RecoveryCycleEvidence) -> int:
             evidence.internal_resistance_mohm,
             evidence.outcome,
             evidence.notes,
+            physical.instance_id,
         ),
     )
     inserted = cursor.rowcount == 1
@@ -395,15 +407,18 @@ async def list_recovery_cycles(
     *,
     limit: int = 20,
 ) -> List[RecoveryCycleEvidence]:
+    physical=await get_battery(battery_id)
+    if physical is None:
+        return []
     db = await get_db()
     async with db.execute(
         """
         SELECT * FROM recovery_cycles
-        WHERE battery_id = ?
+        WHERE battery_id = ? AND battery_instance_id = ?
         ORDER BY started_at DESC, id DESC
         LIMIT ?
         """,
-        (battery_id, max(1, int(limit))),
+        (battery_id,physical.instance_id,max(1, int(limit))),
     ) as cursor:
         rows = await cursor.fetchall()
 
@@ -441,6 +456,7 @@ async def list_recovery_cycles(
                 internal_resistance_mohm=row["internal_resistance_mohm"],
                 outcome=row["outcome"] or "",
                 notes=row["notes"] or "",
+                battery_instance_id=row["battery_instance_id"] or "",
             )
         )
     return result
