@@ -243,6 +243,10 @@ def install_start_recipe_selection_routes(
                     else follow.action_callback)
                 rows.append([InlineKeyboardButton(
                     text=follow.action_label,callback_data=callback)])
+            for method_callback,method_label in follow.method_options:
+                rows.append([InlineKeyboardButton(
+                    text="R02 · "+method_label[:48],
+                    callback_data=method_callback)])
             if follow.action!="STOP_SAFETY":
                 rows.append([
                     InlineKeyboardButton(
