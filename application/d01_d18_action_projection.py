@@ -198,10 +198,36 @@ async def project_existing_d01_d18_action(
             from runtime.ui.telegram.research_program_catalog import (
                 program_selection_token,
             )
+            # Show the actual reviewed Step source, not a random-looking
+            # program hash or a fabricated efficacy ranking.
+            catalog=getattr(app,"_user_recipe_catalog",None)
+            library=None
+            if catalog is not None:
+                from runtime.charge.programs.research_program_library import (
+                    ResearchProgramLibrary)
+                from runtime.charge.programs.native_recipe_draft_library import (
+                    NativeRecipeDraftLibrary)
+                library=ResearchProgramLibrary(
+                    catalog.library,
+                    NativeRecipeDraftLibrary(
+                        catalog.library.root.parent/"native_recipe_drafts"))
+            def describe_method(item):
+                if library is None:
+                    return item.program_id+" v"+str(item.version)
+                try:
+                    document=library.load(item.program_id,item.version)
+                    stages=(stage for stage in document["stages"]
+                            if stage.get("operation")=="desulf")
+                    method=next(stages)
+                    source=method["method_profile"]["document"]
+                    return (str(source["name"])+" v"+str(source["version"])+
+                            " · "+str(method["method_reference"]))
+                except (KeyError,ValueError,TypeError,OSError,StopIteration):
+                    return item.program_id+" v"+str(item.version)
             choices=tuple(
                 ("v2_research_pick_id:"+
                  program_selection_token(item.program_id,item.version),
-                 item.program_id+" v"+str(item.version))
+                 describe_method(item))
                 for item in current)
             if len(choices)>1:
                 return D01D18NextAction(**base,
