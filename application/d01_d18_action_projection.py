@@ -30,6 +30,7 @@ class D01D18NextAction:
     action_label:str|None=None
     evidence:tuple[str,...]=()
     has_stored_d01:bool=False
+    method_options:tuple[tuple[str,str],...]=()
 
 
 async def project_existing_d01_d18_action(
@@ -127,6 +128,43 @@ async def project_existing_d01_d18_action(
                 "меню. Физическое разрешение и уставки проверяются "
                 "исключительно при исходном START."),
             action_callback=button,action_label=label)
+    # D34.37: the original D11/D18 outcome owner may supersede an earlier
+    # recovery recommendation. A reviewed recipe is not evidence that the
+    # preceding intervention worked or should be repeated.
+    from runtime.charge.evidence.post_service_recommendation import ServiceNextAction
+    prior=decision.post_service_next_action
+    if prior and prior in (
+            ServiceNextAction.STOP_METHOD_AND_REVIEW.value,
+            ServiceNextAction.REVIEW_UNPRODUCTIVE_METHOD.value):
+        return D01D18NextAction(**base,action="REVIEW_PREVIOUS_METHOD",
+            question="Каков независимо обоснованный следующий метод после результата предыдущего?",
+            explanation=(
+                "Предыдущее воздействие дало подтверждённое ухудшение или "
+                "недостаточный практически значимый результат. Прежний R02 "
+                "не предлагается повторно автоматически; оценить причины, "
+                "оставшийся бюджет и иной отдельно допущенный метод. "
+                "Штатный заряд при установленной необходимости оценивается отдельно."))
+    if prior==ServiceNextAction.ASSESS_OPERATIONAL_FITNESS.value:
+        return D01D18NextAction(**base,action="ASSESS_OPERATIONAL_FITNESS",
+            question="Соответствует ли достигнутая функция реальному назначению АКБ?",
+            explanation=(
+                "Сопоставимое независимое испытание подтверждает достаточную "
+                "функцию. Восстановительные воздействия завершить; отдельная "
+                "потребность в штатном заряде рассматривается независимо."))
+    if prior==ServiceNextAction.REPEAT_MATCHED_MEASUREMENT.value:
+        return D01D18NextAction(**base,action="REPEAT_COMPARABLE_FUNCTION",
+            question="Можно ли получить сопоставимое измерение функции?",
+            explanation=(
+                "Результаты до и после воздействия несопоставимы; отсутствие "
+                "эффекта НЕ доказано. Не назначать повторный R02 по "
+                "неопределённому результату; использовать исходный D11/D18 "
+                "функциональный протокол при практической необходимости."))
+    if prior==ServiceNextAction.COLLECT_COMPARABLE_EVIDENCE.value:
+        return D01D18NextAction(**base,action="REVIEW_EFFECT_UNCERTAINTY",
+            question="Позволяет ли погрешность измерений различить полезный эффект?",
+            explanation=(
+                "Эффект недостаточно определён; это не подтверждение "
+                "непродуктивности метода и не основание автоматически повторять его."))
     if decision.strategy is ServiceStrategy.RECOVERY_REVIEW:
         from application.research_reviewed_recovery_publisher import (
             publish_current_recovery_r02,
@@ -139,11 +177,24 @@ async def project_existing_d01_d18_action(
             from runtime.ui.telegram.research_program_catalog import (
                 program_selection_token,
             )
-            chosen=current[0]
-            callback=("v2_research_pick_id:"+
-                program_selection_token(chosen.program_id,chosen.version))
+            choices=tuple(
+                ("v2_research_pick_id:"+
+                 program_selection_token(item.program_id,item.version),
+                 item.program_id+" v"+str(item.version))
+                for item in current)
+            if len(choices)>1:
+                return D01D18NextAction(**base,
+                    action="REVIEWED_RECOVERY_OPTIONS",
+                    question="Какой метод применим к установленному дефициту и бюджету?",
+                    explanation=(
+                        "Есть несколько отдельно допущенных R02. Научного "
+                        "основания предпочесть первый по порядку публикации "
+                        "нет; оператору доступны варианты для сравнения "
+                        "назначения и оставшегося бюджета. Ни один не START."),
+                    method_options=choices)
+            callback,label=choices[0]
             return D01D18NextAction(**base,action="REVIEWED_RECOVERY",
-                question="Какой из уже утверждённых методов отвечает дефекту?",
+                question="Отвечает ли утверждённый метод установленному дефициту?",
                 explanation=(
                     "Недостаточная функция независимо подтверждена после "
                     "надлежащей штатной подготовки либо известной истории "
