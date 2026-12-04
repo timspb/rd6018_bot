@@ -191,7 +191,11 @@ async def upsert_battery(
     # silently turn history into a different physical battery.
     if type(replace_instance) is not bool:
         raise ValueError("replace_instance must be bool")
-    lifecycle = lifecycle or BatteryLifecycle()
+    if lifecycle is None:
+        # Metadata-only updates must not erase the existing physical
+        # specimen's charge/recovery history and longitudinal metrics.
+        previous = await get_battery(identity.battery_id) if not replace_instance else None
+        lifecycle = previous.lifecycle if previous is not None else BatteryLifecycle()
     db = await get_db()
     await db.execute(
         """
