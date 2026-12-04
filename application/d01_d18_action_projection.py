@@ -59,9 +59,15 @@ async def project_existing_d01_d18_action(
     # already-stored sample is always marked historical/possibly stale.
     qualified=(current_d01 is not None
                and current_d01.battery_id==battery_id
-               and current_d01.registry_snapshot==record.registry_snapshot)
+               and current_d01.registry_snapshot==record.registry_snapshot
+               and (not current_d01.battery_instance_id
+                    or current_d01.battery_instance_id==record.instance_id))
     sample=current_d01 if qualified else stored
-    if sample is not None and sample.registry_snapshot!=record.registry_snapshot:
+    if sample is not None and (
+            (sample.battery_instance_id
+             and sample.battery_instance_id!=record.instance_id)
+            or (not sample.battery_instance_id
+                and sample.registry_snapshot!=record.registry_snapshot)):
         sample=None
     observation=ServiceObservation(
         sample.voltage_v if sample is not None else None,
