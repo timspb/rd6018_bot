@@ -64,7 +64,10 @@ async def load_initial_service_assessment(*, battery: BatteryIdentity,
     except Exception:
         logger.debug("D01 history unavailable",exc_info=True)
     if stored_d01 is not None and (
-            stored_d01.registry_snapshot!=record.registry_snapshot):
+            (stored_d01.battery_instance_id
+             and stored_d01.battery_instance_id!=record.instance_id)
+            or (not stored_d01.battery_instance_id
+                and stored_d01.registry_snapshot!=record.registry_snapshot)):
         stored_d01=None
     if stored_d01 is not None and not observation.fresh:
         observation=ServiceObservation(

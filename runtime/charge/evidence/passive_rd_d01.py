@@ -42,6 +42,7 @@ class PassiveRdD01:
     process_epoch:str=""
     voltage_source_stamp_s:float|None=None
     temperature_source_stamp_s:float|None=None
+    battery_instance_id:str=""
 
     def __post_init__(self):
         if (not self.battery_id or not self.registry_snapshot
@@ -74,7 +75,8 @@ def _fingerprint(value:Any)->str:
 def qualify_passive_rd_d01(
         live:Mapping[str,Any], *,
         battery_id:str,registry_snapshot:str,
-        now_monotonic:float,measured_at_s:float)->PassiveRdD01|None:
+        now_monotonic:float,measured_at_s:float,
+        battery_instance_id:str="")->PassiveRdD01|None:
     """One already-produced U/I/T Native callback + qualified R18=OFF.
 
     The voltage-channel *hardware callback stamp*, not Telegram click time,
@@ -126,6 +128,7 @@ def qualify_passive_rd_d01(
                 str(output["stamp"])),
             reading_identity=reading_identity,source_identity=source_identity,
             process_epoch=_PROCESS_EPOCH,
+            battery_instance_id=battery_instance_id,
             voltage_source_stamp_s=float(voltage["stamp"]),
             temperature_source_stamp_s=float(temp["stamp"]),
         )
@@ -141,8 +144,15 @@ def compare_passive_rd_d01(
     if first is None:
         return PassiveRdD01Comparison("BASELINE_ONLY")
     if (not isinstance(first,PassiveRdD01)
-            or first.battery_id!=second.battery_id
-            or first.registry_snapshot!=second.registry_snapshot):
+            or first.battery_id!=second.battery_id):
+        return PassiveRdD01Comparison("REGISTERED_IDENTITY_CHANGED")
+    # New rows use stable physical-instance attribution across harmless
+    # registry edits. Legacy rows cannot be assigned retroactively: for
+    # those retain the strict historic snapshot comparison.
+    if first.battery_instance_id and second.battery_instance_id:
+        if first.battery_instance_id!=second.battery_instance_id:
+            return PassiveRdD01Comparison("REGISTERED_IDENTITY_CHANGED")
+    elif first.registry_snapshot!=second.registry_snapshot:
         return PassiveRdD01Comparison("REGISTERED_IDENTITY_CHANGED")
     if not (first.reading_identity and second.reading_identity):
         return PassiveRdD01Comparison("LEGACY_PROVENANCE_UNKNOWN")

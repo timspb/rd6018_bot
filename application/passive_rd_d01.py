@@ -43,6 +43,7 @@ async def observe_operator_passive_d01(
     sample=qualify_passive_rd_d01(
         live,battery_id=battery_id,
         registry_snapshot=registered.registry_snapshot,
+        battery_instance_id=registered.instance_id,
         now_monotonic=now,measured_at_s=measured_at)
     if sample is None:
         return OperatorD01Result(

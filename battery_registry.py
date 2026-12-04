@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 import json
 import math
+from uuid import uuid4
 from typing import List, Optional
 
 from database import get_db
@@ -22,6 +23,7 @@ class BatteryRecord:
     identity: BatteryIdentity
     lifecycle: BatteryLifecycle
     registry_snapshot: str = ""
+    instance_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,7 @@ class RecoveryCycleEvidence:
     internal_resistance_mohm: Optional[float] = None
     outcome: str = ""
     notes: str = ""
+    battery_instance_id: str = ""
 
 
 async def init_battery_registry() -> None:
@@ -72,10 +75,27 @@ async def init_battery_registry() -> None:
             measured_capacity_ah REAL,
             cca_a REAL,
             internal_resistance_mohm REAL,
-            updated_at REAL NOT NULL
+            updated_at REAL NOT NULL,
+            battery_instance_id TEXT NOT NULL DEFAULT ''
         )
         """
     )
+    # D34.37: stable physical-instance key; cosmetic card corrections do
+    # not rotate it. Existing unbound diagnostic rows remain UNKNOWN.
+    async with db.execute("PRAGMA table_info(batteries)") as cur:
+        columns={row[1] for row in await cur.fetchall()}
+    if "battery_instance_id" not in columns:
+        await db.execute(
+            "ALTER TABLE batteries ADD COLUMN battery_instance_id "
+            "TEXT NOT NULL DEFAULT ''")
+    async with db.execute(
+        "SELECT battery_id FROM batteries WHERE battery_instance_id=''") as cur:
+        legacy_ids=[row[0] for row in await cur.fetchall()]
+    for old_id in legacy_ids:
+        await db.execute(
+            "UPDATE batteries SET battery_instance_id=? "
+            "WHERE battery_id=? AND battery_instance_id=''",
+            (uuid4().hex,old_id))
     await db.execute(
         """
         CREATE TABLE IF NOT EXISTS recovery_cycles (
@@ -106,10 +126,19 @@ async def init_battery_registry() -> None:
             internal_resistance_mohm REAL,
             outcome TEXT NOT NULL DEFAULT '',
             notes TEXT NOT NULL DEFAULT '',
+            battery_instance_id TEXT NOT NULL DEFAULT '',
             FOREIGN KEY (battery_id) REFERENCES batteries(battery_id)
         )
         """
     )
+    # Do not backfill old cycles: their physical battery ownership was
+    # never recorded. They stay queryable in SQLite, not in current decisions.
+    async with db.execute("PRAGMA table_info(recovery_cycles)") as cur:
+        columns={row[1] for row in await cur.fetchall()}
+    if "battery_instance_id" not in columns:
+        await db.execute(
+            "ALTER TABLE recovery_cycles ADD COLUMN battery_instance_id "
+            "TEXT NOT NULL DEFAULT ''")
     # `battery_id + started_at` is the durable session identity. Keep old test/dev
     # databases migratable: if duplicates were created before this invariant existed,
     # retain the earliest row and remove the accidental retry copies first.
@@ -156,8 +185,17 @@ async def upsert_battery(
     lifecycle: Optional[BatteryLifecycle] = None,
     *,
     updated_at: float,
+    replace_instance: bool = False,
 ) -> None:
-    lifecycle = lifecycle or BatteryLifecycle()
+    # Replacement is explicit. A routine identity/card edit does not
+    # silently turn history into a different physical battery.
+    if type(replace_instance) is not bool:
+        raise ValueError("replace_instance must be bool")
+    if lifecycle is None:
+        # Metadata-only updates must not erase the existing physical
+        # specimen's charge/recovery history and longitudinal metrics.
+        previous = await get_battery(identity.battery_id) if not replace_instance else None
+        lifecycle = previous.lifecycle if previous is not None else BatteryLifecycle()
     db = await get_db()
     await db.execute(
         """
@@ -165,9 +203,10 @@ async def upsert_battery(
             battery_id, chemistry, nominal_capacity_ah, manufacturer, model,
             condition, water_added_total_ml, water_added_per_cell_ml,
             refill_timestamp, cycles_since_refill, measured_capacity_ah,
-            cca_a, internal_resistance_mohm, updated_at
+            cca_a, internal_resistance_mohm, updated_at,
+            battery_instance_id
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(battery_id) DO UPDATE SET
             chemistry=excluded.chemistry,
             nominal_capacity_ah=excluded.nominal_capacity_ah,
@@ -181,7 +220,9 @@ async def upsert_battery(
             measured_capacity_ah=excluded.measured_capacity_ah,
             cca_a=excluded.cca_a,
             internal_resistance_mohm=excluded.internal_resistance_mohm,
-            updated_at=excluded.updated_at
+            updated_at=excluded.updated_at,
+            battery_instance_id=CASE WHEN ? THEN excluded.battery_instance_id
+                ELSE batteries.battery_instance_id END
         """,
         (
             identity.battery_id,
@@ -198,6 +239,8 @@ async def upsert_battery(
             lifecycle.cca_a,
             lifecycle.internal_resistance_mohm,
             float(updated_at),
+            uuid4().hex,
+            int(replace_instance),
         ),
     )
     await db.commit()
@@ -251,7 +294,8 @@ async def get_battery(battery_id: str) -> Optional[BatteryRecord]:
         ),
     )
     return BatteryRecord(identity=identity, lifecycle=lifecycle,
-                         registry_snapshot=_service_review_battery_snapshot(row))
+                         registry_snapshot=_service_review_battery_snapshot(row),
+                         instance_id=row["battery_instance_id"] or "")
 
 
 async def mark_battery_refilled(
@@ -277,7 +321,8 @@ async def mark_battery_refilled(
 
 
 async def record_recovery_cycle(evidence: RecoveryCycleEvidence) -> int:
-    if await get_battery(evidence.battery_id) is None:
+    physical=await get_battery(evidence.battery_id)
+    if physical is None:
         raise KeyError(f"unknown battery_id: {evidence.battery_id}")
     db = await get_db()
     cursor = await db.execute(
@@ -289,9 +334,9 @@ async def record_recovery_cycle(evidence: RecoveryCycleEvidence) -> int:
             temp_start_c, temp_max_c, max_dtemp_c_per_min,
             relax_v_5m, relax_v_15m, relax_v_1h, relax_v_12h, relax_v_24h,
             measured_capacity_ah, cca_a, internal_resistance_mohm,
-            outcome, notes
+            outcome, notes, battery_instance_id
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             evidence.battery_id,
@@ -320,6 +365,7 @@ async def record_recovery_cycle(evidence: RecoveryCycleEvidence) -> int:
             evidence.internal_resistance_mohm,
             evidence.outcome,
             evidence.notes,
+            physical.instance_id,
         ),
     )
     inserted = cursor.rowcount == 1
@@ -365,15 +411,18 @@ async def list_recovery_cycles(
     *,
     limit: int = 20,
 ) -> List[RecoveryCycleEvidence]:
+    physical=await get_battery(battery_id)
+    if physical is None:
+        return []
     db = await get_db()
     async with db.execute(
         """
         SELECT * FROM recovery_cycles
-        WHERE battery_id = ?
+        WHERE battery_id = ? AND battery_instance_id = ?
         ORDER BY started_at DESC, id DESC
         LIMIT ?
         """,
-        (battery_id, max(1, int(limit))),
+        (battery_id,physical.instance_id,max(1, int(limit))),
     ) as cursor:
         rows = await cursor.fetchall()
 
@@ -411,6 +460,7 @@ async def list_recovery_cycles(
                 internal_resistance_mohm=row["internal_resistance_mohm"],
                 outcome=row["outcome"] or "",
                 notes=row["notes"] or "",
+                battery_instance_id=row["battery_instance_id"] or "",
             )
         )
     return result
@@ -433,6 +483,7 @@ _SERVICE_REVIEW_SNAPSHOT_FIELDS = (
     "model", "condition", "refill_timestamp", "updated_at",
     "measured_capacity_ah", "cca_a", "internal_resistance_mohm",
     "water_added_total_ml", "water_added_per_cell_ml", "cycles_since_refill",
+    "battery_instance_id",
 )
 
 

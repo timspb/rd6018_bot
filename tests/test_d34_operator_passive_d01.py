@@ -129,9 +129,12 @@ class PassiveRDOneClick(IsolatedAsyncioTestCase):
         first=await self.take(stamp=100.,wall=100000.)
         new=BatteryIdentity(
             "virtual-efb",BatteryChemistry.EFB,70.,"Other","Different")
-        await upsert_battery(new,updated_at=500.)
+        await upsert_battery(new,updated_at=500.,replace_instance=True)
         second=await self.take(stamp=200.,wall=101000.,voltage=12.48)
-        self.assertEqual(second.comparison.status,"REGISTERED_IDENTITY_CHANGED")
+        # A replacement has no attributable predecessor in the current
+        # physical-instance query. Its first D01 is a new baseline, not a
+        # comparison against archived observations of the old battery.
+        self.assertEqual(second.comparison.status,"BASELINE_ONLY")
         self.assertIsNone(second.comparison.delta_v)
         self.assertNotEqual(first.sample.registry_snapshot,
                             second.sample.registry_snapshot)

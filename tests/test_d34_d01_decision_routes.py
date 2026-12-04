@@ -288,6 +288,151 @@ class D01OriginalD18Practical(IsolatedAsyncioTestCase):
         self.assertTrue(sent[-1][2].get("show_alert"))
         self.assertEqual(self.source.commands,[])
 
+    async def test_13_worsened_outcome_suppresses_previously_admitted_recovery(self):
+        initial=(await self.decide()).decision
+        from runtime.charge.evidence.post_service_recommendation import ServiceNextAction
+        previous=replace(
+            initial,strategy=ServiceStrategy.RECOVERY_REVIEW,
+            post_service_next_action=ServiceNextAction.STOP_METHOD_AND_REVIEW.value)
+        with patch("application.d01_d18_action_projection.load_initial_service_assessment",
+                   return_value=previous):
+            result=await self.decide()
+        self.assertEqual(result.action,"REVIEW_PREVIOUS_METHOD")
+        self.assertIsNone(result.action_callback)
+        self.assertEqual(result.method_options,())
+
+    async def test_14_noncomparable_outcome_is_not_no_effect(self):
+        initial=(await self.decide()).decision
+        from runtime.charge.evidence.post_service_recommendation import ServiceNextAction
+        previous=replace(
+            initial,strategy=ServiceStrategy.RECOVERY_REVIEW,
+            post_service_next_action=ServiceNextAction.REPEAT_MATCHED_MEASUREMENT.value)
+        with patch("application.d01_d18_action_projection.load_initial_service_assessment",
+                   return_value=previous):
+            result=await self.decide()
+        self.assertEqual(result.action,"REPEAT_COMPARABLE_FUNCTION")
+        self.assertIn("НЕ доказано",result.explanation)
+        self.assertIsNone(result.action_callback)
+
+    async def test_15_multiple_reviewed_r02_are_options_not_first_wins(self):
+        from application.research_service_program_publisher import ServicePublication
+        initial=(await self.decide()).decision
+        previous=replace(initial,strategy=ServiceStrategy.RECOVERY_REVIEW)
+        variants=(ServicePublication("PUBLISHED","R02_reviewed_step_one",1),
+                  ServicePublication("PUBLISHED","R02_reviewed_step_two",1))
+        with patch("application.d01_d18_action_projection.load_initial_service_assessment",
+                   return_value=previous), patch(
+                       "application.research_reviewed_recovery_publisher.publish_current_recovery_r02",
+                       return_value=variants):
+            result=await self.decide()
+        self.assertEqual(result.action,"REVIEWED_RECOVERY_OPTIONS")
+        self.assertEqual(len(result.method_options),2)
+        self.assertIsNone(result.action_callback)
+        self.assertNotEqual(result.method_options[0][0],
+                            result.method_options[1][0])
+
+    async def test_19_real_d11_matched_loss_controls_d18_followup(self):
+        from runtime.charge.evidence.functional_comparison import (
+            FunctionalMeasurement,FunctionalMetric,ReviewedFunctionalComparison)
+        battery_id=self.battery.battery_id
+        def measured(value,stamp,ref):
+            return FunctionalMeasurement(
+                battery_id=battery_id,
+                metric=FunctionalMetric.AVAILABLE_CAPACITY_AH,
+                value=value,uncertainty=1.,measured_at_s=stamp,
+                evidence_reference=ref,method_reference="C20:identical",
+                preparation_protocol_reference="same-charge-rest",
+                temperature_c=25.,protocol_qualified=True,
+                capacity_preparation_reviewed=True,
+                charge_preparation_reference="charge:"+ref,
+                rest_preparation_reference="rest:"+ref,
+                preparation_completed_at_s=stamp-100.)
+        pair=ReviewedFunctionalComparison(
+            before=measured(40.,1000.,"before"),
+            after=measured(35.,3000.,"after"),
+            treatment_completed_at_s=2000.,
+            treatment_reference="original:service:treated",
+            review_reference="independent:matched-function",
+            minimum_meaningful_gain=3.,required_usable_value=45.,
+            max_temperature_difference_c=2.)
+        evidence=ServiceReviewEvidence(
+            function=FunctionalAssessment.INSUFFICIENT,
+            function_reference="independent:post-function",
+            history_kind="ordinary_charge",
+            history_reference="independent:completed-normal",
+            dangerous_defect=False,
+            defect_reference="inspection:normal",
+            ordinary_charge_needed=False,
+            charge_need_reference="independent:no-charge-need",
+            functional_comparison=pair)
+        await record_service_review(
+            battery_id,intent=ChargeIntent.NORMAL,recipe_scope="default",
+            reviewed_at=4000.,evidence=evidence)
+        sample=await self.sample(stamp=100.,wall=100000.)
+        result=await self.decide(current_d01=sample.sample)
+        self.assertEqual(result.decision.comparison_effect,"WORSENED")
+        self.assertEqual(result.action,"REVIEW_PREVIOUS_METHOD")
+        self.assertIsNone(result.action_callback)
+        self.assertIn("qualified_functional_pair_recorded",result.evidence)
+
+    async def test_16_physical_replacement_cannot_inherit_sg_probe_or_d01(self):
+        from battery_diagnostics_store import (
+            list_specific_gravity,list_dynamic_loop_probes)
+        await self.sample(stamp=100.,wall=100000.)
+        sg=SpecificGravityMeasurement.from_iterable(
+            battery_id=self.battery.battery_id,measured_at=100001.,
+            cells=(1.25,)*6,source="manual",context="before_replacement")
+        await record_specific_gravity(sg)
+        await record_dynamic_loop_probe(DynamicLoopProbe(
+            battery_id=self.battery.battery_id,measured_at=100002.,
+            stage="before_replacement",baseline_voltage_v=12.6,
+            baseline_current_a=.1,stepped_voltage_v=12.62,
+            stepped_current_a=1.1))
+        from battery_registry import get_battery
+        before=await get_battery(self.battery.battery_id)
+        await upsert_battery(self.battery,updated_at=101.,
+                             replace_instance=True)
+        after=await get_battery(self.battery.battery_id)
+        self.assertNotEqual(before.instance_id,after.instance_id)
+        self.assertEqual(await list_specific_gravity(self.battery.battery_id),[])
+        self.assertEqual(await list_dynamic_loop_probes(self.battery.battery_id),[])
+        self.assertIsNone(await latest_passive_rd_d01(self.battery.battery_id))
+        from database import get_db
+        db=await get_db()
+        for table in ("battery_specific_gravity",
+                      "battery_dynamic_loop_probes","battery_d01_passive_rd"):
+            async with db.execute("SELECT COUNT(*) FROM "+table) as cur:
+                self.assertEqual((await cur.fetchone())[0],1)
+
+    async def test_17_card_refinement_preserves_instance_and_history(self):
+        from battery_registry import get_battery
+        from battery_diagnostics_store import list_specific_gravity
+        await self.sample(stamp=100.,wall=100000.)
+        await record_specific_gravity(
+            SpecificGravityMeasurement.from_iterable(
+                battery_id=self.battery.battery_id,measured_at=100001.,
+                cells=(1.25,)*6,source="manual",context="card_refinement"))
+        before=await get_battery(self.battery.battery_id)
+        await upsert_battery(self.battery,updated_at=200.)
+        after=await get_battery(self.battery.battery_id)
+        self.assertEqual(before.instance_id,after.instance_id)
+        self.assertNotEqual(before.registry_snapshot,after.registry_snapshot)
+        self.assertEqual(len(await list_specific_gravity(self.battery.battery_id)),1)
+        self.assertIsNotNone(await latest_passive_rd_d01(self.battery.battery_id))
+
+    async def test_18_legacy_unattributed_sg_is_retained_but_not_current(self):
+        from battery_diagnostics_store import list_specific_gravity
+        from database import get_db
+        db=await get_db()
+        await db.execute(
+            "INSERT INTO battery_specific_gravity "
+            "(battery_id,measured_at,source,cell_1) VALUES (?,?,?,?)",
+            (self.battery.battery_id,100.,"legacy",1.24))
+        await db.commit()
+        self.assertEqual(await list_specific_gravity(self.battery.battery_id),[])
+        async with db.execute("SELECT COUNT(*) FROM battery_specific_gravity") as cur:
+            self.assertEqual((await cur.fetchone())[0],1)
+
 
 class D01ReviewedOriginalR02(IsolatedAsyncioTestCase):
     async def test_12_insufficient_after_normal_can_select_only_original_reviewed_r02(self):

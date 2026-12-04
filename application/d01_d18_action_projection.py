@@ -30,6 +30,7 @@ class D01D18NextAction:
     action_label:str|None=None
     evidence:tuple[str,...]=()
     has_stored_d01:bool=False
+    method_options:tuple[tuple[str,str],...]=()
 
 
 async def project_existing_d01_d18_action(
@@ -58,9 +59,15 @@ async def project_existing_d01_d18_action(
     # already-stored sample is always marked historical/possibly stale.
     qualified=(current_d01 is not None
                and current_d01.battery_id==battery_id
-               and current_d01.registry_snapshot==record.registry_snapshot)
+               and current_d01.registry_snapshot==record.registry_snapshot
+               and (not current_d01.battery_instance_id
+                    or current_d01.battery_instance_id==record.instance_id))
     sample=current_d01 if qualified else stored
-    if sample is not None and sample.registry_snapshot!=record.registry_snapshot:
+    if sample is not None and (
+            (sample.battery_instance_id
+             and sample.battery_instance_id!=record.instance_id)
+            or (not sample.battery_instance_id
+                and sample.registry_snapshot!=record.registry_snapshot)):
         sample=None
     observation=ServiceObservation(
         sample.voltage_v if sample is not None else None,
@@ -127,6 +134,58 @@ async def project_existing_d01_d18_action(
                 "меню. Физическое разрешение и уставки проверяются "
                 "исключительно при исходном START."),
             action_callback=button,action_label=label)
+    # D34.37: the original D11/D18 outcome owner may supersede an earlier
+    # recovery recommendation. A reviewed recipe is not evidence that the
+    # preceding intervention worked or should be repeated.
+    from runtime.charge.evidence.post_service_recommendation import ServiceNextAction
+    prior=decision.post_service_next_action
+    if prior and prior in (
+            ServiceNextAction.STOP_METHOD_AND_REVIEW.value,
+            ServiceNextAction.REVIEW_UNPRODUCTIVE_METHOD.value):
+        return D01D18NextAction(**base,action="REVIEW_PREVIOUS_METHOD",
+            question="Каков независимо обоснованный следующий метод после результата предыдущего?",
+            explanation=(
+                "Предыдущее воздействие дало подтверждённое ухудшение или "
+                "недостаточный практически значимый результат. Прежний R02 "
+                "не предлагается повторно автоматически; оценить причины, "
+                "оставшийся бюджет и иной отдельно допущенный метод. "
+                "Штатный заряд при установленной необходимости оценивается отдельно."))
+    if prior==ServiceNextAction.ASSESS_OPERATIONAL_FITNESS.value:
+        return D01D18NextAction(**base,action="ASSESS_OPERATIONAL_FITNESS",
+            question="Соответствует ли достигнутая функция реальному назначению АКБ?",
+            explanation=(
+                "Сопоставимое независимое испытание подтверждает достаточную "
+                "функцию. Восстановительные воздействия завершить; отдельная "
+                "потребность в штатном заряде рассматривается независимо."))
+    if prior==ServiceNextAction.REVIEW_OTHER_METHOD.value:
+        return D01D18NextAction(**base,action="REVIEW_ALTERNATE_METHOD",
+            question="Какой иной отдельно обоснованный метод допустим при оставшемся бюджете?",
+            explanation=(
+                "После предыдущего воздействия функция осталась недостаточной. "
+                "Не повторять автоматически прежний R02 по его старому review; "
+                "проверить результат, точную причину дефицита, оставшийся "
+                "бюджет и независимое основание альтернативы."))
+    if prior==ServiceNextAction.CONFIRM_USEFUL_FUNCTION.value:
+        return D01D18NextAction(**base,action="CONFIRM_USEFUL_FUNCTION",
+            question="Достаточна ли функция для реального назначения батареи?",
+            explanation=(
+                "Практически значимое улучшение поддержано сопоставимыми "
+                "измерениями, но эксплуатационная достаточность ещё не "
+                "установлена. Не назначать следующий R02 без проверки функции."))
+    if prior==ServiceNextAction.REPEAT_MATCHED_MEASUREMENT.value:
+        return D01D18NextAction(**base,action="REPEAT_COMPARABLE_FUNCTION",
+            question="Можно ли получить сопоставимое измерение функции?",
+            explanation=(
+                "Результаты до и после воздействия несопоставимы; отсутствие "
+                "эффекта НЕ доказано. Не назначать повторный R02 по "
+                "неопределённому результату; использовать исходный D11/D18 "
+                "функциональный протокол при практической необходимости."))
+    if prior==ServiceNextAction.COLLECT_COMPARABLE_EVIDENCE.value:
+        return D01D18NextAction(**base,action="REVIEW_EFFECT_UNCERTAINTY",
+            question="Позволяет ли погрешность измерений различить полезный эффект?",
+            explanation=(
+                "Эффект недостаточно определён; это не подтверждение "
+                "непродуктивности метода и не основание автоматически повторять его."))
     if decision.strategy is ServiceStrategy.RECOVERY_REVIEW:
         from application.research_reviewed_recovery_publisher import (
             publish_current_recovery_r02,
@@ -139,11 +198,50 @@ async def project_existing_d01_d18_action(
             from runtime.ui.telegram.research_program_catalog import (
                 program_selection_token,
             )
-            chosen=current[0]
-            callback=("v2_research_pick_id:"+
-                program_selection_token(chosen.program_id,chosen.version))
+            # Show the actual reviewed Step source, not a random-looking
+            # program hash or a fabricated efficacy ranking.
+            catalog=getattr(app,"_user_recipe_catalog",None)
+            library=None
+            if catalog is not None:
+                from runtime.charge.programs.research_program_library import (
+                    ResearchProgramLibrary)
+                from runtime.charge.programs.native_recipe_draft_library import (
+                    NativeRecipeDraftLibrary)
+                library=ResearchProgramLibrary(
+                    catalog.library,
+                    NativeRecipeDraftLibrary(
+                        catalog.library.root.parent/"native_recipe_drafts"))
+            def describe_method(item):
+                if library is None:
+                    return item.program_id+" v"+str(item.version)
+                try:
+                    document=library.load(item.program_id,item.version)
+                    stages=(stage for stage in document["stages"]
+                            if stage.get("operation")=="desulf")
+                    method=next(stages)
+                    source=method["method_profile"]["document"]
+                    return (str(source["name"])+" v"+str(source["version"])+
+                            " · "+str(method["method_reference"]))
+                except (KeyError,ValueError,TypeError,OSError,StopIteration):
+                    return item.program_id+" v"+str(item.version)
+            choices=tuple(
+                ("v2_research_pick_id:"+
+                 program_selection_token(item.program_id,item.version),
+                 describe_method(item))
+                for item in current)
+            if len(choices)>1:
+                return D01D18NextAction(**base,
+                    action="REVIEWED_RECOVERY_OPTIONS",
+                    question="Какой метод применим к установленному дефициту и бюджету?",
+                    explanation=(
+                        "Есть несколько отдельно допущенных R02. Научного "
+                        "основания предпочесть первый по порядку публикации "
+                        "нет; оператору доступны варианты для сравнения "
+                        "назначения и оставшегося бюджета. Ни один не START."),
+                    method_options=choices)
+            callback,label=choices[0]
             return D01D18NextAction(**base,action="REVIEWED_RECOVERY",
-                question="Какой из уже утверждённых методов отвечает дефекту?",
+                question="Отвечает ли утверждённый метод установленному дефициту?",
                 explanation=(
                     "Недостаточная функция независимо подтверждена после "
                     "надлежащей штатной подготовки либо известной истории "
