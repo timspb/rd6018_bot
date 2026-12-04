@@ -25,6 +25,7 @@ async def init_battery_diagnostics_store() -> None:
             cell_5 REAL,
             cell_6 REAL,
             notes TEXT NOT NULL DEFAULT '',
+            battery_instance_id TEXT NOT NULL DEFAULT '',
             FOREIGN KEY (battery_id) REFERENCES batteries(battery_id)
         )
         """
@@ -47,6 +48,7 @@ async def init_battery_diagnostics_store() -> None:
             dynamic_loop_mohm REAL,
             connection_id TEXT NOT NULL DEFAULT '',
             notes TEXT NOT NULL DEFAULT '',
+            battery_instance_id TEXT NOT NULL DEFAULT '',
             FOREIGN KEY (battery_id) REFERENCES batteries(battery_id)
         )
         """
@@ -55,6 +57,16 @@ async def init_battery_diagnostics_store() -> None:
         "CREATE INDEX IF NOT EXISTS idx_dynamic_loop_battery_time "
         "ON battery_dynamic_loop_probes(battery_id, measured_at)"
     )
+    # Legacy SG and dynamic-loop rows have no provable physical-instance
+    # ownership. Keep the original rows, but never retroactively attribute
+    # them to the currently registered physical battery.
+    for table in ("battery_specific_gravity","battery_dynamic_loop_probes"):
+        async with db.execute(f"PRAGMA table_info({table})") as cur:
+            columns={row[1] for row in await cur.fetchall()}
+        if "battery_instance_id" not in columns:
+            await db.execute(
+                f"ALTER TABLE {table} ADD COLUMN battery_instance_id "
+                "TEXT NOT NULL DEFAULT ''")
     await db.commit()
     # D01 uses the existing database and only operator-requested Native reads.
     from battery_diagnostics_d01_store import init_passive_rd_d01_store
@@ -62,16 +74,18 @@ async def init_battery_diagnostics_store() -> None:
 
 
 async def record_specific_gravity(measurement: SpecificGravityMeasurement) -> int:
-    if await get_battery(measurement.battery_id) is None:
+    record=await get_battery(measurement.battery_id)
+    if record is None:
         raise KeyError(f"unknown battery_id: {measurement.battery_id}")
     db = await get_db()
     cursor = await db.execute(
         """
         INSERT INTO battery_specific_gravity (
             battery_id, measured_at, temperature_c, context, source,
-            cell_1, cell_2, cell_3, cell_4, cell_5, cell_6, notes
+            cell_1, cell_2, cell_3, cell_4, cell_5, cell_6, notes,
+            battery_instance_id
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             measurement.battery_id,
@@ -81,6 +95,7 @@ async def record_specific_gravity(measurement: SpecificGravityMeasurement) -> in
             measurement.source,
             *measurement.cells,
             measurement.notes,
+            record.instance_id,
         ),
     )
     row_id = int(cursor.lastrowid)
@@ -94,15 +109,18 @@ async def list_specific_gravity(
     *,
     limit: int = 20,
 ) -> List[SpecificGravityMeasurement]:
+    record=await get_battery(battery_id)
+    if record is None:
+        return []
     db = await get_db()
     async with db.execute(
         """
         SELECT * FROM battery_specific_gravity
-        WHERE battery_id = ?
+        WHERE battery_id = ? AND battery_instance_id = ?
         ORDER BY measured_at DESC, id DESC
         LIMIT ?
         """,
-        (battery_id, max(1, int(limit))),
+        (battery_id, record.instance_id, max(1, int(limit))),
     ) as cursor:
         rows = await cursor.fetchall()
 
@@ -134,7 +152,8 @@ async def list_specific_gravity(
 
 
 async def record_dynamic_loop_probe(probe: DynamicLoopProbe) -> int:
-    if await get_battery(probe.battery_id) is None:
+    record=await get_battery(probe.battery_id)
+    if record is None:
         raise KeyError(f"unknown battery_id: {probe.battery_id}")
     db = await get_db()
     cursor = await db.execute(
@@ -143,9 +162,9 @@ async def record_dynamic_loop_probe(probe: DynamicLoopProbe) -> int:
             battery_id, measured_at, stage,
             baseline_voltage_v, baseline_current_a,
             stepped_voltage_v, stepped_current_a,
-            dynamic_loop_mohm, connection_id, notes
+            dynamic_loop_mohm, connection_id, notes, battery_instance_id
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             probe.battery_id,
@@ -158,6 +177,7 @@ async def record_dynamic_loop_probe(probe: DynamicLoopProbe) -> int:
             probe.dynamic_loop_mohm,
             probe.connection_id,
             probe.notes,
+            record.instance_id,
         ),
     )
     row_id = int(cursor.lastrowid)
@@ -171,15 +191,18 @@ async def list_dynamic_loop_probes(
     *,
     limit: int = 20,
 ) -> List[DynamicLoopProbe]:
+    record=await get_battery(battery_id)
+    if record is None:
+        return []
     db = await get_db()
     async with db.execute(
         """
         SELECT * FROM battery_dynamic_loop_probes
-        WHERE battery_id = ?
+        WHERE battery_id = ? AND battery_instance_id = ?
         ORDER BY measured_at DESC, id DESC
         LIMIT ?
         """,
-        (battery_id, max(1, int(limit))),
+        (battery_id, record.instance_id, max(1, int(limit))),
     ) as cursor:
         rows = await cursor.fetchall()
 
