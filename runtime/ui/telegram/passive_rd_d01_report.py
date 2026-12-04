@@ -107,6 +107,8 @@ def format_d01_d18_followup(result)->str:
         "ASSESS_OPERATIONAL_FITNESS":"Завершить восстановление, проверить пригодность",
         "REPEAT_COMPARABLE_FUNCTION":"Уточнить сопоставимость функции",
         "REVIEW_EFFECT_UNCERTAINTY":"Оценить неопределённость эффекта",
+        "REVIEW_ALTERNATE_METHOD":"Рассмотреть иной обоснованный метод",
+        "CONFIRM_USEFUL_FUNCTION":"Подтвердить эксплуатационную функцию",
         "RECOVERY_REVIEW_NO_METHOD":"Пересмотр метода без воздействия",
         "TARGETED_RETENTION_OBSERVATION":"Целевое пассивное наблюдение",
         "SG_VERIFICATION":"Подтвердить межбаночный разбаланс",
