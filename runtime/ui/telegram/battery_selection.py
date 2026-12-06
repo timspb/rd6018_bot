@@ -168,12 +168,13 @@ def install_battery_add_route(
                 "Замена не подтверждена; реестр и состояние сессии требуют проверки.",
                 parse_mode=None)
             return
-        user_id=message.from_user.id if message.from_user else 0
-        selected=_selected_battery.get(user_id)
-        if (selected is not None
-                and selected.identity.battery_id==identifier):
-            _selected_battery[user_id]=changed
-        _battery_pages.pop(user_id,None)
+        # A physical specimen replacement invalidates all cached selections
+        # and page views for that card, not only the operator who invoked it.
+        for uid,selected in tuple(_selected_battery.items()):
+            if (selected is not None
+                    and selected.identity.battery_id==identifier):
+                _selected_battery[uid]=changed
+        _battery_pages.clear()
         await message.answer(
             "Физический экземпляр АКБ "+identifier+" заменён. "
             "Старая история сохранена в архиве; текущие D01/SG/D18 "
