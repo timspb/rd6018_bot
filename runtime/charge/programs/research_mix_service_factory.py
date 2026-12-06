@@ -18,25 +18,29 @@ def mix_program_id(battery_id: str, intent: ChargeIntent,
                    review_id: int) -> str:
     if type(battery_id) is not str or not battery_id.strip():
         raise ValueError("registered battery required")
-    if intent is not ChargeIntent.RECOVERY or type(review_id) is not int or review_id<1:
-        raise ValueError("reviewed original RECOVERY MIX required")
+    if intent not in (ChargeIntent.RECOVERY,ChargeIntent.CONDITIONING) or type(review_id) is not int or review_id<1:
+        raise ValueError("reviewed original MIX method required")
     # New independent evidence never silently retains an old programme
     # selection token. The original START still checks that current review.
-    return "M01_reviewed_mix_"+sha256(
+    return ("M01_reviewed_mix_" if intent is ChargeIntent.RECOVERY
+            else "M02_reviewed_mix_")+sha256(
         (battery_id+"\x00"+str(review_id)).encode("utf-8")).hexdigest()[:20]
 
 
-def mix_draft_name(battery_id: str) -> str:
+def mix_draft_name(battery_id: str, intent: ChargeIntent = ChargeIntent.RECOVERY) -> str:
     if type(battery_id) is not str or not battery_id.strip():
         raise ValueError("registered battery required")
-    return "m01_recovery_"+sha256(
+    if intent not in (ChargeIntent.RECOVERY,ChargeIntent.CONDITIONING):
+        raise ValueError("reviewed original MIX intent required")
+    return ("m01_recovery_" if intent is ChargeIntent.RECOVERY
+            else "m01_conditioning_")+sha256(
         battery_id.encode("utf-8")).hexdigest()[:20]
 
 
 def source_backed_mix(*,review,draft,draft_name: str,
                       draft_version: int,version: int) -> dict:
     if (review is None or review.current is not True
-            or review.intent is not ChargeIntent.RECOVERY
+            or review.intent not in (ChargeIntent.RECOVERY,ChargeIntent.CONDITIONING)
             or review.recipe_scope!="default"
             or review.evidence.assess(review.identity,review.intent)
                 is not RecoveryReview.CANDIDATE_REVIEWED
@@ -54,7 +58,7 @@ def source_backed_mix(*,review,draft,draft_name: str,
             or not review.identity.manufacturer.strip()):
         raise ValueError("independent flooded MIX purpose not qualified")
     original=get_native_recipe(draft.base_recipe_id)
-    if (original.intent!="recovery" or original.profile!=profile
+    if (original.intent!=review.intent.value or original.profile!=profile
             or draft.overrides):
         raise ValueError("original default Native RECOVERY owner required")
     active_hours=mix_max_active_hours(profile)
