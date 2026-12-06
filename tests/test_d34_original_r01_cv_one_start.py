@@ -25,7 +25,7 @@ from tests.test_start_transaction_service import FakeMessage
 
 
 def r01_program():
-    doc=original.normal_desulf_normal_program(5,analytics=True)
+    doc=original.normal_desulf_normal_program(1,analytics=True)
     doc["id"]="nir_verified_r01_cv"
     stage=next(s for s in doc["stages"] if s["id"]=="reviewed_desulf")
     stage["id"]="reviewed_r01"
@@ -97,7 +97,7 @@ class OriginalOneStartR01(original.IndependentNormalDesulfNormal):
                 reviewed_budget=budget))
         self.research.save(r01_program())
         self.pending.research_program_id="nir_verified_r01_cv"
-        self.pending.research_program_version=5
+        self.pending.research_program_version=1
 
     async def asyncTearDown(self):
         await original.IndependentNormalDesulfNormal.asyncTearDown(self)
