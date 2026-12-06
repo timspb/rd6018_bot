@@ -167,7 +167,14 @@ async def assess_original_post_treatment_function(*,program,cursor,
     if ev.dangerous_defect is not False:
         return unknown("independent_defect_status_unknown",review.review_id)
     pair=ev.functional_comparison
+    rest_observed=rest.get("observed")
+    rest_at=(rest_observed.get("rest_completed_at_wall_s")
+             if isinstance(rest_observed,Mapping) else None)
+    if (type(rest_at) not in (int,float) or not isfinite(rest_at)
+            or rest_at<=0):
+        return unknown("original_rest_completion_time_missing",review.review_id)
     if (pair is None or pair.treatment_reference!=treatment
+            or pair.after.measured_at_s<rest_at
             or review.reviewed_at<pair.after.measured_at_s):
         return unknown("matched_post_treatment_measurement_absent",
                        review.review_id)
