@@ -1,7 +1,6 @@
 # RD6018 Canonical Configuration Model
 
-Status: Phase 2 preparation. This document defines ownership; it does not
-change any configuration values or loaders.
+**Status: historical Phase-2 configuration proposal, NOT a verified current-loader map.** This document proposed ownership and does not change any configuration values or loaders. Refer to [current component boundaries](architecture/CURRENT_COMPONENT_BOUNDARIES_20261206.md), actual `config/` files and typed source readers before changing anything. Its V2/V3 and shadow-only statements must not be used as current execution facts.
 
 ## Canonical source proposal
 

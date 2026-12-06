@@ -5,6 +5,9 @@ and which files are retained only as migration/evidence history.
 
 ## Current authority
 
+- [Current component/development map](architecture/CURRENT_COMPONENT_BOUNDARIES_20261206.md) — actual code owners, optional packages, RD/ESP/BW600 and R&D boundaries; a navigation inventory, not new execution authority.
+- [Integration/module catalog](../integrations/README.md) — default and candidate module status.
+
 Use these first:
 
 - `V3_PROJECT_RUNBOOK.md` — chronological project authority and current boundary.
