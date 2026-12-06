@@ -138,13 +138,13 @@ class OriginalMixD11OneStart(original.IndependentNormalDesulfNormalMix):
                 "independent:reproducible-charge-rest",25.,True)
         pair=ReviewedFunctionalComparison(
             measured(11.8,170.,"independent:before-mix"),
-            measured(after_value,deadline+12.,"independent:after-rest-mix"),
+            measured(after_value,deadline+18.,"independent:after-rest-mix"),
             self.wall_base+deadline+6.5,reference,
             "independent:mix-comparison",.1,12.,1.)
         return await record_service_review(
             "efb-70",intent=ChargeIntent.DIAGNOSTIC,
             recipe_scope="function:after_mix",
-            reviewed_at=self.wall_base+deadline+14.,
+            reviewed_at=self.wall_base+deadline+19.,
             evidence=ServiceReviewEvidence(
                 function=FunctionalAssessment.UNKNOWN,
                 history_kind="confirmed_loss",
