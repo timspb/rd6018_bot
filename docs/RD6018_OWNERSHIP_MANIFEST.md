@@ -1,6 +1,8 @@
 # RD6018 Ownership Manifest
 
-Status: Phase 1, characterization only.
+**Status: historical Phase-1 migration evidence, NOT current production ownership.**
+
+For present owners see [current component map](architecture/CURRENT_COMPONENT_BOUNDARIES_20261206.md), [current module architecture](V3_MODULAR_ARCHITECTURE.md) and [composition root](RD6018_COMPOSITION_ROOT_MODEL.md). Historical references below to `v2_bootstrap.py`, `runtime/v2_runtime.py` and V2 owners must **not** be treated as today's executable files or paths.
 
 This manifest freezes the current ownership boundaries before further V3
 migration. It is not an authorization to move actuator calls or change runtime

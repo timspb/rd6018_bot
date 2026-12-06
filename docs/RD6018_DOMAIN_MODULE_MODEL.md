@@ -1,7 +1,6 @@
 # RD6018 domain module model (Phase 5.2)
 
-Статус: decomposition contract only. Эти границы описывают будущую V3
-структуру; они не являются runtime wiring и не создают executor.
+**Статус: историческая схема Phase 5.2, не текущая карта runtime.** Эти границы описывали план V3; они не являются действующей регистрацией модулей или исполнительным контуром. Актуальные владельцы: [карта компонентов](architecture/CURRENT_COMPONENT_BOUNDARIES_20261206.md) и [действующий архитектурный договор](V3_MODULAR_ARCHITECTURE.md).
 
 ## Dependency rule
 

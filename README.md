@@ -58,6 +58,9 @@ HA-ESP and ESP-direct are independent connectors to the same RD6018. They are no
 
 ## Current architecture authority
 
+- [Current component and development map](docs/architecture/CURRENT_COMPONENT_BOUNDARIES_20261206.md) — core BOT, optional modules, RD/ESP versus BW600/XH and scientific library.
+- [Optional integration catalog](integrations/README.md) — default, disabled and protocol-candidate module status.
+
 Read these before changing production behavior:
 
 - `docs/V3_PROJECT_RUNBOOK.md` — current project state and chronological operational evidence.

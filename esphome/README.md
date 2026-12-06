@@ -32,8 +32,10 @@ The node identity remains:
 rd6018-controller
 ```
 
-The target is ESP8266 `esp01_1m`, RD6018 Modbus address `1`, UART
+**Tracked firmware source** targets ESP8266 `esp01_1m`, RD6018 Modbus address `1`, UART
 `GPIO1/GPIO3 @ 115200`, and a 5 second Modbus polling interval.
+
+**Source-versus-bench divergence (2026-12-06):** the local NIR `E:\CODEX\Pb-Research\CURRENT_CHECKPOINT.md` records both experimental/current ESP installations at **921600 8N1** (ESP8266 `.28`, ESP8684 `.24`). This is **not** what this tracked YAML configures. An installed UART speed cannot be inferred from this file; treat the production/source correspondence as **NOT_VERIFIED**, obtain exact firmware/YAML provenance and fresh Native/Modbus evidence before any flash or code change. In particular, do not change this YAML to 921600 or flash firmware solely to cosmetically resolve the discrepancy.
 
 ## Edge contract included in this firmware
 
