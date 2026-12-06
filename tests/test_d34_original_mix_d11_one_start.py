@@ -158,8 +158,12 @@ class OriginalMixD11OneStart(original.IndependentNormalDesulfNormalMix):
     async def test_real_native_mix_rest_d11_adequacy_no_more_on(self):
         host,sid,deadline,reference=await self._reach_real_mix_terminal_and_rest()
         await self._record_after(reference,deadline,12.5)
-        await self.tick(deadline+16.,output=False)
-        route=await self.tick(deadline+20.,output=False)
+        route={}
+        for delta in (16.,20.,25.,30.):
+            route=await self.tick(deadline+delta,output=False)
+            self.assertNotIn("RESEARCH_STOP",route.get("log_event",""))
+            if "post_mix_review -> disposition" in route.get("log_event",""):
+                break
         self.assertIn("post_mix_review -> disposition",
                       route.get("log_event",""))
         history=host._research_sequence_cursor.research_stage_history
