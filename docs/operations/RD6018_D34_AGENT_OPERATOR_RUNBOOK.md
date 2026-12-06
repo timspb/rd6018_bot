@@ -219,3 +219,7 @@ D34.41 merged main 8905d693, source-only D34.42 work/d34-42-r01-catalog, issue #
 
 ## D34.43 — reviewed Native MIX automatically in existing battery programme browser (2026-12-06)
 Source-only branch work/d34-43-mix-catalog issue236 from main 0cde3f73 D34.42. Current independent RECOVERY/default MixObjective with exact flooded battery model is required. Native original recovery with no overrides is pinned in original library, actual Native MIX owner supplies all electrical U/I/termination, original ExecutionPort supplies verified OFF. D18 then REST → matched D11 function → disposition; Telegram existing pending START uses RECOVERY and checks review again. Review ID change causes fresh published ID and old button cannot be selected. Physical acceptance NOT established; node104/ESP/CASE-002 unchanged, safety lease 900sec, BW600/XH A1–A7 OPEN.
+
+
+## D34.44 — original per-intent CONDITIONING MIX auto-catalog (2026-12-06)
+D34.43 merged 7cc9eab4, postmerge CI2656 SUCCESS. The previously accepted M01 RECOVERY/default remains independent; a second CONDITIONING/default current battery_registry MixObjective source is required to publish M02. M02 pins existing original Native conditioning with no U/I override, original START selects CONDITIONING; physical MIX owner/ExecutionPort OFF, REST, matched D11 and D18 disposition remain unchanged. Old/stale M02 review not selectable. No automatic AGM/VRLA gas mix. Tests tests/test_d34_conditioning_mix_auto.py. Physical acceptance unavailable, node104/ESP/CASE-002 unchanged, safety lease 900s, BW600/XH A1–A7 OPEN.
