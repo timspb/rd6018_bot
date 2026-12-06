@@ -6,6 +6,7 @@ and which files are retained only as migration/evidence history.
 ## Current authority
 
 - [Current component/development map](architecture/CURRENT_COMPONENT_BOUNDARIES_20261206.md) — actual code owners, optional packages, RD/ESP/BW600 and R&D boundaries; a navigation inventory, not new execution authority.
+- [Root Python import audit](architecture/ROOT_PYTHON_BOUNDARY_AUDIT_20261207.md) — evidence-backed relocation candidates, import counts, and preserved incomplete WIP.
 - [Integration/module catalog](../integrations/README.md) — default and candidate module status.
 
 Use these first:

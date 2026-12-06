@@ -46,9 +46,9 @@ Default `runtime.optional_modules.OPTIONAL_MODULES` includes **only `ai` and `se
 ## Known gaps (not silently declared complete)
 
 1. Physical BW600/XH A1–A7 and measured comparable CAPACITY/C20 are not accepted.
-2. **Firmware/source divergence found:** tracked `esphome/rd6018.yaml` currently specifies `uart.mod_bus.baud_rate: 115200`, whereas local NIR `E:\CODEX\Pb-Research\CURRENT_CHECKPOINT.md` records both ESP at **921600 8N1** on 2026-12-06 (ESP8266 `.28` and ESP8684 `.24`). That local observation is not the GitHub tracked firmware source. Determine exact deployed YAML and verified hardware readback before modifying/flashing firmware; do not silently set 921600 in production source. Source build alone is insufficient.
-3. Root import surface remains large and should be migrated incrementally only with parity/compatibility proof.
+2. **UART source aligned (2026-12-07):** user confirmed both ESP run at **921600 8N1**; canonical tracked ESP8266 `esphome/rd6018.yaml` was updated to 921600 (previous 115200). Local ESP8684 experimental YAML is developed separately in `E:\CODEX\Pb-Research\sources\RD6018_firmware`. This corrects the repository UART setting only; exact installed full firmware binary/configuration must still be verified independently. No device was flashed.
+3. Root import surface remains large: [the source-backed audit of 80 root Python modules](ROOT_PYTHON_BOUNDARY_AUDIT_20261207.md) identifies actual import hubs and why mechanical moves would be unsafe. Move a particular owner only with dependency, CLI and test parity proof.
 4. The chronological runbook, checkpoint and local NIR handoff contain historical statuses; use exact dates and current source rather than treating older instructions as today's order.
-5. The primary local `E:\CODEX\rd6018_bot` clone was behind remote main with two uncommitted analytical files at the start of this work. Preserve its WIP and reconcile before updating it.
+5. **Local checkout reconciled 2026-12-07:** the two unfinished analytical changes were archived in local Git branch `archive/incomplete-d34-completed-visit-20261207` at `c19bab3d` and backed up to `E:\CODEX\Archive\rd6018-local-wip-20261206`. Main was then fast-forwarded without reset, with a clean working tree. This archived code is incomplete, not part of current main.
 
 **No physical deployment, firmware modification, output command or safety-policy change is part of this source-only architectural documentation.**

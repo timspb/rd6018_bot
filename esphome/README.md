@@ -33,9 +33,9 @@ rd6018-controller
 ```
 
 **Tracked firmware source** targets ESP8266 `esp01_1m`, RD6018 Modbus address `1`, UART
-`GPIO1/GPIO3 @ 115200`, and a 5 second Modbus polling interval.
+`GPIO1/GPIO3 @ 921600 8N1`, and a 5 second Modbus polling interval.
 
-**Source-versus-bench divergence (2026-12-06):** the local NIR `E:\CODEX\Pb-Research\CURRENT_CHECKPOINT.md` records both experimental/current ESP installations at **921600 8N1** (ESP8266 `.28`, ESP8684 `.24`). This is **not** what this tracked YAML configures. An installed UART speed cannot be inferred from this file; treat the production/source correspondence as **NOT_VERIFIED**, obtain exact firmware/YAML provenance and fresh Native/Modbus evidence before any flash or code change. In particular, do not change this YAML to 921600 or flash firmware solely to cosmetically resolve the discrepancy.
+**UART source alignment (2026-12-07):** the user confirmed both ESP installations use **921600 8N1**, consistent with the local NIR `E:\CODEX\Pb-Research\CURRENT_CHECKPOINT.md` (ESP8266 `.28`, ESP8684 `.24`). The tracked canonical ESP8266 YAML has therefore been updated from 115200 to 921600. This is a **source-only** correction: no flashing was done, and a matching baud rate is not proof that the currently installed full firmware image, ESPHome version, component set or build digest matches this repository. The separate ESP8684 experimental source remains local; it is not the ESP8266 canonical build.
 
 ## Edge contract included in this firmware
 
