@@ -71,6 +71,14 @@ def independent_d11_function(program: Mapping,cursor,record: Any) -> dict:
             source=observed.get("model_mix")
             witness=source.get("independent_mix_off_witness") if isinstance(
                 source,Mapping) else None
+        elif method.get("recovery_method")=="R01":
+            source=observed.get("model_r01")
+            witness=(source.get("budget_retirement_reference")
+                     if isinstance(source,Mapping) else None)
+            if (not isinstance(source,Mapping)
+                    or source.get("physical_off_witness")!=
+                       event.get("verified_off_reference")):
+                return result
         else:
             witness=event.get("verified_off_reference")
         if not isinstance(witness,str) or not witness:
