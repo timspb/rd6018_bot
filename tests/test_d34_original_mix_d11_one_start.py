@@ -167,7 +167,9 @@ class OriginalMixD11OneStart(original.IndependentNormalDesulfNormalMix):
         self.assertIn("post_mix_review -> disposition",
                       route.get("log_event",""))
         history=host._research_sequence_cursor.research_stage_history
-        self.assertEqual(history[-1]["outcome"],"GOAL_REACHED")
+        self.assertEqual(
+            history[-1]["outcome"],"GOAL_REACHED",
+            history[-1]["observed"]["post_normal_function"])
         self.assertEqual(
             history[-1]["observed"]["post_normal_function"]["source"],
             "original_post_treatment_D11")
