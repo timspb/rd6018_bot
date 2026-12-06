@@ -53,7 +53,7 @@ def paired_after_r01(battery_id,treatment,wall_base,*,after_value):
             "reviewed:charge-and-rest-method",25.,True)
     return ReviewedFunctionalComparison(
         measure(11.8,114.,"independent:before-r01-load"),
-        measure(after_value,127.,"independent:after-r01-load"),
+        measure(after_value,130.,"independent:after-r01-load"),
         wall_base+121.,treatment,
         "reviewed:original-R01-matched-function",
         .1,12.,1.)
@@ -122,7 +122,7 @@ class OriginalR01D11InProgramme(OriginalOneStartR01):
         return await record_service_review(
             "efb-70",intent=ChargeIntent.DIAGNOSTIC,
             recipe_scope="function:after_r01",
-            reviewed_at=self.wall_base+128.,
+            reviewed_at=self.wall_base+132.,
             evidence=ServiceReviewEvidence(
                 function=FunctionalAssessment.UNKNOWN,
                 history_kind="confirmed_loss",dangerous_defect=False,
@@ -134,10 +134,10 @@ class OriginalR01D11InProgramme(OriginalOneStartR01):
 
     async def test_post_r01_independent_adequacy_skips_recovery_and_next_normal(self):
         host,sid,treatment=await self._to_original_r01_off()
-        await self._record_after(treatment,12.5)
         await self.tick(123.,output=False)
         self.assertIn("post_desulf_rest -> post_desulf_analysis",(
             await self.tick(128.,output=False)).get("log_event",""))
+        await self._record_after(treatment,12.5)
         await self.tick(133.,output=False)
         assessed=await self.tick(136.,output=False)
         self.assertIn("post_desulf_analysis -> disposition",
@@ -160,9 +160,9 @@ class OriginalR01D11InProgramme(OriginalOneStartR01):
 
     async def test_independently_reviewed_worsening_halts_method_without_new_on(self):
         host,sid,treatment=await self._to_original_r01_off()
-        await self._record_after(treatment,11.2)
         await self.tick(123.,output=False)
         await self.tick(128.,output=False)
+        await self._record_after(treatment,11.2)
         await self.tick(133.,output=False)
         stopped=await self.tick(136.,output=False)
         self.assertIn("RESEARCH_STOP",stopped.get("log_event",""))
