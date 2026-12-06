@@ -58,7 +58,15 @@ def disposition_from_original_history(*,program,cursor,off_proven,
                     "independent_mix_off_witness") if isinstance(observed,Mapping) else None
             if (event.get("outcome") in ("COMPLETED","GOAL_REACHED","PLANNED_DOSE")
                     and isinstance(off,str) and off.startswith("execution-port-off:")):
-                if operation=="step":
+                if operation=="step" and method.get("recovery_method")=="R01":
+                    source=(observed.get("model_r01")
+                            if isinstance(observed,Mapping) else None)
+                    if (not isinstance(source,Mapping)
+                            or source.get("physical_off_witness")!=off
+                            or not source.get("budget_retirement_reference")):
+                        raise ValueError("R01 original retired budget/OFF missing")
+                    interventions.append(("R01",event["stage"],off))
+                elif operation=="step":
                     ordinary_step_visits.append((event["stage"],off))
                 else:
                     interventions.append((operation,event["stage"],off))

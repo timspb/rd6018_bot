@@ -23,7 +23,9 @@ def postdesulf_main_stages(program,target_id):
             "rest","analysis","manual"):
         prior.append(stages[j])
         j-=1
-    if j<1 or stages[j].get("operation")!="desulf":
+    if j<1 or not (stages[j].get("operation")=="desulf"
+                   or stages[j].get("operation")=="step"
+                   and stages[j].get("recovery_method")=="R01"):
         return None
     desulf=stages[j]
     chain=[desulf,*reversed(prior),stages[i]]
@@ -69,10 +71,14 @@ def original_desulf_terminal_verified(program,event,stage,*,source,session_id):
             or source.get("intent") not in ("recovery","conditioning")):
         return False
     observed=event.get("observed")
-    result=observed.get("model_desulf") if isinstance(observed,Mapping) else None
+    r01=(stage.get("operation")=="step"
+         and stage.get("recovery_method")=="R01")
+    result=(observed.get("model_r01" if r01 else "model_desulf")
+            if isinstance(observed,Mapping) else None)
     witness=event.get("verified_off_reference")
     return (event.get("stage")==stage["id"]
-            and event.get("outcome")=="COMPLETED"
+            and event.get("outcome") in (
+                ("COMPLETED","GOAL_REACHED") if r01 else ("COMPLETED",))
             and event.get("visit")==1
             and isinstance(witness,str) and witness.startswith(
                 "execution-port-off:")

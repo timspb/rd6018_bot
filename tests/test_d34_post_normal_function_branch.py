@@ -44,6 +44,35 @@ def conditional_original_post_normal(version=1):
     return doc
 
 
+class IntraProgrammeFunctionGateTests(__import__("unittest").TestCase):
+    def test_unknown_or_adequate_function_never_falls_through_to_recovery(self):
+        from runtime.charge.programs.research_program_routing import (
+            route_reviewed_stage,
+        )
+        for outcome in ("COMPLETED", "GOAL_REACHED", "NO_EFFECT"):
+            with self.subTest(outcome=outcome):
+                doc=conditional_original_post_normal()
+                gate=next(stage for stage in doc["stages"]
+                          if stage["id"]=="before_desulf_review")
+                # Simulate a published programme that has a fallback
+                # straight into the independently reviewed DESULF.
+                # A fallback is not permission to treat an UNKNOWN or
+                # already-sufficient battery.
+                gate["transitions"]=[{"to":"reviewed_desulf"}]
+                decision=route_reviewed_stage(
+                    doc,current_stage="before_desulf_review",outcome=outcome,
+                    visits={"diagnose":1,"native_main":1,
+                            "before_desulf_review":1},
+                    stage_results={"native_main":"COMPLETED"},
+                    samples=(),now_s=120.,
+                    stage_elapsed_s=2.,program_elapsed_s=20.)
+                if outcome=="NO_EFFECT":
+                    self.assertEqual(decision.status,"NEXT_REVIEWED_STAGE")
+                    self.assertEqual(decision.next_stage,"reviewed_desulf")
+                else:
+                    self.assertEqual(decision.status,"STOP_AND_REVIEW")
+                    self.assertIsNone(decision.next_stage)
+
 class OriginalPostNormalFunctionDecision(
         original.IndependentNormalDesulfNormal):
     # The inherited scenarios assume an unconditional original DESULF

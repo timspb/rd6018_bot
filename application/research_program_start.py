@@ -183,7 +183,16 @@ def prepare_research_start(app,pending):
                 requires_physical_finish_admission,
             )
             if requires_physical_finish_admission(recipe):
-                raise ValueError("model FINISH requires separate original physical owner")
+                from application.research_r01_existing_owner import is_r01_step
+                if (not is_r01_step(stage)
+                        or recipe.recipe_id.startswith("finish_")):
+                    raise ValueError("model FINISH requires separate original physical owner")
+                # R01 is not manufacturer FINISH: only an independently
+                # reviewed battery-specific CV RECOVERY Step. It remains
+                # nonenergizing until the ORIGINAL budget/ExecutionPort
+                # preflight in start_research_nonenergizing accepts its
+                # exact source. No generic copied current-tail bypass.
+
     plan=bind_research_sequence(program,reviewed_discharge_profiles={})
     return ResearchStartPreparation(program,plan)
 
@@ -265,6 +274,16 @@ async def start_research_nonenergizing(
             desulf_source=await preflight_original_research_desulf(
                 app=app,pending=pending,port=port,program=prepared.program,
                 service_review=service_review,review_scope=review_scope)
+        from application.research_r01_existing_owner import (
+            preflight_original_research_r01,
+        )
+        r01_source=await preflight_original_research_r01(
+            app=app,port=port,program=prepared.program,
+            method_reviews=method_reviews)
+        if r01_source is not None:
+            if desulf_source is not None and desulf_source is not r01_source:
+                raise ValueError("reviewed Step stages require one original port")
+            desulf_source=r01_source
         if any(s["operation"] in ("capacity","bw_discharge")
                for s in prepared.program["stages"]):
             paired=getattr(app,"_research_discharge_owner",None)

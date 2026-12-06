@@ -65,6 +65,7 @@ def validate_research_program(document: Mapping[str,Any]) -> dict:
                     "id","operation","limits","recipe","method_reference",
                     "max_visits","transitions","observation_field",
                     "completion","on_repeat_exhausted","method_profile","working_s",
+                    "recovery_method",
                 })):
             raise ValueError(f"stage {index}: unsupported structure")
         identity=step["id"]
@@ -101,7 +102,14 @@ def validate_research_program(document: Mapping[str,Any]) -> dict:
                 raise ValueError(f"stage {identity}: exact immutable recipe revision required")
         elif "recipe" in step:
             raise ValueError(f"stage {identity}: this module uses existing method owner, not a generic SET")
-        if operation in ("main","finish","mix","desulf","bw_discharge","capacity"):
+        r01=(operation=="step" and step.get("recovery_method")=="R01")
+        if "recovery_method" in step and not r01:
+            raise ValueError("only independently reviewed R01 Step recovery is supported")
+        if r01 and (purpose not in ("research","recovery")
+                    or max_visits!=1 or not isinstance(step.get("completion"),dict)
+                    or "goal" not in step["completion"]):
+            raise ValueError("R01 requires finite single-visit CV goal and reviewed recovery purpose")
+        if operation in ("main","finish","mix","desulf","bw_discharge","capacity") or r01:
             if (type(step.get("method_reference")) is not str
                     or not step["method_reference"].strip()):
                 raise ValueError(f"stage {identity}: reviewed method reference required")
@@ -115,6 +123,7 @@ def validate_research_program(document: Mapping[str,Any]) -> dict:
             method=step["method_profile"]
             if (operation not in ("main","mix","desulf","finish",
                                  "bw_discharge","capacity","rest","analysis")
+                    and not r01
                     or type(method) is not dict
                     or set(method)!={"kind","document"}
                     or method["kind"] not in (
@@ -122,6 +131,9 @@ def validate_research_program(document: Mapping[str,Any]) -> dict:
                     or (operation=="analysis") != (method["kind"]=="function")
                     or type(method["document"]) is not dict):
                 raise ValueError(f"stage {identity}: invalid typed method_profile")
+        if r01 and (step.get("method_profile") != {
+                "kind":"step","document":dict(step["recipe"])}):
+            raise ValueError("R01 must pin its exact reviewed Step recipe")
         if operation=="manual":
             if (type(step.get("observation_field")) is not str
                     or not step["observation_field"].startswith("sg_cell_")):
@@ -225,6 +237,24 @@ def validate_research_program(document: Mapping[str,Any]) -> dict:
                                for s in compiled[native_at+1:source_at])):
                 raise ValueError(
                     "function gate needs model NORMAL, REST and reviewed D18 LOAD_TEST")
+    # R01 is not a generic post-NORMAL tail recipe. An explicit current
+    # independent functional INSufficiency decision must select it; an
+    # unconditional/default edge or a stale initial diagnosis cannot.
+    for step in compiled:
+        if (step.get("operation")!="step"
+                or step.get("recovery_method")!="R01"):
+            continue
+        incoming=[(before,edge) for before in compiled
+                  for edge in before["transitions"]
+                  if edge["to"]==step["id"]]
+        if (not incoming or any(
+                before["operation"]!="analysis"
+                or before.get("method_profile",{}).get("kind")!="function"
+                or edge.get("when")!={
+                    "stage":before["id"],"status":"NO_EFFECT"}
+                for before,edge in incoming)):
+            raise ValueError(
+                "R01 requires independent post-NORMAL insufficiency route")
     # Require program-ordered, explicit charge/rest preparation for any
     # advertised CAPACITY step. The D18 owner still verifies physical proof.
     for index,stage in enumerate(compiled):

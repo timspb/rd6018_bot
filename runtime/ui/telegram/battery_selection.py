@@ -138,6 +138,49 @@ def install_battery_add_route(
     from runtime.ui.telegram.p11_review_route import install_p11_review_route
     install_p11_review_route(app)
 
+    @app.router.message(Command("battery_replace"))
+    async def battery_replace_handler(message: Any) -> None:
+        """Register a NEW physical specimen under the same existing card ID.
+
+        Unlike editing the card, this explicit operation rotates instance_id.
+        Source records remain archived and are excluded from current D18.
+        """
+        if not await app._check_chat_and_respond(message):
+            return
+        identifier=(message.text or "").partition(" ")[2].strip()
+        if not identifier or any(x.isspace() for x in identifier):
+            await message.answer(
+                "Замена физического экземпляра: /battery_replace ID_АКБ. "
+                "История прежнего экземпляра сохранится в архиве.",
+                parse_mode=None)
+            return
+        from application.battery_physical_replacement import (
+            replace_registered_physical_battery,
+        )
+        try:
+            changed=await replace_registered_physical_battery(
+                app,identifier,now_s=time.time())
+        except (ValueError,RuntimeError) as exc:
+            await message.answer(str(exc),parse_mode=None)
+            return
+        except Exception:
+            await message.answer(
+                "Замена не подтверждена; реестр и состояние сессии требуют проверки.",
+                parse_mode=None)
+            return
+        # A physical specimen replacement invalidates all cached selections
+        # and page views for that card, not only the operator who invoked it.
+        for uid,selected in tuple(_selected_battery.items()):
+            if (selected is not None
+                    and selected.identity.battery_id==identifier):
+                _selected_battery[uid]=changed
+        _battery_pages.clear()
+        await message.answer(
+            "Физический экземпляр АКБ "+identifier+" заменён. "
+            "Старая история сохранена в архиве; текущие D01/SG/D18 "
+            "не наследуются. Для работы используется новая диагностика.",
+            parse_mode=None)
+
     @app.router.message(Command("battery_capacity"))
     async def battery_capacity_handler(message: Any) -> None:
         """The selected real battery's current D18 capacity before/after card."""
@@ -222,7 +265,9 @@ def install_battery_add_route(
             "<b>➕ Добавить АКБ</b>\n"
             "Введите одной строкой:\n"
             "<code>ID | AGM/EFB/Ca/Ca | Ah | Производитель | Модель</code>\n"
-            "Например:\n<code>varta70 | AGM | 70 | Varta | Silver Dynamic AGM</code>",
+            "Например:\n<code>varta70 | AGM | 70 | Varta | Silver Dynamic AGM</code>\n"
+            "Если под тем же ID установлена ДРУГАЯ физическая АКБ, используйте "
+            "<code>/battery_replace ID_АКБ</code> — архив сохранится.",
         )
 
     async def handle_battery_add_input(message: Any) -> None:

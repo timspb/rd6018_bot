@@ -179,3 +179,20 @@ is NOT main; required CI and application regression remain open until verified.
 Научное основание: E:/CODEX/Pb-Research/PRACTICAL_SERVICE_DECISIONS.md (D14 K04, D18 S03) и PRACTICAL_OUTCOME_ASSESSMENT.md. Основная цель — достаточная функция для назначения АКБ, не максимальный прирост Q или количество циклов. При сопоставимом независимом результате ADEQUATE малый прирост сам по себе **не** основание для следующего RECOVERY. Подтверждённое ухудшение сохраняет STOP_METHOD_AND_REVIEW, опасный дефект — STOP_SAFETY. Если необходимость обычного заряда или отсутствие опасного дефекта не подтверждены, это отдельные нерешённые вопросы: итоговая disposition не объявляет АКБ готовой к эксплуатации и не выдаёт START.
 
 Используются два существующих read-only владельца: runtime/charge/evidence/post_service_recommendation.py (D11) и application/research_service_disposition.py (D18). Нового scheduler/engine/БД нет. Положительные тесты: tests/test_d08_post_service_recommendation.py и tests/test_d34_final_service_disposition.py. Source-only PR #230; реальный Node104/ESP/CASE-002, safety lease 900s и BW600 A1–A7 не изменялись. Полная CI-приёмка и физическая установка оцениваются отдельно.
+
+
+## D34.39 — R01 отдельный метод по 8 критериям (06.12.2026)
+
+| Метод | Основание | Профиль | Исполнение | Аналитика | OFF | Результат | Следующий метод | Композиция |
+|---|---|---|---|---|---|---|---|---|
+| R01: ограниченный дополнительный CV | Независимый post-NORMAL INSUFFICIENT; не автоматически по типу АКБ | Exact independently reviewed Step CV recipe/current_lte + timeout, battery-specific envelope, phase and total budgets | Existing original Step runner + ExecutionPort + SQLite BudgetLedger, not separate driver | Original Native actual is_cv/current under qualified source, goal requires same recorded source; goal alone never retires physical budget | Original Step terminal verified OFF + actual Native R18 OFF, full RESERVE/SET/OFF/SETTLE/RETIRE; independent physical through-OFF | Independent D11 matched function after R01; chemical effect UNKNOWN until established separately | D18 REST, relaxation/analysis, independently justified next NORMAL or specialist method | Same original START/session and original owner; positive virtual test test_d34_original_r01_cv_one_start.py; installed/physical not accepted |
+
+NIR origin: E:/CODEX/Pb-Research/PRACTICAL_CHARGE_DECISIONS.md, D12.12 R01 is extra limited CV for an unresolved post-model charge result, distinct from R02 DESULF, standard FINISH and MIX. No generic model-specific R01 setpoints for Leoch/PITWORK are adopted from synthetic fixtures.
+
+Positive original-owner routes audited: tests/test_d34_single_start_manufacturer_finish.py (NORMAL→FINISH), tests/test_d34_post_normal_function_branch.py (NORMAL→diagnostic→R02→REST→NORMAL), tests/test_d34_four_method_normal_desulf_mix.py (NORMAL/R02/NORMAL/MIX), tests/test_d34_original_r01_cv_one_start.py (NORMAL→R01→REST→NORMAL→D11), tests/test_d34_prepost_recovery_capacity.py (virtual D18 C20). Existing original D18 cursor; no alternate engine or database.
+
+D18 in-program post-NORMAL function gate blocks ADEQUATE/UNKNOWN recovery fallback to R01/R02/MIX, allows independently reviewed method when INSUFFICIENT. This is separate from original D11 post-service recommendation and from actual START/port admission.
+
+Operator route: /battery_replace ID_АКБ explicitly registers another physical battery under same card, under original START lock and only when inactive. Old SG/D01/recovery evidence is archived; new physical instance gets new instance_id. Routine card update retains specimen identity. Tests test_d34_battery_physical_replacement.py.
+
+Status PR #231 draft; source/virtual only, CI unverified until final head. Node104, ESP, CASE-002 and lease 900s untouched. BW600/XH A1–A7 OPEN.

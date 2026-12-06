@@ -130,7 +130,9 @@ class BatteryAddInputLifecycleTests(unittest.IsolatedAsyncioTestCase):
             "<b>➕ Добавить АКБ</b>\n"
             "Введите одной строкой:\n"
             "<code>ID | AGM/EFB/Ca/Ca | Ah | Производитель | Модель</code>\n"
-            "Например:\n<code>varta70 | AGM | 70 | Varta | Silver Dynamic AGM</code>",
+            "Например:\n<code>varta70 | AGM | 70 | Varta | Silver Dynamic AGM</code>\n"
+            "Если под тем же ID установлена ДРУГАЯ физическая АКБ, используйте "
+            "<code>/battery_replace ID_АКБ</code> — архив сохранится.",
         )
 
     async def test_review_command_respects_acl_and_records_without_actuation(self):

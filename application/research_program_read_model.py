@@ -56,6 +56,16 @@ def _evidence(event,program):
         if (isinstance(original,dict)
                 and original.get("independent_mix_off_witness")):
             return ("MIX",event.get("stage"),original["independent_mix_off_witness"])
+    if operation=="step" and stage.get("recovery_method")=="R01":
+        original=observed.get("model_r01")
+        off=event.get("verified_off_reference")
+        if (isinstance(original,dict)
+                and isinstance(off,str) and off.startswith("execution-port-off:")
+                and original.get("physical_off_witness")==off
+                and original.get("budget_retirement_reference")
+                and original.get("completed_phases")):
+            return ("R01",event.get("stage"),off)
+        return None
     if operation=="step":
         off=event.get("verified_off_reference")
         if (isinstance(off,str) and off.startswith("execution-port-off:")

@@ -198,9 +198,15 @@ async def run_existing_research_tick(
     previous=getattr(host,"_research_stage_key",None)
     key=(cursor.position,stage["id"],visit)
     if previous!=key:
+        from application.research_r01_existing_owner import is_r01_step
+        if is_r01_step(stage):
+            host._research_r01_goal_met=False
+            host._research_r01_completed=None
         method_reviews=getattr(host,"_research_method_reviews",None)
-        if method_reviews is not None and stage["operation"] in (
-                "native","desulf"):
+        from application.research_r01_existing_owner import is_r01_step
+        if method_reviews is not None and (
+                stage["operation"] in ("native","desulf")
+                or is_r01_step(stage)):
             from application.research_method_reviews import (
                 recheck_original_method_binding,
             )
@@ -336,7 +342,7 @@ async def run_existing_research_tick(
                     return await _halt(host,port,
                         "original_MIX_method_checkpoint_unverified",
                         observed_output_on=output_is_on)
-            if stage["operation"]=="desulf":
+            if stage["operation"]=="desulf" or is_r01_step(stage):
                 from runtime.charge.evidence.service_assessment import (
                     SessionServiceReview,
                 )
@@ -353,9 +359,15 @@ async def run_existing_research_tick(
                     identity=original.identity,
                     intent=ChargeIntent(selected.intent),
                     condition=original.condition))
-                if (original.evidence.desulfation_domain is None
-                        or original.evidence.desulfation_domain.max_voltage_v>
-                           envelope.voltage_ceiling_v):
+                if (original is None
+                        or stage["operation"]=="desulf" and (
+                            original.evidence.desulfation_domain is None
+                            or original.evidence.desulfation_domain.max_voltage_v>
+                               envelope.voltage_ceiling_v)
+                        or is_r01_step(stage) and (
+                            original.evidence.reviewed_budget is None
+                            or stage["limits"].get("voltage_v",float("inf"))>
+                               envelope.voltage_ceiling_v)):
                     return await _halt(host,port,
                         "original_desulf_independent_physical_envelope_absent",
                         observed_output_on=output_is_on)
@@ -439,6 +451,8 @@ async def run_existing_research_tick(
              for item in cursor.research_stage_history}
     off=_off_evidence(native_live,output_is_on,now)
     operation=stage["operation"]
+    from application.research_r01_existing_owner import is_r01_step
+    r01=is_r01_step(stage)
     was_energized=operation in ("step","main","finish","mix","desulf","native")
     if (not was_energized and not off):
         return await _halt(host,port,"RD_OFF_not_currently_qualified",
@@ -599,7 +613,7 @@ async def run_existing_research_tick(
                 return await _halt(host,port,"original_step_paired_charge_path_lost",
                                    observed_output_on=output_is_on)
         if binding is None:
-            if operation=="desulf":
+            if operation=="desulf" or r01:
                 # A Native R18=OFF source field alone does not permit the
                 # first electrical SET if the controller's same-tick
                 # physical state disagrees. Reuse the original stage limit
@@ -629,7 +643,7 @@ async def run_existing_research_tick(
                     identity=identity,safety_context=host._research_safety_context,
                     voltage_ceiling_v=host._research_voltage_ceiling_v,
                     state_path=root/"runner.json",journal_path=root/"events.jsonl")
-                if operation=="desulf":
+                if operation=="desulf" or r01:
                     from application.research_desulf_existing_owner import (
                         initialize_original_desulf_budget,
                     )
@@ -643,7 +657,7 @@ async def run_existing_research_tick(
                     "original_DESULF_budget_before_SET_failed:"+type(exc).__name__,
                     observed_output_on=output_is_on)
             host._research_stage_binding=binding
-            if operation=="desulf":
+            if operation=="desulf" or r01:
                 # Once per original session: do not SET before the existing
                 # ESP edge deadline has positively armed with fresh Native
                 # post-action proof. Uncertain ARM never gets retried.
@@ -657,7 +671,12 @@ async def run_existing_research_tick(
                     return await _halt(host,port,
                         "DESULF_edge_deadline_ARM_unqualified:"+type(exc).__name__,
                         observed_output_on=output_is_on)
-        if operation=="step" and analysis.status in (
+        if r01 and analysis.status=="GOAL_REACHED":
+            # Advisory R01 CV endpoint has qualified owner samples, but
+            # original Step must itself reach terminal OFF and retire the
+            # reviewed physical budget before D18 may advance.
+            host._research_r01_goal_met=True
+        if operation=="step" and not r01 and analysis.status in (
                 "GOAL_REACHED","PLANNED_DOSE","NO_EFFECT"):
             if not isinstance(receipt,ActionReceipt) or not receipt.output_off:
                 try:
@@ -679,7 +698,7 @@ async def run_existing_research_tick(
                             "execution-port-off:") or not off):
                     return await _halt(host,port,"recipe_terminal_OFF_missing",
                                        observed_output_on=output_is_on)
-                if operation=="desulf":
+                if operation=="desulf" or r01:
                     # Original SQLite budget owner must have retired the
                     # exact full SET/OFF phase inventory. No D34 dose or
                     # advisory expiry is a treatment completion witness.
@@ -711,14 +730,28 @@ async def run_existing_research_tick(
                         return await _halt(host,port,
                             "DESULF_edge_deadline_CLEAR_unqualified",
                             observed_output_on=output_is_on)
-                    host._research_desulf_completed=desulf_result
-                    outcome="COMPLETED"
+                    # Original edge watchdog belongs to this completed
+                    # physical Step visit. The next independently admitted
+                    # R01/R02 method inside the SAME D18 session requires a
+                    # fresh ARM; retaining a cleared prior guard would
+                    # wrongly block the next method or tempt a stale reuse.
+                    host._research_desulf_edge_deadline=None
+                    host._research_desulf_edge_off_upper_s=None
+                    host._research_desulf_edge_bound_reference=None
+                    if r01:
+                        host._research_r01_completed=desulf_result
+                        outcome=("GOAL_REACHED" if getattr(
+                            host,"_research_r01_goal_met",False)
+                            else "COMPLETED")
+                    else:
+                        host._research_desulf_completed=desulf_result
+                        outcome="COMPLETED"
                 completed=True
             else:
                 values={"voltage":voltage,"current":current}
                 if temp_ext is not None:
                     values["temperature"]=temp_ext
-                if operation=="desulf":
+                if operation=="desulf" or r01:
                     from application.research_desulf_edge_deadline import (
                         inspect_original_desulf_deadline,
                     )
@@ -1210,6 +1243,10 @@ async def run_existing_research_tick(
                 if operation=="desulf" and
                 getattr(host,"_research_desulf_completed",None) is not None
                 else None),
+            "model_r01":(
+                dict(host._research_r01_completed)
+                if r01 and getattr(host,"_research_r01_completed",None)
+                   is not None else None),
         },
     }
     if full_charge is not None or rest_review is not None:
@@ -1302,7 +1339,8 @@ async def run_existing_research_tick(
         host._research_voltage_ceiling_v=host._research_base_voltage_ceiling_v
         host._initialize_shadow_session(started_at=wall)
         host._research_program_outer_intent=None
-    if operation=="desulf" and getattr(host,"_research_method_reviews",None) is not None:
+    if (operation=="desulf" or r01) and getattr(
+            host,"_research_method_reviews",None) is not None:
         # Original D18 actually completed the retired budgeted method and
         # exact physical terminal OFF. Do not retain its RECOVERY authority
         # on following REST, ANALYSIS or another NORMAL stage.

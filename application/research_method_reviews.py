@@ -41,12 +41,15 @@ def stage_method_review(record,*,stage,program):
     if record.identity.battery_id!=program["battery_id"]:
         raise ValueError("original method battery changed")
     operation=stage["operation"]
-    if operation=="desulf":
+    from application.research_r01_existing_owner import is_r01_step
+    r01=is_r01_step(stage)
+    if operation=="desulf" or r01:
         scope=f"step:{stage['method_profile']['document']['name']}:"+str(
             stage["method_profile"]["document"]["version"])
         binding=program["bindings"][stage["id"]]
         digest=binding["digest"]
         if (record.intent not in (ChargeIntent.RECOVERY,ChargeIntent.CONDITIONING)
+                or (r01 and record.intent is not ChargeIntent.RECOVERY)
                 or record.recipe_scope!=scope
                 or record.evidence.method_reference!=stage["method_reference"]
                 or record.evidence.reviewed_budget is None
@@ -103,21 +106,25 @@ async def select_original_method_reviews(program,*,profile,capacity_ah):
     from application.research_desulf_existing_owner import reviewed_desulf_stage
     from application.research_mix_existing_owner import reviewed_mix_pair
     mix=reviewed_mix_pair(program)
-    if reviewed_desulf_stage(program) is None and mix is None:
+    from application.research_r01_existing_owner import (
+        is_r01_step,reviewed_r01_stages,
+    )
+    if (reviewed_desulf_stage(program) is None and mix is None
+            and not reviewed_r01_stages(program)):
         return ()
     from runtime.charge.programs.native_recipe_catalog import get_native_recipe
     stages=program["stages"]
     chosen=[]
     for stage in stages:
-        if stage["operation"] not in ("desulf","native"):
+        if stage["operation"] not in ("desulf","native") and not is_r01_step(stage):
             continue
-        intent=(ChargeIntent.RECOVERY if stage["operation"]=="desulf"
+        intent=(ChargeIntent.RECOVERY if stage["operation"]=="desulf" or is_r01_step(stage)
                 else ChargeIntent(get_native_recipe(
                     program["bindings"][stage["id"]]["document"][
                         "base_recipe_id"]).intent))
         scope=(f"step:{stage['method_profile']['document']['name']}:"
                f"{stage['method_profile']['document']['version']}"
-               if stage["operation"]=="desulf" else "default")
+               if stage["operation"]=="desulf" or is_r01_step(stage) else "default")
         current=await latest_service_review(
             program["battery_id"],intent=intent,recipe_scope=scope)
         if (current is None or current.identity.chemistry is not chemistry_for_profile(profile)
