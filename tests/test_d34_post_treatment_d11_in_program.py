@@ -184,7 +184,7 @@ class OriginalR01D11InProgramme(OriginalOneStartR01):
         event=host._research_sequence_cursor.research_stage_history[-1]
         self.assertEqual(event["outcome"],"NO_EFFECT")
         self.assertEqual(event["observed"]["post_normal_function"][
-            "functional_status"],"insufficient")
+            "functional_status"],"INSUFFICIENT")
         self.assertEqual(host._v2_trace_session_id,sid)
         # Original NORMAL owns any subsequent ENABLE, not D11 itself.
         self.assertEqual(sum(a[0]=="enable" for a in
