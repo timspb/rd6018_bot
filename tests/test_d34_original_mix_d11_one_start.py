@@ -30,7 +30,7 @@ from application.controller_action_execution import execute_controller_action_ba
 
 
 def post_mix_function_program():
-    doc=deepcopy(original.normal_desulf_rest_analysis_normal_mix(2))
+    doc=deepcopy(original.normal_desulf_rest_analysis_normal_mix(1))
     doc["id"]="nir_verified_post_mix_d11"
     index=next(i for i,s in enumerate(doc["stages"])
                if s["id"]=="disposition")
@@ -59,7 +59,7 @@ class OriginalMixD11OneStart(original.IndependentNormalDesulfNormalMix):
         await super().asyncSetUp()
         self.research.save(post_mix_function_program())
         self.pending.research_program_id="nir_verified_post_mix_d11"
-        self.pending.research_program_version=2
+        self.pending.research_program_version=1
 
     async def _reach_real_mix_terminal_and_rest(self):
         host=await self.enter_original_fourth_recovery_native()
