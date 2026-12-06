@@ -172,6 +172,24 @@ class OriginalR01D11InProgramme(OriginalOneStartR01):
                              self.app.execution_port.physical),2)
         self.assertEqual(host._v2_trace_session_id,sid)
 
+    async def test_still_insufficient_function_uses_only_original_reviewed_normal(self):
+        host,sid,treatment=await self._to_original_r01_off()
+        await self.tick(123.,output=False)
+        await self.tick(128.,output=False)
+        await self._record_after(treatment,11.9)
+        await self.tick(133.,output=False)
+        reviewed=await self.tick(136.,output=False)
+        self.assertIn("post_desulf_analysis -> post_desulf_main",
+                      reviewed.get("log_event",""))
+        event=host._research_sequence_cursor.research_stage_history[-1]
+        self.assertEqual(event["outcome"],"NO_EFFECT")
+        self.assertEqual(event["observed"]["post_normal_function"][
+            "functional_status"],"insufficient")
+        self.assertEqual(host._v2_trace_session_id,sid)
+        # Original NORMAL owns any subsequent ENABLE, not D11 itself.
+        self.assertEqual(sum(a[0]=="enable" for a in
+                             self.app.execution_port.physical),2)
+
     async def test_unknown_post_r01_does_not_authorize_another_recovery(self):
         host,sid,treatment=await self._to_original_r01_off()
         await self.tick(123.,output=False)
