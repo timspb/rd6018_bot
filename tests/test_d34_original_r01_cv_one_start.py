@@ -67,7 +67,10 @@ def r01_recipe():
     ]}
 
 
-class OriginalOneStartR01(IsolatedAsyncioTestCase):
+class OriginalOneStartR01(original.IndependentNormalDesulfNormal):
+    test_analytical_pre_and_post_desulf_route_reenters_original_main=None
+    test_one_start_complete_original_normal_desulf_normal=None
+
     async def asyncSetUp(self):
         await original.IndependentNormalDesulfNormal.asyncSetUp(self)
         self.step_library.save(r01_recipe())
