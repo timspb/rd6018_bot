@@ -130,11 +130,15 @@ def install_start_recipe_selection_routes(
         from application.research_mix_service_publisher import (
             publish_current_recovery_mix,
         )
+        from application.research_mix_service_publisher import publish_current_mix
+        from pb_domain import ChargeIntent
         mix=await publish_current_recovery_mix(
             catalog,pending.battery_id)
+        conditioning_mix=await publish_current_mix(
+            catalog,pending.battery_id,ChargeIntent.CONDITIONING)
         current_auto={
             (item.program_id,item.version)
-            for item in (publication,*recovery,*r01,mix)
+            for item in (publication,*recovery,*r01,mix,conditioning_mix)
             if item.program_id is not None}
         body,markup=browser_page(
             catalog,pending.battery_id,page,
@@ -345,12 +349,16 @@ def install_start_recipe_selection_routes(
                         (item.program_id,item.version) for item in current}:
                     raise ValueError(
                         "R01 или модельный метод изменился: обновите каталог")
-            if name.startswith("M01_reviewed_mix_"):
+            if name.startswith(("M01_reviewed_mix_","M02_reviewed_mix_")):
                 from application.research_mix_service_publisher import (
-                    publish_current_recovery_mix,
+                    publish_current_mix,
                 )
-                current=await publish_current_recovery_mix(
-                    catalog,pending.battery_id)
+                from pb_domain import ChargeIntent
+                checked_intent=(ChargeIntent.CONDITIONING
+                    if name.startswith("M02_reviewed_mix_")
+                    else ChargeIntent.RECOVERY)
+                current=await publish_current_mix(
+                    catalog,pending.battery_id,checked_intent)
                 if (current.program_id!=name
                         or current.version!=version):
                     raise ValueError(
@@ -365,7 +373,8 @@ def install_start_recipe_selection_routes(
         # The confirmation explicitly shows that intent to the operator.
         from pb_domain import ChargeIntent
         chosen_intent=(
-            ChargeIntent.RECOVERY if name.startswith((
+            ChargeIntent.CONDITIONING if name.startswith("M02_reviewed_mix_")
+            else ChargeIntent.RECOVERY if name.startswith((
                 "R02_reviewed_step_","M01_reviewed_mix_"))
             else ChargeIntent.NORMAL if name.startswith((
                 "S01_model_normal_","R01_reviewed_cv_"))
@@ -382,7 +391,8 @@ def install_start_recipe_selection_routes(
         selected=preview_research_program(doc)
         if name.startswith((
                 "S01_model_normal_","R02_reviewed_step_",
-                "R01_reviewed_cv_","M01_reviewed_mix_")):
+                "R01_reviewed_cv_","M01_reviewed_mix_",
+                "M02_reviewed_mix_")):
             selected+=(
                 "\nРежим START: "+chosen_intent.value+
                 ". Физический допуск и текущая оценка проверяются при START.")
