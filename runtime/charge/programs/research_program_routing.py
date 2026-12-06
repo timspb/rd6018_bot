@@ -107,7 +107,9 @@ def route_reviewed_stage(program: Mapping[str,Any], *,
     # still requires the original independently reviewed method admission.
     if current.get("method_profile",{}).get("kind")=="function":
         candidate=stages[target]
-        recovery=(candidate["operation"] in ("step","desulf","mix")
+        recovery=(candidate["operation"] in ("desulf","mix")
+                  or (candidate["operation"]=="step"
+                      and candidate.get("recovery_method")=="R01")
                   or (candidate["operation"]=="native" and
                       any(stages[edge["to"]]["operation"]=="mix"
                           for edge in candidate["transitions"])))
