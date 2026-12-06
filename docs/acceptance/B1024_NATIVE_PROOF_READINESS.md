@@ -80,4 +80,4 @@ production checks own those bounds.
 - Overall P3 and P8: **HOLD**. Do not claim Native ON/OFF physical PASS.
 
 Detailed source line map, full limitations, and command are in
-[`B1024_REPORT.md`](../../B1024_REPORT.md).
+[`docs/acceptance/reports/B1024_REPORT.md`](reports/B1024_REPORT.md).

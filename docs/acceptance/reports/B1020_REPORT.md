@@ -9,7 +9,7 @@ Scope: documentation-only preparation in the specified independent clone.
 ## Result
 
 Created the ready-to-execute supervised physical matrix at
-[`docs/acceptance/B1020_P3_P8_PHYSICAL_ACCEPTANCE.md`](docs/acceptance/B1020_P3_P8_PHYSICAL_ACCEPTANCE.md).
+[`docs/acceptance/B1020_P3_P8_PHYSICAL_ACCEPTANCE.md`](../B1020_P3_P8_PHYSICAL_ACCEPTANCE.md).
 It maps the open P3 and P8 checks to the existing D091 read-only collector,
 D106 observer, B16 programmed-readback route, D061 typed test control, D094
 offline-only harness, D090 release procedure and production operator routes.

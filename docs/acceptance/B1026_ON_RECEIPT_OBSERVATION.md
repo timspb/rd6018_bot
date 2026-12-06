@@ -43,7 +43,7 @@ is the current blocker.
 7. Existing OVP/OCP observation-only policy remains unchanged; no OVP/OCP trip, admission condition, or automatic threshold write is added.
 8. B1024’s Native callback assembler accepts only the real typed receipt and same-generation fresh Native records; fake receipts remain fixture data only.
 
-Current existing regression cohort at source HEAD `170aa91a7e7d8bc578f5dfa32d7fea12f411f9fa` passed 78/78 in the offline project venv (see `B1026_REPORT.md`). This does not test new propagation because no propagation code was added.
+Current existing regression cohort at source HEAD `170aa91a7e7d8bc578f5dfa32d7fea12f411f9fa` passed 78/78 in the offline project venv (see `docs/acceptance/reports/B1026_REPORT.md`). This does not test new propagation because no propagation code was added.
 
 P3 live/physical evidence and B1020 Gate 3 remain **HOLD**. P0–P9 remains
 98/103, with three P3 and two P8 physical/release gates on HOLD. No native

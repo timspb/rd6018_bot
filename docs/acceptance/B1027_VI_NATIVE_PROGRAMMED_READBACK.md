@@ -77,7 +77,7 @@ alternate writer, observer, API call or transport was added to obtain them.
 cases: valid same-device Native callbacks; stale, HA-only and wrong Native
 type; configured object identity mismatch; device/generation mismatch;
 pre-write and unchanged old heartbeat; impossible setpoint and missing real
-completion receipt. Test output is recorded in `B1027_REPORT.md`.
+completion receipt. Test output is recorded in `docs/acceptance/reports/B1027_REPORT.md`.
 
 ## Decision
 
