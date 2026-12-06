@@ -192,15 +192,35 @@ class D11DecisionPolicy(TestCase):
         # A reviewed capacity effect can be small while battery function
         # is independently sufficient. The need for an ordinary charge and
         # dangerous-defect check remains unresolved, so do not claim USE.
-        program["stages"].append({
-            "id":"special", "operation":"desulf",
-            "method_reference":"independent:reviewed-step"})
+        # Extend the immutable original D18 plan and its history together:
+        # an ad-hoc event cannot be appended to an already pinned cursor.
+        from runtime.discharge.sequence import SequenceStep,SequenceStepKind
+        from runtime.charge.programs.research_program_schema import (
+            validate_research_program)
+        import json
+        program["stages"][0]["transitions"]=[{"to":"special"}]
+        program["stages"].insert(1,{
+            "id":"special","operation":"desulf",
+            "method_reference":"independent:reviewed-step",
+            "limits":{"max_s":10.},"max_visits":1,
+            "transitions":[{"to":"assess"}]})
+        program["limits"]["max_transitions"]=4
+        program=validate_research_program(program)
+        plan=replace(
+            cursor.plan,
+            steps=(cursor.plan.steps[0],
+                   SequenceStep(SequenceStepKind.TREATMENT_EXECUTION,"special"),
+                   *cursor.plan.steps[1:]),
+            research_document_json=json.dumps(program,sort_keys=True))
         event={"stage":"special","visit":1,"outcome":"COMPLETED",
                "verified_off_reference":"execution-port-off:step",
                "observed":{"model_desulf":{"budget_retirement_reference":"budget:step"}}}
-        cursor=replace(cursor,research_stage_history=(
-            cursor.research_stage_history[0],event,
-            cursor.research_stage_history[1]))
+        cursor=replace(
+            cursor,plan=plan,position=3,
+            completed=("diagnose","special","assess"),
+            research_stage_history=(
+                cursor.research_stage_history[0],event,
+                cursor.research_stage_history[1]))
         outcome=disposition_from_original_history(
             program=program,cursor=cursor,off_proven=True,
             independent_function={
