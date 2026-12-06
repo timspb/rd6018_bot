@@ -157,6 +157,7 @@ class OriginalOneStartR01(original.IndependentNormalDesulfNormal):
         completed=next(x for x in host._research_sequence_cursor.research_stage_history
                        if x["stage"]=="reviewed_r01")
         source=completed["observed"]["model_r01"]
+        self.assertEqual(completed["outcome"],"GOAL_REACHED")
         self.assertEqual(source["review_id"],self.r01_review)
         self.assertTrue(source["budget_retirement_reference"])
         self.assertTrue(source["physical_off_witness"].startswith(
