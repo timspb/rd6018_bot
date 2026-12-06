@@ -237,6 +237,24 @@ def validate_research_program(document: Mapping[str,Any]) -> dict:
                                for s in compiled[native_at+1:source_at])):
                 raise ValueError(
                     "function gate needs model NORMAL, REST and reviewed D18 LOAD_TEST")
+    # R01 is not a generic post-NORMAL tail recipe. An explicit current
+    # independent functional INSufficiency decision must select it; an
+    # unconditional/default edge or a stale initial diagnosis cannot.
+    for step in compiled:
+        if (step.get("operation")!="step"
+                or step.get("recovery_method")!="R01"):
+            continue
+        incoming=[(before,edge) for before in compiled
+                  for edge in before["transitions"]
+                  if edge["to"]==step["id"]]
+        if (not incoming or any(
+                before["operation"]!="analysis"
+                or before.get("method_profile",{}).get("kind")!="function"
+                or edge.get("when")!={
+                    "stage":before["id"],"status":"NO_EFFECT"}
+                for before,edge in incoming)):
+            raise ValueError(
+                "R01 requires independent post-NORMAL insufficiency route")
     # Require program-ordered, explicit charge/rest preparation for any
     # advertised CAPACITY step. The D18 owner still verifies physical proof.
     for index,stage in enumerate(compiled):
