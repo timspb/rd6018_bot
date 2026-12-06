@@ -1018,21 +1018,31 @@ async def run_existing_research_tick(
             # model NORMAL/FINISH. It does not interpret U/I/SG as function.
             profile=stage.get("method_profile")
             if isinstance(profile,dict) and profile.get("kind")=="function":
-                from application.research_post_normal_function import (
-                    assess_original_post_normal_function,
-                )
                 try:
-                    function_decision=await assess_original_post_normal_function(
-                        program=program,history=cursor.research_stage_history,
-                        analysis_stage=stage,
-                        session_id=host._v2_trace_session_id,now_wall_s=wall)
+                    if "treatment_stage_id" in profile["document"]:
+                        # Same D18 cursor and D11 reviewed comparison; physical
+                        # treatment/REST receipts are checked BEFORE decision.
+                        from application.research_post_treatment_function import (
+                            assess_original_post_treatment_function,
+                        )
+                        function_decision=await assess_original_post_treatment_function(
+                            program=program,cursor=cursor,analysis_stage=stage,
+                            session_id=host._v2_trace_session_id,now_wall_s=wall)
+                    else:
+                        from application.research_post_normal_function import (
+                            assess_original_post_normal_function,
+                        )
+                        function_decision=await assess_original_post_normal_function(
+                            program=program,history=cursor.research_stage_history,
+                            analysis_stage=stage,
+                            session_id=host._v2_trace_session_id,now_wall_s=wall)
                 except (ValueError,TypeError,KeyError,AttributeError):
                     return await _halt(host,port,
-                        "original_post_normal_function_source_unqualified",
+                        "original_D11_function_source_unqualified",
                         observed_output_on=output_is_on)
-                if function_decision.outcome=="SAFETY_STOP":
-                    return await _halt(host,port,
-                        "independent_dangerous_defect_after_normal",
+                if function_decision.outcome in ("SAFETY_STOP","METHOD_STOP"):
+                    return await _halt(
+                        host,port,function_decision.reason,
                         observed_output_on=output_is_on)
                 outcome=function_decision.outcome
             completed=True
