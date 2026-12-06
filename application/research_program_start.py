@@ -183,7 +183,16 @@ def prepare_research_start(app,pending):
                 requires_physical_finish_admission,
             )
             if requires_physical_finish_admission(recipe):
-                raise ValueError("model FINISH requires separate original physical owner")
+                from application.research_r01_existing_owner import is_r01_step
+                if (not is_r01_step(stage)
+                        or recipe.recipe_id.startswith("finish_")):
+                    raise ValueError("model FINISH requires separate original physical owner")
+                # R01 is not manufacturer FINISH: only an independently
+                # reviewed battery-specific CV RECOVERY Step. It remains
+                # nonenergizing until the ORIGINAL budget/ExecutionPort
+                # preflight in start_research_nonenergizing accepts its
+                # exact source. No generic copied current-tail bypass.
+
     plan=bind_research_sequence(program,reviewed_discharge_profiles={})
     return ResearchStartPreparation(program,plan)
 
