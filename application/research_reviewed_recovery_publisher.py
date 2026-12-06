@@ -79,6 +79,14 @@ async def publish_current_recovery_r02(app,battery_id: str
                 or review.evidence.assess(review.identity,review.intent)
                     is not RecoveryReview.CANDIDATE_REVIEWED):
             continue
+        # R01 is a distinct additional-CV method with a mandatory
+        # post-NORMAL functional gate. Never advertise that same review as
+        # an unconditional standalone R02 recovery.
+        from runtime.charge.programs.research_r01_identity import (
+            is_reviewed_r01,
+        )
+        if is_reviewed_r01(review.evidence):
+            continue
         parts=scope.split(":")
         if (len(parts)!=3 or parts[0]!="step"
                 or not parts[1] or not parts[2].isdecimal()
