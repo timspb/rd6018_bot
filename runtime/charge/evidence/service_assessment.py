@@ -438,6 +438,9 @@ def _research_local_method_binding(document,review):
     if not isinstance(stage,Mapping):
         return False
     is_desulf=stage.get("operation")=="desulf"
+    is_r01=(stage.get("operation")=="step"
+            and stage.get("recovery_method")=="R01")
+    is_step_recovery=is_desulf or is_r01
     is_mix=False
     source_id=current
     if stage.get("operation") in ("mix","native"):
@@ -453,12 +456,12 @@ def _research_local_method_binding(document,review):
     pinned=next((x for x in snap["method_reviews_v1"]
                  if isinstance(x,Mapping) and x.get("stage_id")==source_id),None)
     return (pinned is not None
-            and (is_desulf or is_mix)
+            and (is_step_recovery or is_mix)
             and pinned.get("intent")==review.intent
             and pinned.get("scope")==review.scope
             and pinned.get("review_id")==review.review_id
             and pinned.get("battery_id")==review.battery_id
-            and ((is_desulf and review.scope.startswith("step:"))
+            and ((is_step_recovery and review.scope.startswith("step:"))
                  or (is_mix and review.scope=="default"))
             and snap.get("session_id")==review.session_id
             and document.get("v2_intent") in (review.intent,"normal"))
@@ -479,6 +482,16 @@ def _research_method_review_retired(previous,current):
     event=after["stage_results"][-1]
     observed=event.get("observed") if isinstance(event,dict) else None
     result=observed.get("model_desulf") if isinstance(observed,dict) else None
+    r01=observed.get("model_r01") if isinstance(observed,dict) else None
+    if result is None and r01 is not None:
+        source=prior.get("program_snapshot",{})
+        stage=next((x for x in source.get("stages",())
+                    if x.get("id")==prior.get("current_stage")),None)
+        if (not isinstance(stage,dict)
+                or stage.get("operation")!="step"
+                or stage.get("recovery_method")!="R01"):
+            return False
+        result=r01
     mix=observed.get("model_mix") if isinstance(observed,dict) else None
     old=previous.get("service_review_v1")
     if not isinstance(old,dict):
@@ -501,11 +514,12 @@ def _research_method_review_retired(previous,current):
                     for x in after["method_reviews_v1"] if isinstance(x,dict))):
         return True
     return (event.get("stage")==prior["current_stage"]
-            and event.get("outcome")=="COMPLETED"
+            and event.get("outcome") in ("COMPLETED","GOAL_REACHED")
             and isinstance(event.get("verified_off_reference"),str)
             and event["verified_off_reference"].startswith("execution-port-off:")
             and isinstance(result,dict)
             and result.get("review_id")==review.review_id
+            and result.get("stage_id")==event.get("stage")
             and result.get("physical_off_witness")==event["verified_off_reference"]
             and isinstance(result.get("budget_retirement_reference"),str)
             and bool(result["budget_retirement_reference"])
