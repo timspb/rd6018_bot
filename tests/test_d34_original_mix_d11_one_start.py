@@ -178,6 +178,22 @@ class OriginalMixD11OneStart(original.IndependentNormalDesulfNormalMix):
                              self.app.execution_port.physical),4)
 
 
+    async def test_real_native_mix_rest_d11_worsening_halts_without_new_on(self):
+        host,sid,deadline,reference=await self._reach_real_mix_terminal_and_rest()
+        await self._record_after(reference,deadline,11.2)
+        result={}
+        for delta in (16.,20.,25.,30.):
+            result=await self.tick(deadline+delta,output=False)
+            if "RESEARCH_STOP" in result.get("log_event",""):
+                break
+        self.assertIn("RESEARCH_STOP",result.get("log_event",""))
+        self.assertIn("worsening",result.get("log_event",""))
+        self.assertTrue(host._research_sequence_cursor.halted)
+        self.assertEqual(host._v2_trace_session_id,sid)
+        self.assertEqual(sum(a[0]=="enable" for a in
+                             self.app.execution_port.physical),4)
+
+
 if __name__=="__main__":
     import unittest
     unittest.main()
