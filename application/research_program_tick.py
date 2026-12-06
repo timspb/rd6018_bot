@@ -730,6 +730,14 @@ async def run_existing_research_tick(
                         return await _halt(host,port,
                             "DESULF_edge_deadline_CLEAR_unqualified",
                             observed_output_on=output_is_on)
+                    # Original edge watchdog belongs to this completed
+                    # physical Step visit. The next independently admitted
+                    # R01/R02 method inside the SAME D18 session requires a
+                    # fresh ARM; retaining a cleared prior guard would
+                    # wrongly block the next method or tempt a stale reuse.
+                    host._research_desulf_edge_deadline=None
+                    host._research_desulf_edge_off_upper_s=None
+                    host._research_desulf_edge_bound_reference=None
                     if r01:
                         host._research_r01_completed=desulf_result
                         outcome=("GOAL_REACHED" if getattr(
