@@ -67,6 +67,18 @@ def r01_recipe():
     ]}
 
 
+class R01IndependentDecisionAdmission(__import__("unittest").TestCase):
+    def test_r01_requires_conditional_independent_post_normal_insufficiency(self):
+        from runtime.charge.programs.research_program_schema import (
+            validate_research_program)
+        doc=r01_program()
+        gate=next(x for x in doc["stages"]
+                  if x["id"]=="before_desulf_review")
+        gate["transitions"]=[{"to":"reviewed_r01"}]
+        with self.assertRaisesRegex(ValueError,"post-NORMAL insufficiency"):
+            validate_research_program(doc)
+
+
 class OriginalOneStartR01(original.IndependentNormalDesulfNormal):
     test_analytical_pre_and_post_desulf_route_reenters_original_main=None
     test_one_start_complete_original_normal_desulf_normal=None
