@@ -41,6 +41,17 @@ def r01_program():
          "source":"native_rd","max_gap_s":10.},
     ]}}
     stage["limits"]["voltage_v"]=16.5
+    gate=next(x for x in doc["stages"]
+              if x["id"]=="before_desulf_review")
+    gate["working_s"]=2.
+    gate["method_profile"]={"kind":"function","document":{
+        "charge_stage_id":"native_main",
+        "review_scope":"function:after_model_normal"}}
+    gate["transitions"]=[
+        {"to":"reviewed_r01","when":{
+            "stage":"before_desulf_review","status":"NO_EFFECT"}},
+        {"to":"disposition"},
+    ]
     for other in doc["stages"]:
         for edge in other.get("transitions",()):
             if edge["to"]=="reviewed_desulf":
@@ -114,6 +125,19 @@ class OriginalOneStartR01(IsolatedAsyncioTestCase):
         self.assertIn("before_desulf_review",(
             await self.tick(113.,output=False)).get("log_event",""))
         await self.tick(114.,output=False)
+        await record_service_review(
+            "efb-70",intent=ChargeIntent.DIAGNOSTIC,
+            recipe_scope="function:after_model_normal",
+            reviewed_at=self.wall_base+115.,
+            evidence=ServiceReviewEvidence(
+                function=FunctionalAssessment.INSUFFICIENT,
+                history_kind="confirmed_loss",
+                dangerous_defect=False,
+                function_reference="independent:post-normal-load",
+                history_reference="independent:post-normal-deficit",
+                defect_reference="independent:physical-inspection",
+                ordinary_charge_needed=False,
+                charge_need_reference="independent:post-normal-charge-clear"))
         routed=await self.tick(116.,output=False)
         self.assertIn("before_desulf_review -> reviewed_r01",
                       routed.get("log_event",""))
