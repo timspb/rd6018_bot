@@ -30,6 +30,8 @@ def program_browser_markup(items,*,page=0,total=1):
             name="MIX · проверенное перемешивание"
         elif item.program_id.startswith("M02_reviewed_mix_"):
             name="MIX · независимый CONDITIONING"
+        elif item.program_id.startswith("S02_reviewed_load_"):
+            name="LOAD_TEST · проверенная проба"
         rows.append([InlineKeyboardButton(
             text=f"{name} · v{item.version} · {len(item.operations)} этапов",
             callback_data=callback)])
@@ -64,7 +66,7 @@ def browser_page(catalog,battery_id,page=0,*,current_auto=None,
             if not p.program_id.startswith((
                 "S01_model_normal_","R02_reviewed_step_",
                 "R01_reviewed_cv_","M01_reviewed_mix_",
-                "M02_reviewed_mix_"))
+                "M02_reviewed_mix_","S02_reviewed_load_"))
             or (p.program_id,p.version) in current_set)
     items,selected,total=page_for_battery(programs,page)
     body=(f"📚 <b>Программы для выбранной АКБ</b> · "

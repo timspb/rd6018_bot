@@ -136,9 +136,14 @@ def install_start_recipe_selection_routes(
             catalog,pending.battery_id)
         conditioning_mix=await publish_current_mix(
             catalog,pending.battery_id,ChargeIntent.CONDITIONING)
+        from application.research_load_test_service_publisher import (
+            publish_current_load_test,
+        )
+        load=await publish_current_load_test(
+            app,pending.battery_id,publication)
         current_auto={
             (item.program_id,item.version)
-            for item in (publication,*recovery,*r01,mix,conditioning_mix)
+            for item in (publication,*recovery,*r01,mix,conditioning_mix,load)
             if item.program_id is not None}
         body,markup=browser_page(
             catalog,pending.battery_id,page,
@@ -363,6 +368,21 @@ def install_start_recipe_selection_routes(
                         or current.version!=version):
                     raise ValueError(
                         "MIX допуск изменился: обновите каталог")
+            if name.startswith("S02_reviewed_load_"):
+                from application.research_load_test_service_publisher import (
+                    publish_current_load_test,
+                )
+                from application.research_service_program_publisher import (
+                    publish_current_model_s01,
+                )
+                model=await publish_current_model_s01(
+                    catalog,pending.battery_id)
+                current=await publish_current_load_test(
+                    app,pending.battery_id,model)
+                if (current.program_id!=name
+                        or current.version!=version):
+                    raise ValueError(
+                        "LOAD_TEST или модельный метод изменился: обновите каталог")
             # All methods are still fully revalidated by ONE actual START;
             # this UI selection is data-only and cannot energize RD/BW.
         except (ValueError,OSError,KeyError,FileNotFoundError) as exc:
@@ -377,7 +397,8 @@ def install_start_recipe_selection_routes(
             else ChargeIntent.RECOVERY if name.startswith((
                 "R02_reviewed_step_","M01_reviewed_mix_"))
             else ChargeIntent.NORMAL if name.startswith((
-                "S01_model_normal_","R01_reviewed_cv_"))
+                "S01_model_normal_","R01_reviewed_cv_",
+                "S02_reviewed_load_"))
             else pending.intent)
         pending_start[user_id]=replace(
             pending,recipe_id=None,recipe_version=None,
@@ -392,7 +413,7 @@ def install_start_recipe_selection_routes(
         if name.startswith((
                 "S01_model_normal_","R02_reviewed_step_",
                 "R01_reviewed_cv_","M01_reviewed_mix_",
-                "M02_reviewed_mix_")):
+                "M02_reviewed_mix_","S02_reviewed_load_")):
             selected+=(
                 "\nРежим START: "+chosen_intent.value+
                 ". Физический допуск и текущая оценка проверяются при START.")
