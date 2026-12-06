@@ -24,6 +24,8 @@ def program_browser_markup(items,*,page=0,total=1):
                   if "finish" in item.operations else "Штатный заряд")
         elif item.program_id.startswith("R02_reviewed_step_"):
             name="Восстановление · проверенный Step"
+        elif item.program_id.startswith("R01_reviewed_cv_"):
+            name="R01 · дополнительный CV по показаниям"
         rows.append([InlineKeyboardButton(
             text=f"{name} · v{item.version} · {len(item.operations)} этапов",
             callback_data=callback)])
@@ -56,7 +58,8 @@ def browser_page(catalog,battery_id,page=0,*,current_auto=None,
         programs=tuple(
             p for p in programs
             if not p.program_id.startswith((
-                "S01_model_normal_","R02_reviewed_step_"))
+                "S01_model_normal_","R02_reviewed_step_",
+                "R01_reviewed_cv_"))
             or (p.program_id,p.version) in current_set)
     items,selected,total=page_for_battery(programs,page)
     body=(f"📚 <b>Программы для выбранной АКБ</b> · "

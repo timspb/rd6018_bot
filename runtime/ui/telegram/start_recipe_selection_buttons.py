@@ -122,9 +122,14 @@ def install_start_recipe_selection_routes(
         )
         recovery=await publish_current_recovery_r02(
             app,pending.battery_id)
+        from application.research_r01_service_publisher import (
+            publish_current_recovery_r01,
+        )
+        r01=await publish_current_recovery_r01(
+            app,pending.battery_id,publication)
         current_auto={
             (item.program_id,item.version)
-            for item in (publication,*recovery)
+            for item in (publication,*recovery,*r01)
             if item.program_id is not None}
         body,markup=browser_page(
             catalog,pending.battery_id,page,
@@ -320,6 +325,21 @@ def install_start_recipe_selection_routes(
                         (item.program_id,item.version) for item in current}:
                     raise ValueError(
                         "Метод восстановления изменился: обновите каталог")
+            if name.startswith("R01_reviewed_cv_"):
+                from application.research_r01_service_publisher import (
+                    publish_current_recovery_r01,
+                )
+                from application.research_service_program_publisher import (
+                    publish_current_model_s01,
+                )
+                model=await publish_current_model_s01(
+                    catalog,pending.battery_id)
+                current=await publish_current_recovery_r01(
+                    app,pending.battery_id,model)
+                if (name,version) not in {
+                        (item.program_id,item.version) for item in current}:
+                    raise ValueError(
+                        "R01 или модельный метод изменился: обновите каталог")
             # All methods are still fully revalidated by ONE actual START;
             # this UI selection is data-only and cannot energize RD/BW.
         except (ValueError,OSError,KeyError,FileNotFoundError) as exc:
@@ -331,7 +351,8 @@ def install_start_recipe_selection_routes(
         from pb_domain import ChargeIntent
         chosen_intent=(
             ChargeIntent.RECOVERY if name.startswith("R02_reviewed_step_")
-            else ChargeIntent.NORMAL if name.startswith("S01_model_normal_")
+            else ChargeIntent.NORMAL if name.startswith((
+                "S01_model_normal_","R01_reviewed_cv_"))
             else pending.intent)
         pending_start[user_id]=replace(
             pending,recipe_id=None,recipe_version=None,
@@ -343,7 +364,9 @@ def install_start_recipe_selection_routes(
             preview_research_program,
         )
         selected=preview_research_program(doc)
-        if name.startswith(("S01_model_normal_","R02_reviewed_step_")):
+        if name.startswith((
+                "S01_model_normal_","R02_reviewed_step_",
+                "R01_reviewed_cv_")):
             selected+=(
                 "\nРежим START: "+chosen_intent.value+
                 ". Физический допуск и текущая оценка проверяются при START.")
