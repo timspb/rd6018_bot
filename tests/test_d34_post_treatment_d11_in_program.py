@@ -126,6 +126,7 @@ class OriginalR01D11InProgramme(OriginalOneStartR01):
             evidence=ServiceReviewEvidence(
                 function=FunctionalAssessment.UNKNOWN,
                 history_kind="confirmed_loss",dangerous_defect=False,
+                history_reference="independent:post-r01-original-functional-history",
                 defect_reference="independent:post-r01-inspection",
                 ordinary_charge_needed=False,
                 charge_need_reference="independent:charge-clear",
@@ -137,7 +138,8 @@ class OriginalR01D11InProgramme(OriginalOneStartR01):
         await self.tick(123.,output=False)
         self.assertIn("post_desulf_rest -> post_desulf_analysis",(
             await self.tick(128.,output=False)).get("log_event",""))
-        assessed=await self.tick(133.,output=False)
+        await self.tick(133.,output=False)
+        assessed=await self.tick(136.,output=False)
         self.assertIn("post_desulf_analysis -> disposition",
                       assessed.get("log_event",""))
         history=host._research_sequence_cursor.research_stage_history
@@ -145,7 +147,7 @@ class OriginalR01D11InProgramme(OriginalOneStartR01):
         self.assertEqual(
             history[-1]["observed"]["post_normal_function"]["source"],
             "original_post_treatment_D11")
-        finished=await self.tick(134.,output=False)
+        finished=await self.tick(137.,output=False)
         self.assertEqual(finished.get("log_event"),"RESEARCH_PROGRAM_FINISHED")
         result=host._research_sequence_cursor.research_stage_history[-1][
             "observed"]["service_disposition"]
@@ -161,7 +163,8 @@ class OriginalR01D11InProgramme(OriginalOneStartR01):
         await self._record_after(treatment,11.2)
         await self.tick(123.,output=False)
         await self.tick(128.,output=False)
-        stopped=await self.tick(133.,output=False)
+        await self.tick(133.,output=False)
+        stopped=await self.tick(136.,output=False)
         self.assertIn("RESEARCH_STOP",stopped.get("log_event",""))
         self.assertIn("worsening",stopped.get("log_event",""))
         self.assertTrue(host._research_sequence_cursor.halted)
@@ -173,7 +176,8 @@ class OriginalR01D11InProgramme(OriginalOneStartR01):
         host,sid,treatment=await self._to_original_r01_off()
         await self.tick(123.,output=False)
         await self.tick(128.,output=False)
-        undecided=await self.tick(133.,output=False)
+        await self.tick(133.,output=False)
+        undecided=await self.tick(136.,output=False)
         self.assertIn("post_desulf_analysis -> post_desulf_main",
                       undecided.get("log_event",""))
         history=host._research_sequence_cursor.research_stage_history
