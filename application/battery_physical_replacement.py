@@ -13,7 +13,7 @@ async def replace_registered_physical_battery(app, battery_id: str, *,
                                               now_s: float):
     if not isinstance(battery_id,str) or not battery_id.strip():
         raise ValueError("Укажите ID существующей АКБ.")
-    from application.execution_port_factory import get_or_create_execution_port
+    from application.execution_port import get_or_create_execution_port
     port=get_or_create_execution_port(app)
     lock=port._guard_owner_lock
     if lock is None:
