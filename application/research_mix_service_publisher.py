@@ -16,16 +16,16 @@ from runtime.charge.programs.research_mix_service_factory import (
 from application.research_service_program_publisher import ServicePublication
 
 
-def _original_native_draft(native,identity):
+def _original_native_draft(native,identity,intent: ChargeIntent):
     from ui_support import profile_for_chemistry
     profile=profile_for_chemistry(identity.chemistry)
     if not profile:
         raise ValueError("no original mix-capable chemistry")
-    base="native_"+profile.lower().replace("/","_")+"_recovery"
+    base="native_"+profile.lower().replace("/","_")+"_"+intent.value
     original=get_native_recipe(base)
-    if original.intent!="recovery" or original.profile!=profile:
+    if original.intent!=intent.value or original.profile!=profile:
         raise ValueError("no matching original RECOVERY native owner")
-    name=mix_draft_name(identity.battery_id)
+    name=mix_draft_name(identity.battery_id,intent)
     expected={
         "schema":1,"base_recipe_id":base,
         "execution_kind":"native_authority","overrides":{},
@@ -43,18 +43,19 @@ def _original_native_draft(native,identity):
     return name,1,native.load(name,1)
 
 
-async def publish_current_recovery_mix(catalog,battery_id: str
-                                       ) -> ServicePublication:
+async def publish_current_mix(catalog,battery_id: str,
+                              intent: ChargeIntent) -> ServicePublication:
     """Only original default-scope, exact-battery independently reviewed MIX."""
-    if type(battery_id) is not str or not battery_id.strip():
-        return ServicePublication("NO_BATTERY")
+    if (type(battery_id) is not str or not battery_id.strip()
+            or intent not in (ChargeIntent.RECOVERY,ChargeIntent.CONDITIONING)):
+        return ServicePublication("NO_BATTERY_OR_INTENT")
     from battery_registry import latest_service_review
     from runtime.charge.evidence.service_assessment import RecoveryReview,MixObjective
     review=await latest_service_review(
-        battery_id,intent=ChargeIntent.RECOVERY,recipe_scope="default")
+        battery_id,intent=intent,recipe_scope="default")
     if (review is None or review.current is not True
             or review.identity.battery_id!=battery_id
-            or review.intent is not ChargeIntent.RECOVERY
+            or review.intent is not intent
             or review.recipe_scope!="default"
             or review.evidence.dangerous_defect is not False
             or review.evidence.assess(review.identity,review.intent)
@@ -69,8 +70,8 @@ async def publish_current_recovery_mix(catalog,battery_id: str
     lib=ResearchProgramLibrary(
         catalog.library,NativeRecipeDraftLibrary(
             catalog.library.root.parent/"native_recipe_drafts"))
-    draft_name,revision,draft=_original_native_draft(lib.native,review.identity)
-    program_id=mix_program_id(battery_id,review.intent,review.review_id)
+    draft_name,revision,draft=_original_native_draft(lib.native,review.identity,intent)
+    program_id=mix_program_id(battery_id,intent,review.review_id)
     versions=lib.versions(program_id)
     next_revision=versions[-1]+1 if versions else 1
     proposed=source_backed_mix(
@@ -93,4 +94,8 @@ async def publish_current_recovery_mix(catalog,battery_id: str
     return ServicePublication("PUBLISHED",stored["id"],stored["version"])
 
 
-__all__=["publish_current_recovery_mix"]
+async def publish_current_recovery_mix(catalog,battery_id: str) -> ServicePublication:
+    return await publish_current_mix(catalog,battery_id,ChargeIntent.RECOVERY)
+
+
+__all__=["publish_current_mix","publish_current_recovery_mix"]
