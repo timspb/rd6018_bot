@@ -71,18 +71,21 @@ def snapshot_method(stage:Mapping,native_library,*,battery_id:str,
                 raise ValueError("reviewed load function criterion incomplete")
         return {"kind":"function","document":dict(document)}
     if kind=="step":
-        # D34 DESULF references the ORIGINAL audited Step/budget recipe,
-        # not a new high-voltage strategy or Native phase impersonation.
-        if (stage["operation"]!="desulf" or step_library is None
+        # DESULF and independently reviewed R01 CV both use the same
+        # ORIGINAL audited Step/budget owner, never a new command runner.
+        r01=(stage["operation"]=="step"
+             and stage.get("recovery_method")=="R01")
+        if ((stage["operation"]!="desulf" and not r01)
+                or step_library is None
                 or type(document) is not dict
                 or set(document)!={"name","version"}
                 or type(document["name"]) is not str
                 or type(document["version"]) is not int):
-            raise ValueError("DESULF needs exact source Step recipe")
+            raise ValueError("reviewed recovery needs exact source Step recipe")
         recipe=step_library.load(document["name"],document["version"])
         from .recipe_preflight import inspect_recipe
         if not inspect_recipe(recipe).admissible_structure or recipe.draft_only:
-            raise ValueError("DESULF original Step cannot execute")
+            raise ValueError("reviewed recovery Step cannot execute")
         return {"kind":"step","id":recipe.recipe_id,
                 "version":recipe.version,"digest":recipe.digest,
                 "method_reference":stage["method_reference"]}
