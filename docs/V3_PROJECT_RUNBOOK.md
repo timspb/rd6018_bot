@@ -9896,3 +9896,7 @@ Source main 015ce2293; PR231 draft branch work/d34-39-composite-functional-r01-u
 
 ## 2026-12-06 — D34.40 exact D11 post-treatment decision in original D18
 Main D34.39 PR231 merge 26ef39aaa620d72a9d49681de1a251eef4d03d6f CI2638 three Python versions passed. Branch work/d34-40-post-treatment-d11-in-program PR232. Original read-only D11 matched comparison after physical Step R01/R02 or original Native MIX, exact original D18 REST and original wall REST completion timestamp. Adequate→disposition, worse→STOP/OFF, UNKNOWN→no specialty permission, independent insufficient→separately reviewed next method. Original ONE START source/virtual tests pass, no new data/executor/safety mechanism. CI and merge pending, real hardware untouched; Node104/ESP/CASE-002, safety lease900s, BW600 A1–A7 remain unchanged.
+
+
+## 2026-12-06 — D34.41 original R02/MIX→REST→D11 exercised
+Existing execution: ONE START and canonical D18 cursor; R02 original Step budget + physical OFF, MIX original Native/ExecutionPort physical OFF. New positive original-owner virtual end-to-end coverage: test_d34_original_r02_d11_one_start.py, test_d34_original_mix_d11_one_start.py. Both adequate function and independently confirmed worsening behavior; after-REST matched source references mandatory. D34.40 PR232 merge 1e87f5fa and postmerge CI2650 SUCCESS. Branch work/d34-41-r02-mix-d11-one-start. Node104/CASE-002/ESP not touched, safety lease900s unchanged, BW600/XH A1–A7 OPEN. Installed/physical NOT ACCEPTED.
