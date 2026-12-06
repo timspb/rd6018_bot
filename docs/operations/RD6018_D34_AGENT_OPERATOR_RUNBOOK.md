@@ -196,3 +196,12 @@ D18 in-program post-NORMAL function gate blocks ADEQUATE/UNKNOWN recovery fallba
 Operator route: /battery_replace ID_АКБ explicitly registers another physical battery under same card, under original START lock and only when inactive. Old SG/D01/recovery evidence is archived; new physical instance gets new instance_id. Routine card update retains specimen identity. Tests test_d34_battery_physical_replacement.py.
 
 Status PR #231 draft; source/virtual only, CI unverified until final head. Node104, ESP, CASE-002 and lease 900s untouched. BW600/XH A1–A7 OPEN.
+
+
+## D34.40 — D11 outcome while original D18 programme is running (06.12.2026)
+
+The original D18 ANALYSIS stage consumes the *existing* independently reviewed D11 matched-function comparison AFTER the SAME physical intervention and a completed REST, not just at final programme outcome. Original source owners: Step/SQLite budget and physical OFF for R01/R02, Native MIX OFF for MIX, existing D18 cursor and qualified REST Native R18 OFF. Every comparison treatment reference matches the original retired treatment visit; post-treatment measurement timestamp is at or after the REST wall boundary captured by the ORIGINAL charge tick. Never compare monotonic Native time directly to independent measurement wall timestamps. No second database/journal/runner.
+
+GOAL_REACHED: independently adequate function, separately verified no dangerous defect/ordinary charge need, ends specialist treatments and routes to disposition. Reviewed WORSENED: original STOP and safe OFF, no new method automatically. Reviewed INSUFFICIENT with inadequate effect: eligible for ANOTHER independently reviewed method under original admission and budget. UNKNOWN/mismatched/stale/not-reviewed: no proof of recovery or harm and no specialist actuation grant; ordinary charge if independently needed is a separate branch. No chemical recovery or causality asserted from step completion or Ah.
+
+Positive virtual original-owner one START scenarios: tests/test_d34_post_treatment_d11_in_program.py (R01→REST→D11 adequate/worse/UNKNOWN), source-qualified Step/ExecutionPort/SQLite/D18 and same session. Code: application/research_post_treatment_function.py and existing research_program_tick/research_program_schema/research_method_bindings. SOURCE/VIRTUAL ≠ installed/physical acceptance. Node104/ESP/CASE-002 and lease 900s untouched; BW600/XH A1–A7 OPEN.

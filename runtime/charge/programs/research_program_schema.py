@@ -205,6 +205,31 @@ def validate_research_program(document: Mapping[str,Any]) -> dict:
         if not isinstance(profile,dict) or profile.get("kind")!="function":
             continue
         config=profile["document"]
+        if "treatment_stage_id" in config:
+            if (step["operation"]!="analysis"
+                    or set(config)!={"treatment_stage_id","review_scope"}
+                    or not isinstance(config["treatment_stage_id"],str)
+                    or not isinstance(config["review_scope"],str)
+                    or not config["review_scope"].strip()
+                    or index<2):
+                raise ValueError("post-treatment function requires exact independent review")
+            # Deliberately narrow D18 composition: ORIGINAL physical
+            # R01/R02/MIX treatment -> actual REST -> function review. No
+            # bypass via a previous or unrelated method's result.
+            treatment=compiled[index-2]
+            resting=compiled[index-1]
+            from_stage=config["treatment_stage_id"]
+            if (treatment["id"]!=from_stage
+                    or not (treatment["operation"] in ("desulf","mix")
+                            or treatment["operation"]=="step"
+                               and treatment.get("recovery_method")=="R01")
+                    or resting["operation"]!="rest"
+                    or not any(edge["to"]==resting["id"]
+                               for edge in treatment["transitions"])
+                    or not any(edge["to"]==step["id"]
+                               for edge in resting["transitions"])):
+                raise ValueError("post-treatment D11 gate requires original treatment and REST")
+            continue
         if (step["operation"]!="analysis"
                 or not {"charge_stage_id","review_scope"}.issubset(config)
                 or not set(config).issubset(
