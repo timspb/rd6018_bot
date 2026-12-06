@@ -53,8 +53,8 @@ def paired_after_r01(battery_id,treatment,wall_base,*,after_value):
             "reviewed:charge-and-rest-method",25.,True)
     return ReviewedFunctionalComparison(
         measure(11.8,114.,"independent:before-r01-load"),
-        measure(after_value,130.,"independent:after-r01-load"),
-        wall_base+121.,treatment,
+        measure(after_value,130.5,"independent:after-rest-r01-load"),
+        wall_base+122.5,treatment,
         "reviewed:original-R01-matched-function",
         .1,12.,1.)
 
