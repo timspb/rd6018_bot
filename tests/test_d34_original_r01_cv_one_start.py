@@ -163,6 +163,48 @@ class OriginalOneStartR01(IsolatedAsyncioTestCase):
         self.assertEqual(host._v2_trace_session_id,sid)
         self.assertEqual(sum(a[0]=="enable" for a in
                              self.app.execution_port.physical),2)
+        for t in (123.,128.,130.,133.,136.):
+            passive=await self.tick(t,output=False)
+            self.assertNotIn("RESEARCH_STOP",passive.get("log_event",""))
+            if host._research_sequence_cursor.plan.steps[
+                    host._research_sequence_cursor.position].reference==(
+                    "post_desulf_main"):
+                break
+        self.assertEqual(host._research_sequence_cursor.plan.steps[
+            host._research_sequence_cursor.position].reference,
+            "post_desulf_main")
+        second=await self.tick(139.,output=False)
+        self.assertNotIn("RESEARCH_STOP",second.get("log_event",""))
+        self.assertEqual(host._research_native_stage_binding.stage_id,
+                         "post_desulf_main")
+        complete_normal_charge(
+            host,actions={},now=self.wall_base+149.,
+            voltage=14.7,current=.7,temp=25.,ah=.18,
+            reason="post-r01-second-model-normal-completed")
+        await self.app.execution_port.request_verified_off()
+        self.assertTrue(persist_normal_terminal_off_observation(
+            host,witness="execution-port-off:post-r01-recharge",
+            observed_at_s=self.wall_base+150.,session_file=self.session_file))
+        self.assertIn("post_desulf_main -> rest",(
+            await self.tick(152.,output=False)).get("log_event",""))
+        for t in (153.,156.,160.,165.,170.,175.):
+            done=await self.tick(t,output=False)
+            self.assertNotIn("RESEARCH_STOP",done.get("log_event",""))
+            if done.get("log_event")=="RESEARCH_PROGRAM_FINISHED":
+                break
+        self.assertEqual(done.get("log_event"),"RESEARCH_PROGRAM_FINISHED")
+        history=host._research_sequence_cursor.research_stage_history
+        self.assertEqual([x["stage"] for x in history],[
+            "diagnose","native_main","before_desulf_review",
+            "reviewed_r01","post_desulf_rest","post_desulf_analysis",
+            "post_desulf_main","rest","disposition"])
+        outcome=history[-1]["observed"]["service_disposition"]
+        self.assertEqual(outcome["original_verified_treatment_visits"],1)
+        self.assertFalse(outcome["chemical_restoration_proven"])
+        self.assertFalse(outcome["may_start_next_charge"])
+        self.assertEqual(host._v2_trace_session_id,sid)
+        self.assertEqual(sum(a[0]=="enable" for a in
+                             self.app.execution_port.physical),3)
 
 
 if __name__=="__main__":
