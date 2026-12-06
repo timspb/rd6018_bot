@@ -43,6 +43,13 @@ def snapshot_method(stage:Mapping,native_library,*,battery_id:str,
         # An ANALYSIS stage only selects a read-only existing post-NORMAL
         # registry review. It does not own power, review writing or a new
         # chemistry threshold. Exact scope and source Native are published.
+        if (stage["operation"]=="analysis"
+                and type(document) is dict
+                and set(document)=={"treatment_stage_id","review_scope"}
+                and all(type(document[k]) is str and document[k].strip()
+                        and len(document[k])<=128
+                        for k in ("treatment_stage_id","review_scope"))):
+            return {"kind":"function","document":dict(document)}
         if (stage["operation"]!="analysis"
                 or type(document) is not dict
                 or not {"charge_stage_id","review_scope"}.issubset(document)
