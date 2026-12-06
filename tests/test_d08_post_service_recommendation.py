@@ -27,6 +27,10 @@ class PostServicePureTests(unittest.TestCase):
             (evidence(), ServiceNextAction.ASSESS_OPERATIONAL_FITNESS),
             (evidence(pre=20.,post=30.,gain=3.,goal=60.),
              ServiceNextAction.REVIEW_OTHER_METHOD),
+            # Function already sufficient despite a small non-meaningful gain:
+            # finish recovery rather than proposing more treatments.
+            (evidence(pre=45.,post=46.,error=1.,gain=5.,goal=44.),
+             ServiceNextAction.ASSESS_OPERATIONAL_FITNESS),
             (evidence(post=35.),ServiceNextAction.STOP_METHOD_AND_REVIEW),
             (evidence(post=41.,gain=4.,goal=50.),
              ServiceNextAction.REVIEW_UNPRODUCTIVE_METHOD),

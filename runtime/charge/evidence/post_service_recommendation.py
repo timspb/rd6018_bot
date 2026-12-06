@@ -56,12 +56,16 @@ def recommend_after_service(result: FunctionalComparisonAssessment) -> PostServi
     if effect is UsefulEffect.WORSENED:
         action=ServiceNextAction.STOP_METHOD_AND_REVIEW
         reason="matched_function_worsened_stop_this_treatment"
+    elif function is FunctionalAssessment.ADEQUATE:
+        # Operational sufficiency is the service objective. A marginal
+        # incremental gain must not trigger another recovery treatment when
+        # an independent matched protocol already proves adequate function.
+        # Ordinary charge need and dangerous defects remain separate owners.
+        action=ServiceNextAction.ASSESS_OPERATIONAL_FITNESS
+        reason="independent_function_adequate_confirm_safety_and_application"
     elif effect is UsefulEffect.INSUFFICIENT:
         action=ServiceNextAction.REVIEW_UNPRODUCTIVE_METHOD
         reason="gain_below_reviewed_meaningful_threshold"
-    elif function is FunctionalAssessment.ADEQUATE:
-        action=ServiceNextAction.ASSESS_OPERATIONAL_FITNESS
-        reason="independent_function_adequate_confirm_safety_and_application"
     elif function is FunctionalAssessment.INSUFFICIENT:
         action=ServiceNextAction.REVIEW_OTHER_METHOD
         reason="functional_target_not_reached_no_auto_escalation"

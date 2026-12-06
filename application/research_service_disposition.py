@@ -129,6 +129,14 @@ def disposition_from_original_history(*,program,cursor,off_proven,
     elif can_return and route not in ("STOP_METHOD_AND_REVIEW",):
         route="USE_FOR_REVIEWED_FUNCTION"
         reason="independent_function_adequate_and_charge_need_absent"
+    elif (functional_state=="ADEQUATE"
+          and route=="REVIEW_UNPRODUCTIVE_METHOD"):
+        # A small capacity increment is not a reason to repeat recovery
+        # after independent operational sufficiency has been established.
+        # Without separately established charge need/defect status, this
+        # remains a review, NOT a return-to-use or a new START permission.
+        route="ASSESS_OPERATIONAL_FUNCTION"
+        reason="independent_function_adequate_check_charge_and_safety_separately"
     return {
         "schema":1,
         "type":"D11_PROGRAM_SERVICE_DISPOSITION",

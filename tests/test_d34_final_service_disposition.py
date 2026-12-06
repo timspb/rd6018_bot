@@ -186,6 +186,55 @@ class D11DecisionPolicy(TestCase):
         self.assertFalse(result["chemical_restoration_proven"])
         self.assertFalse(result["may_start_next_charge"])
 
+    def test_adequate_function_prevents_unproductive_recovery_loop(self):
+        program,cursor=self.make_original_cursor(
+            "OBSERVED_CHANGE_WITHIN_REVIEWED_EQUIVALENCE_BAND")
+        # A reviewed capacity effect can be small while battery function
+        # is independently sufficient. The need for an ordinary charge and
+        # dangerous-defect check remains unresolved, so do not claim USE.
+        # Extend the immutable original D18 plan and its history together:
+        # an ad-hoc event cannot be appended to an already pinned cursor.
+        from runtime.discharge.sequence import SequenceStep,SequenceStepKind
+        from runtime.charge.programs.research_program_schema import (
+            validate_research_program)
+        import json
+        program["stages"][0]["transitions"]=[{"to":"special"}]
+        program["stages"].insert(1,{
+            "id":"special","operation":"desulf",
+            "method_reference":"independent:reviewed-step",
+            "limits":{"max_s":10.},"max_visits":1,
+            "transitions":[{"to":"assess"}]})
+        program["limits"]["max_transitions"]=4
+        program=validate_research_program(program)
+        plan=replace(
+            cursor.plan,
+            steps=(cursor.plan.steps[0],
+                   SequenceStep(SequenceStepKind.TREATMENT_EXECUTION,"special"),
+                   *cursor.plan.steps[1:]),
+            research_document_json=json.dumps(program,sort_keys=True))
+        event={"stage":"special","visit":1,"outcome":"COMPLETED",
+               "verified_off_reference":"execution-port-off:step",
+               "observed":{"model_desulf":{"budget_retirement_reference":"budget:step"}}}
+        cursor=replace(
+            cursor,plan=plan,position=3,
+            completed=("diagnose","special","assess"),
+            research_stage_history=(
+                cursor.research_stage_history[0],event,
+                cursor.research_stage_history[1]))
+        outcome=disposition_from_original_history(
+            program=program,cursor=cursor,off_proven=True,
+            independent_function={
+                "status":"ADEQUATE",
+                "function_reference":"independent:matched-post-service",
+                "independent_no_charge_need":False,
+                "independent_defect_absence":False,
+            })
+        self.assertEqual(outcome["recommended_next_action"],
+                         "ASSESS_OPERATIONAL_FUNCTION")
+        self.assertFalse(outcome["operational_function_supported"])
+        self.assertFalse(outcome["battery_return_to_service_proven"])
+        self.assertFalse(outcome["may_start_next_charge"])
+
     def test_independently_reviewed_decline_stops_method(self):
         program,cursor=self.make_original_cursor(
             "OBSERVED_LOSS_EXCEEDS_REVIEWED_BAND")
