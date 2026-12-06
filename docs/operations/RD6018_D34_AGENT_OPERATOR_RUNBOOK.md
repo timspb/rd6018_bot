@@ -172,3 +172,10 @@ The current D18 and physical START owners remain unchanged.
 **No physical deployment**: CASE-002 and its independent temperature guard,
 node104/ESP, 900 s lease and BW600 acceptance are untouched. Draft PR #229
 is NOT main; required CI and application regression remain open until verified.
+
+
+## D34.38 — критерий завершения восстановления (06.12.2026)
+
+Научное основание: E:/CODEX/Pb-Research/PRACTICAL_SERVICE_DECISIONS.md (D14 K04, D18 S03) и PRACTICAL_OUTCOME_ASSESSMENT.md. Основная цель — достаточная функция для назначения АКБ, не максимальный прирост Q или количество циклов. При сопоставимом независимом результате ADEQUATE малый прирост сам по себе **не** основание для следующего RECOVERY. Подтверждённое ухудшение сохраняет STOP_METHOD_AND_REVIEW, опасный дефект — STOP_SAFETY. Если необходимость обычного заряда или отсутствие опасного дефекта не подтверждены, это отдельные нерешённые вопросы: итоговая disposition не объявляет АКБ готовой к эксплуатации и не выдаёт START.
+
+Используются два существующих read-only владельца: runtime/charge/evidence/post_service_recommendation.py (D11) и application/research_service_disposition.py (D18). Нового scheduler/engine/БД нет. Положительные тесты: tests/test_d08_post_service_recommendation.py и tests/test_d34_final_service_disposition.py. Source-only PR #230; реальный Node104/ESP/CASE-002, safety lease 900s и BW600 A1–A7 не изменялись. Полная CI-приёмка и физическая установка оцениваются отдельно.
