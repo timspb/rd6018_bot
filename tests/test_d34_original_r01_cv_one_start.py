@@ -105,6 +105,54 @@ class OriginalOneStartR01(original.IndependentNormalDesulfNormal):
     async def tick(self,*args,**kwargs):
         return await original.IndependentNormalDesulfNormal.tick(self,*args,**kwargs)
 
+    async def test_adequate_post_normal_function_skips_r01_without_second_on(self):
+        admitted=await start_profile_transactional_result(
+            self.app,FakeMessage(),self.pending)
+        self.assertTrue(admitted.started,admitted)
+        host=self.app.charge_controller
+        sid=host._v2_trace_session_id
+        host._research_started_monotonic=100.
+        host._research_stage_started_monotonic=100.
+        await self.tick(100.,output=False)
+        await self.tick(101.,output=False)
+        complete_normal_charge(
+            host,actions={},now=self.wall_base+110.,
+            voltage=14.7,current=.7,temp=25.,ah=.08,
+            reason="reviewed-normal-complete-no-R01-need")
+        await self.app.execution_port.request_verified_off()
+        self.assertTrue(persist_normal_terminal_off_observation(
+            host,witness="execution-port-off:r01-unneeded",
+            observed_at_s=self.wall_base+112.,session_file=self.session_file))
+        self.assertIn("before_desulf_review",(
+            await self.tick(113.,output=False)).get("log_event",""))
+        await self.tick(114.,output=False)
+        await record_service_review(
+            "efb-70",intent=ChargeIntent.DIAGNOSTIC,
+            recipe_scope="function:after_model_normal",
+            reviewed_at=self.wall_base+115.,
+            evidence=ServiceReviewEvidence(
+                function=FunctionalAssessment.ADEQUATE,
+                history_kind="unknown",dangerous_defect=False,
+                function_reference="independent:application-tested-adequate",
+                defect_reference="independent:physical-inspection",
+                ordinary_charge_needed=False,
+                charge_need_reference="independent:full-charge-clear"))
+        route=await self.tick(116.,output=False)
+        self.assertIn("before_desulf_review -> disposition",
+                      route.get("log_event",""))
+        completed=await self.tick(117.,output=False)
+        self.assertIn("RESEARCH_PROGRAM_FINISHED",
+                      completed.get("log_event",""))
+        self.assertEqual(host._v2_trace_session_id,sid)
+        self.assertEqual([x["stage"] for x in
+                          host._research_sequence_cursor.research_stage_history],
+                         ["diagnose","native_main","before_desulf_review",
+                          "disposition"])
+        self.assertEqual(sum(a[0]=="enable" for a in
+                             self.app.execution_port.physical),1)
+        self.assertIsNone(host._research_r01_completed
+                          if hasattr(host,"_research_r01_completed") else None)
+
     async def test_real_original_one_start_normal_r01_rest_and_review(self):
         result=await start_profile_transactional_result(
             self.app,FakeMessage(),self.pending)
