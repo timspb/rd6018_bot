@@ -257,6 +257,16 @@ class OriginalOneStartR01(original.IndependentNormalDesulfNormal):
         self.assertEqual(host._v2_trace_session_id,sid)
         self.assertEqual(sum(a[0]=="enable" for a in
                              self.app.execution_port.physical),3)
+        from runtime.charge.persistence import read_canonical_session
+        from application.research_program_read_model import (
+            original_research_status,
+        )
+        saved=read_canonical_session(self.session_file)
+        status=original_research_status(
+            saved,session_id=sid,battery_id="efb-70")
+        self.assertIsNotNone(status)
+        self.assertEqual(
+            [x[0] for x in status.completed_physical_treatments],["R01"])
 
 
 if __name__=="__main__":
