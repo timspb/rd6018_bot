@@ -7,7 +7,7 @@ Initial worktree: clean.
 
 ## Result
 
-**No current D145/D144/D149 software callback ABI defect found. No production source changes.** The exact offline fixtures passed. D145’s existing entrypoint is still pinned to the historical D146 source/profile and cannot admit this candidate; do not repin it in this audit. Candidate readiness and the safe source-freeze/profile/read-only-proof handoff are in [`docs/acceptance/B1028_D145_OBSERVER_ABI_READINESS.md`](docs/acceptance/B1028_D145_OBSERVER_ABI_READINESS.md).
+**No current D145/D144/D149 software callback ABI defect found. No production source changes.** The exact offline fixtures passed. D145’s existing entrypoint is still pinned to the historical D146 source/profile and cannot admit this candidate; do not repin it in this audit. Candidate readiness and the safe source-freeze/profile/read-only-proof handoff are in [`docs/acceptance/B1028_D145_OBSERVER_ABI_READINESS.md`](../B1028_D145_OBSERVER_ABI_READINESS.md).
 
 The current callback contracts are internally compatible:
 

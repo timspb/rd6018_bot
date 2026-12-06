@@ -28,7 +28,7 @@ This sequence adds no authorization system, digest-pinned acceptance gate, signa
 
 ## Scope comparison
 
-Against historical D146 source `d351c208cbf8666f881a4660df6a0b211170e857`, the requested source HEAD differs by 1,008 files (113,355 insertions, 15,797 deletions) across the accumulated modularization branch. D145/D149-specific additions are `tools/d144_owner_binding.py`, `tools/d144_state_preserving_transition.py`, `tools/d149_observer_router.py`, and `tools/node104_d145_entrypoint.py`; D090 release/transaction modules are modified. See `B1028_REPORT.md` for the complete focused file list and test evidence.
+Against historical D146 source `d351c208cbf8666f881a4660df6a0b211170e857`, the requested source HEAD differs by 1,008 files (113,355 insertions, 15,797 deletions) across the accumulated modularization branch. D145/D149-specific additions are `tools/d144_owner_binding.py`, `tools/d144_state_preserving_transition.py`, `tools/d149_observer_router.py`, and `tools/node104_d145_entrypoint.py`; D090 release/transaction modules are modified. See `docs/acceptance/reports/B1028_REPORT.md` for the complete focused file list and test evidence.
 
 ## Status
 

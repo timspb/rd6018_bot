@@ -36,4 +36,4 @@ untouched.
   runbook/checkpoint/master/handoff files were edited.
 
 Detailed call graph and minimal future prerequisite: see
-[`docs/acceptance/B1029_NATIVE_WRITE_CAUSALITY.md`](docs/acceptance/B1029_NATIVE_WRITE_CAUSALITY.md).
+[`docs/acceptance/B1029_NATIVE_WRITE_CAUSALITY.md`](../B1029_NATIVE_WRITE_CAUSALITY.md).

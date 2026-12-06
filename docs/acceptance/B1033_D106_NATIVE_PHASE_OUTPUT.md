@@ -37,4 +37,4 @@ P0–P9 remains 98/103, with three P3 physical checks and two P8 release/physica
 - `tools/node104_native_phase_capture.py` (adds actual object identity to projected phase records)
 - `tests/test_b1033_d106_native_phase_observation.py`
 - `docs/acceptance/B1033_D106_NATIVE_PHASE_OUTPUT.md`
-- `B1033_REPORT.md`
+- `docs/acceptance/reports/B1033_REPORT.md`

@@ -74,8 +74,8 @@ Validation completed:
 - Final worktree contains only the three unique B1023 report/readiness/skeleton
   files; no tracked source or shared checkpoint/master/handoff/runbook changed.
 
-See [`docs/acceptance/B1023_SOURCE_PAIR_READINESS.md`](docs/acceptance/B1023_SOURCE_PAIR_READINESS.md)
-and [`docs/acceptance/B1023_SOURCE_PAIR_PROFILE_SKELETON.json`](docs/acceptance/B1023_SOURCE_PAIR_PROFILE_SKELETON.json).
+See [`docs/acceptance/B1023_SOURCE_PAIR_READINESS.md`](../B1023_SOURCE_PAIR_READINESS.md)
+and [`docs/acceptance/B1023_SOURCE_PAIR_PROFILE_SKELETON.json`](../B1023_SOURCE_PAIR_PROFILE_SKELETON.json).
 
 
 
