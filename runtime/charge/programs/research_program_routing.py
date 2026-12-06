@@ -99,6 +99,25 @@ def route_reviewed_stage(program: Mapping[str,Any], *,
                                      tuple(records))
         return RouteDecision("FINISHED",None,"all_reviewed_stages_complete",
                              tuple(records))
+    # A post-model independent function result is authoritative INSIDE
+    # the original D18 programme, not only in the Telegram read model.
+    # An unreviewed/UNKNOWN result (COMPLETED) or adequate function
+    # (GOAL_REACHED) cannot silently fall through a generic edge into
+    # a specialist treatment. A confirmed insufficiency (NO_EFFECT)
+    # still requires the original independently reviewed method admission.
+    if current.get("method_profile",{}).get("kind")=="function":
+        candidate=stages[target]
+        recovery=(candidate["operation"] in ("step","desulf","mix")
+                  or (candidate["operation"]=="native" and
+                      any(stages[edge["to"]]["operation"]=="mix"
+                          for edge in candidate["transitions"])))
+        if recovery and outcome!="NO_EFFECT":
+            return RouteDecision(
+                "STOP_AND_REVIEW",None,
+                "post_normal_function_does_not_authorize_recovery"
+                if outcome=="COMPLETED"
+                else "adequate_function_no_further_recovery",
+                tuple(records))
     if sum(visits.values())>=canonical["limits"]["max_transitions"]:
         return RouteDecision("LIMIT_STOP",None,"program_transition_budget_exhausted",
                              tuple(records))
