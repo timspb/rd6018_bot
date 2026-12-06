@@ -1193,6 +1193,12 @@ async def run_existing_research_tick(
             "last_qualified_measurement":(
                 manual_sample if manual_sample is not None else
                 qualified if qualified is not None else None),
+            # Preserve the ORIGINAL tick's wall timestamp at the completed
+            # REST boundary. Native source timestamps are monotonic and must
+            # never be compared directly to independently reviewed wall
+            # timestamps of functional measurement.
+            "rest_completed_at_wall_s":(
+                wall if operation=="rest" and completed else None),
             # For a manual SG source, the original D18 event primarily
             # records operator evidence. Also preserve its independently
             # qualified same-visit Native R18 OFF, already observed by this
