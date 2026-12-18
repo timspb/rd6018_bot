@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from runtime.discharge.bw600_capability import BW600Assembly
 from integrations.bw600_cc.native_managed_dispatch import (
     ManagedCCReadback, ManagedCCSettings, ExistingOwnerManagedCCDispatch,
 )
@@ -37,7 +38,7 @@ def make(*, scope=Scope.PACK, current=3.6, cutoff=None, max_seconds=72000,
         p = resolve_cc(source, CCSelection(
             scope, ProfileKind.CUSTOM, current, cutoff,
         ))
-    settings=ManagedCCSettings(p, max_seconds)
+    settings=ManagedCCSettings(p, max_seconds, BW600Assembly(1, 'verified:synthetic:Host0'))
     port=SimpleNamespace(_guard_owner_lock=ExistingLock())
     owner=SimpleNamespace(port=port, physical_acceptance_proven=accepted)
     client=SimpleNamespace(execute_service=AsyncMock())
@@ -260,7 +261,7 @@ def test_full_c20_0_18_candidate_end_to_end_original_d18_control_route():
         device_reference=cycle.device_reference,
         native_generation=cycle.ownership.binding.native_generation,
         accepted_owner=owner,port=port,
-        settings=ManagedCCSettings(profile,72000),
+        settings=ManagedCCSettings(profile,72000,BW600Assembly(1,'verified:synthetic:Host0')),
     )
     adapter.supply_original_readback(readback())
     args=kwargs()
@@ -283,3 +284,43 @@ def test_full_c20_0_18_candidate_end_to_end_original_d18_control_route():
     assert client.execute_service.call_args.args[0].name=="stop_cc_managed"
     assert client.execute_service.await_count==2
     assert port._guard_owner_lock.calls==2
+
+
+
+@pytest.mark.parametrize("modules,amps,voltage,allowed", [
+    (1, 30, 2.60, True),     # 30 A / 78 W: host is NOT a 5 A discharger
+    (1, 11, 12.8, True),     # 140.8 W fits 150 W single host
+    (1, 12, 12.8, False),    # 153.6 W exceeds real 150 W host
+    (1, 31, 2.60, False),    # physically specified single-host 30 A
+    (4, 40, 12.8, True),     # 512 W fits 4 power boards
+    (4, 50, 12.0, True),     # rated upper boundary; wiring proof separately
+    (4, 50, 12.8, False),    # 640 W exceeds real 600 W assembly
+])
+def test_physically_derived_power_envelope_not_fabricated_5A_60W(
+    modules, amps, voltage, allowed,
+):
+    assembly=BW600Assembly(modules, f"physical:reviewed:module-count-{modules}")
+    assert assembly.admits_requested_electrical_envelope(
+        current_a=amps, voltage_v=voltage,
+    ) is allowed
+
+
+def test_host0_full_30_amp_cell_profile_is_representable_in_native_mcu_units():
+    source=BatteryCCSource("battery_72", 72, 6, 12, "model:C20")
+    selection=CCSelection(Scope.CELL,ProfileKind.CUSTOM,30.0,1.75)
+    resolved=resolve_cc(source,selection)
+    settings=ManagedCCSettings(
+        resolved,72000,BW600Assembly(1,"physical:host-150W"),
+    )
+    assert settings.service_params() == dict(
+        centiamp=3000,cutoff_centivolt=175,max_seconds=72000,scope=1,
+    )
+
+
+def test_power_assembly_count_and_evidence_cannot_be_guessed_from_bw600_name():
+    with pytest.raises(ValueError):
+        BW600Assembly(4,"provisional:150W")
+    with pytest.raises(ValueError):
+        BW600Assembly(0,"physical:invalid")
+    with pytest.raises(ValueError):
+        BW600Assembly(5,"physical:invalid")

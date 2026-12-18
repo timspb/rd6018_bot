@@ -18,6 +18,7 @@ from typing import Any, Sequence
 
 from runtime.discharge.cc_operation_ownership import LoadOwnership
 from runtime.discharge.cc_profiles import ResolvedCC, Scope
+from runtime.discharge.bw600_capability import BW600Assembly
 from runtime.discharge.cdc_interlock import Request
 
 
@@ -46,13 +47,16 @@ class ManagedCCReadback:
 class ManagedCCSettings:
     profile: ResolvedCC
     max_seconds: int
+    assembly: BW600Assembly
 
     def service_params(self) -> dict[str, int]:
         p=self.profile
         if not isinstance(p, ResolvedCC):
             raise TypeError("resolved_CC_profile_required")
-        if type(self.max_seconds) is not int or not 10 <= self.max_seconds <= 86400:
-            raise ValueError("firmware_candidate_duration_unsupported")
+        if type(self.max_seconds) is not int or not 1 <= self.max_seconds <= 4_294_967:
+            raise ValueError("MCU_monotonic_millisecond_duration_overflow")
+        if not isinstance(self.assembly, BW600Assembly):
+            raise TypeError("independently_reviewed_physical_assembly_required")
         if p.scope not in (Scope.PACK, Scope.CELL):
             raise ValueError("known_discharge_scope_required")
         current_raw=round(p.current_a * 100)
@@ -60,16 +64,11 @@ class ManagedCCSettings:
         if (abs(current_raw / 100 - p.current_a) > 1e-6
                 or abs(cutoff_raw / 100 - p.cutoff_v) > 1e-6):
             raise ValueError("setpoint_not_representable_in_MCU_units")
-        if not 10 <= current_raw <= 500:
-            raise ValueError("CC_source_candidate_current_out_of_range")
-        if p.scope is Scope.PACK:
-            if not 900 <= cutoff_raw <= 1200:
-                raise ValueError("CC_PACK_cutoff_out_of_range")
-            scope = 0
-        else:
-            if not 150 <= cutoff_raw <= 220:
-                raise ValueError("CC_CELL_cutoff_out_of_range")
-            scope = 1
+        if not 2 <= current_raw <= self.assembly.maximum_current_a * 100:
+            raise ValueError("CC_current_exceeds_real_power_assembly_rating")
+        if not 100 <= cutoff_raw < 20000:
+            raise ValueError("MCU_supported_voltage_cutoff_1_to_200V")
+        scope = 0 if p.scope is Scope.PACK else 1
         return dict(centiamp=current_raw, cutoff_centivolt=cutoff_raw,
                     max_seconds=self.max_seconds, scope=scope)
 
@@ -99,6 +98,7 @@ class ExistingOwnerManagedCCDispatch:
         if not isinstance(settings, ManagedCCSettings):
             raise TypeError("reviewed_CC_settings_required")
         self._params=settings.service_params()
+        self._assembly=settings.assembly
         self._owner=accepted_owner
         self._port=port
         self._client=client
@@ -146,11 +146,11 @@ class ExistingOwnerManagedCCDispatch:
             return False
         voltage=f.source_voltage_v
         cut=p["cutoff_centivolt"]/100
-        if p["scope"]==0:
-            acceptable=(12.2<=voltage<=15.5 and voltage>=cut+0.2)
-        else:
-            acceptable=(1.8<=voltage<=3.0 and voltage>=cut+0.1)
-        return acceptable and voltage*(p["centiamp"]/100)<=60.0
+        return (voltage > cut and
+                self._assembly.admits_requested_electrical_envelope(
+                    current_a=p["centiamp"]/100,
+                    voltage_v=voltage,
+                ))
 
     async def dispatch(self, request: Request) -> None:
         """Only BW requests from the original guarded paired owner."""
