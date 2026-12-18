@@ -30,3 +30,11 @@ Next: remove assumptions from registry by adding reviewed C20/series_cells/nomin
 - `runtime/discharge/cc_custom_input.py`: pure PACK/CELL custom CC parser + immutable draft; finite time/Ah/Wh budgets required.
 - `runtime/ui/telegram/discharge_cc_custom.py`: `/bwcc_set PACK|CELL I Ucut minutes Ah Wh` command, read-only.
 - `runtime/ui/telegram/discharge_cc_wizard.py`: expiring five-value conversational form on the **existing sole text ingress**, behind the opt-in module. No parallel catch-all; charge capacity and OFF retain priority. Forms are in-memory only, reset on restart or battery change, and never represent admission to hardware START.
+
+## M1.3 — D18 callback-to-owner bridge (source-only)
+
+- `application/bw600_native_cc_bridge.py` accepts **already delivered** original Native Live/Settings callbacks into one `NativeFrameStream` and delegates complete pairs to the **existing** `application.bw600_existing_discharge_tick.advance_existing_bw600_discharge` D18 reducer. No second active CC session or START authority.
+- Partial callbacks are not a synthetic zero-current sample. The original owner calls `expire_unobserved()` at its qualified deadline: sticky DATA_INVALID -> original-owner STOP request. Malformed Native frame/epoch mismatch also fail-closed. An operator cancellation requests STOP immediately, even before the settings frame arrives.
+- Physical stopping delegates only to `application.research_discharge_handoff.stop_original_paired_owner`. This is a request to the already-existing owner, not a local GPIO/DP104 writer or proof of independent OFF.
+- `runtime/discharge/cc_d18_journal.py` formats the **authoritative D18** tick into the existing `JournalRecorder`; `cc_session.py` remains an **offline policy/integration test helper** and is **not** to be activated as another production execution engine. No new persistence.
+- Historical real MCU original-frame fixtures were recorded with BW physically OFF. Their successful replay tests source parsing, not CC current polarity, metrology, physical OFF or A1–A7 acceptance.
