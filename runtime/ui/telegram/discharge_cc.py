@@ -53,9 +53,13 @@ def _preview(record: Any, scope: Scope, kind: ProfileKind) -> str:
     name = escape(str(identity.battery_id))
     header = f"<b>🔻 Разряд: {name}</b>\nОбъект: {'одна банка' if scope is Scope.CELL else 'АКБ'}."
     if kind is ProfileKind.CUSTOM:
+        scope_label = "CELL" if scope is Scope.CELL else "PACK"
+        cutoff_example = "1,75" if scope is Scope.CELL else "10,5"
         return (header + "\nПроизвольный CC: ток, Ucut, время и лимиты "
-                "задаются оператором.\n⚠️ Ввод параметров и физический START "
-                "пока не активированы; требуется M1/M2.")
+                "задаются оператором.\nВведите команду, например: "
+                f"<code>/bwcc_set {scope_label} 3,6 {cutoff_example} "
+                "120 10 150</code>\n"
+                "Это расчётный план, физический START пока не подключён.")
     # Registry currently has capacity but not an explicit N/C20/nominal-V
     # authority. This is a clearly marked 12V/6-cell *calculation preview*.
     source = BatteryCCSource(
@@ -124,7 +128,15 @@ def install_discharge_cc_preview(app: Any) -> None:
             scope_s, kind_s = (call.data or "")[len(MODE_PREFIX):].split(":")
             scope, kind = Scope(scope_s), ProfileKind(kind_s)
             record = selected_battery_for_user(call.from_user.id)
-            view = _preview(record, scope, kind)
+            if record is not None and kind is ProfileKind.CUSTOM:
+                wizard = getattr(app, "_bw600_cc_wizard", None)
+                if wizard is not None:
+                    view = wizard.begin(call.from_user.id,
+                                        record.identity.battery_id, scope)
+                else:
+                    view = _preview(record, scope, kind)
+            else:
+                view = _preview(record, scope, kind)
         except (ValueError, KeyError, TypeError, AttributeError):
             await call.answer("Параметры АКБ требуют уточнения", show_alert=True)
             return

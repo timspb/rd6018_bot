@@ -1179,6 +1179,7 @@ text_message_handler = install_text_message_handler(
     get_capacity_handler=lambda: globals()["handle_ah_input"],
     get_dialog_handler=lambda: globals()["handle_dialog_mode"],
     parse_mode=ParseMode.HTML,
+    get_optional_text_handler=lambda: globals().get("_optional_text_handler"),
 )
 
 

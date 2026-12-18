@@ -24,3 +24,9 @@ Live CC requires a separately accepted BW600 Native provider, readback, qualifie
 `python -m pytest tests/test_bw600_cc_mvp_profiles.py tests/test_bw600_cc_modularity.py -q`
 
 Next: remove assumptions from registry by adding reviewed C20/series_cells/nominal voltage metadata via existing owner; connect physical BW provider only after acceptance, wire existing D18 session owner and shared recorder. No new monolithic BOT.
+
+## M1 custom-input increment
+
+- `runtime/discharge/cc_custom_input.py`: pure PACK/CELL custom CC parser + immutable draft; finite time/Ah/Wh budgets required.
+- `runtime/ui/telegram/discharge_cc_custom.py`: `/bwcc_set PACK|CELL I Ucut minutes Ah Wh` command, read-only.
+- `runtime/ui/telegram/discharge_cc_wizard.py`: expiring five-value conversational form on the **existing sole text ingress**, behind the opt-in module. No parallel catch-all; charge capacity and OFF retain priority. Forms are in-memory only, reset on restart or battery change, and never represent admission to hardware START.
