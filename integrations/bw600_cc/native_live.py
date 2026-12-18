@@ -46,7 +46,7 @@ class BW600Live:
             f"Ток: {fmt(self.current_a, 'А')}\n"
             f"Мощность: {fmt(self.power_w, 'Вт')}\n"
             f"Счётчик: {fmt(self.counter_ah, 'А·ч')} / {fmt(self.counter_wh, 'Вт·ч')}\n"
-            f"Отсечка: {fmt(self.cutoff_v, 'В')}\n"
+            f"Последняя уставка отсечки MCU (не измерение): {fmt(self.cutoff_v, 'В')}\n"
             f"Возраст показаний MCU: {fmt(self.age_s, 'с')}\n"
             + ("⚠️ Нет свежих отчётов MCU: напряжение, ток, мощность и RUN скрыты.\n"
                if self.stale else "")
