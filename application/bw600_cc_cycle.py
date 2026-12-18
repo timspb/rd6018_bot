@@ -126,6 +126,38 @@ class BW600ManagedCCCycle:
             self.stage = CycleStage.MONITORING
         return result
 
+    def accept_original_tick(self, tick: Any) -> None:
+        """Accept a tick ALREADY computed by the sole existing D18 reducer.
+
+        This is the positive route for a pre-qualified hardware observation
+        from the existing owner, without parsing Native bytes a second time.
+        An unrelated attempt or a regression in the original sequence is
+        rejected; the cycle does not award Ah independently.
+        """
+        from runtime.discharge.offline_monitor import DischargeTick
+        if self.stage not in (CycleStage.START_REQUESTED, CycleStage.MONITORING):
+            raise ValueError("original_D18_cycle_not_actively_awaiting_tick")
+        if not isinstance(tick, DischargeTick):
+            raise TypeError("existing_D18_tick_required")
+        earlier = self.attempt
+        current = tick.attempt
+        if (current.session_id != earlier.session_id
+                or current.program != earlier.program
+                or current.start_monotonic_s != earlier.start_monotonic_s
+                or current.sample_count < earlier.sample_count
+                or current.observed_ah < earlier.observed_ah
+                or current.observed_wh < earlier.observed_wh
+                or (earlier.last_sample is not None
+                    and current.last_sample is not None
+                    and current.last_sample.monotonic_s <= earlier.last_sample.monotonic_s)):
+            raise ValueError("foreign_or_replayed_D18_tick")
+        self.attempt = current
+        self.observer.attempt = current
+        if tick.decision.request_off:
+            self.stage = CycleStage.STOP_REQUESTED
+        elif current.last_sample is not None:
+            self.stage = CycleStage.MONITORING
+
     def expire(self) -> NativeCCStep:
         if self.stage is CycleStage.FINALIZED:
             raise RuntimeError("D18_cycle_already_finalized")

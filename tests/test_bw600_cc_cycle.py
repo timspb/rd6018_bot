@@ -144,3 +144,143 @@ def test_native_callbacks_not_credited_as_Q_without_D18_physical_witness():
     assert cycle.stage is CycleStage.STOP_REQUESTED
     assert cycle.attempt.observed_ah == 0
     assert result.request_off
+
+
+
+def test_full_synthetic_D18_CC_path_closes_only_on_independent_original_terminal():
+    """Positive START -> three qualified CC samples -> endpoint -> OFF terminal.
+
+    Synthetic rig and physical witness, no actual BW600 hardware command.
+    """
+    from dataclasses import replace
+    from application.bw600_existing_discharge_tick import (
+        advance_existing_bw600_discharge,
+    )
+    from application.research_discharge_handoff import D18PairedTerminal
+    from runtime.discharge.bw600_candidate_reader import (
+        BW600CandidateReader, CandidateTransport,
+    )
+    from tests.test_d19_bw600_observer_and_interlock import witness
+    from tests.test_d32_bw600_existing_discharge_tick import (
+        OriginalDischargeFromWireTests,
+    )
+    cycle, port, owner = make_cycle()
+    on = asyncio.run(cycle.advance_start(**kwargs()))
+    assert on.request is Request.BW_ON
+    reader = BW600CandidateReader(CandidateTransport.WIFI, "synthetic:fx001")
+    source = OriginalDischargeFromWireTests()
+    previous = None
+    for sequence, (when, voltage) in enumerate((
+        (0.0, 12.6), (10.0, 12.0), (20.0, 10.8),
+    )):
+        external = replace(
+            witness(time_s=when, seq=sequence),
+            independent_kelvin_v=voltage,
+            actual_adc_conversion_reference=f"synthetic:adc:{sequence}",
+        )
+        tick = advance_existing_bw600_discharge(
+            cycle.attempt,
+            reader=reader,
+            wire_live=source._wire(CandidateTransport.WIFI, voltage),
+            wire_settings=source._settings(CandidateTransport.WIFI),
+            physical=external, previous_physical=previous,
+        )
+        cycle.accept_original_tick(tick)
+        previous = external
+
+    assert cycle.stage is CycleStage.STOP_REQUESTED
+    assert cycle.attempt.sample_count == 3
+    assert cycle.attempt.observed_ah > 0
+    assert cycle.attempt.observed_wh > 0
+    assert tick.decision.request_off
+
+    stop = kwargs(bw=OutputState.ON)
+    stop.pop("before_bw_on")
+    action = asyncio.run(cycle.advance_stop(**stop))
+    assert action.request is Request.BW_OFF
+    assert not action.off_proven
+
+    owner.physical_acceptance_proven = True  # synthetic acceptance only
+    terminal = D18PairedTerminal(
+        session_id=cycle.attempt.session_id,
+        stage_id="capacity", visit=1, tick=tick,
+        final_facts=InterlockFacts(
+            rd=OutputState.OFF, bw=OutputState.OFF,
+            path=ChargePath.OPEN, fresh=True, safety_ok=True,
+            nonconducting=True,
+        ),
+        rd_off_reference="synthetic:RD_OFF",
+        bw_off_reference="synthetic:BW_OFF",
+        physical_load_off_reference="synthetic:LOAD_OFF",
+        through_off_exposure_reference="synthetic:EXPOSURE",
+        review_reference="synthetic:REVIEW",
+    )
+    assert cycle.accept_original_terminal(
+        terminal, stage_id="capacity", visit=1,
+        reviewed_program=cycle.attempt.program,
+    ).off_proven is True
+    assert cycle.stage is CycleStage.FINALIZED
+    with pytest.raises(RuntimeError):
+        cycle.expire()
+
+
+def test_original_d18_attempt_replay_cannot_overwrite_session():
+    from dataclasses import replace
+    from runtime.discharge.offline_monitor import observe_discharge
+    cycle, port, _ = make_cycle()
+    asyncio.run(cycle.advance_start(**kwargs()))
+    tick = observe_discharge(cycle.attempt, None)
+    with pytest.raises(ValueError):
+        cycle.accept_original_tick(replace(
+            tick, attempt=replace(tick.attempt, session_id="OTHER_SESSION"),
+        ))
+
+
+
+def test_synthetic_original_execution_port_to_installed_native_trial_services():
+    """Positive real API shape: one guard lock → one BW ON → one BW OFF."""
+    from integrations.bw600_cc.native_trial_dispatch import (
+        ExistingOwnerNativeTrialDispatch, TrialReadback,
+    )
+    cycle, port, owner = make_cycle()
+    owner.physical_acceptance_proven = True  # synthetic acceptance only
+    client = SimpleNamespace(execute_service=AsyncMock())
+    adapter = ExistingOwnerNativeTrialDispatch(
+        client=client,
+        services=[SimpleNamespace(name="start_cc_trial"),
+                  SimpleNamespace(name="stop_cc_trial")],
+        ownership=cycle.ownership,
+        session_id=cycle.attempt.session_id,
+        device_reference=cycle.device_reference,
+        native_generation=cycle.ownership.binding.native_generation,
+        accepted_owner=owner, port=port, centiamps=50,
+    )
+    adapter.supply_original_readback(TrialReadback(
+        source_voltage_v=12.8, current_a=0.0, run_off=True,
+        rd_off_proven=True, path_nonconducting_proven=True,
+        mode_cc=True, setpoint_centiamps=50,
+        cutoff_centivolts=1200, timer_raw=1, mcu_report_age_s=0.4,
+        source_reference="synthetic:owner-native-callback:1",
+    ))
+    start_kwargs = kwargs()
+    start_kwargs["dispatch"] = adapter.dispatch
+    action = asyncio.run(cycle.advance_start(**start_kwargs))
+    assert action.request is Request.BW_ON
+    assert port._guard_owner_lock.calls == 1
+    assert client.execute_service.await_count == 1
+    assert client.execute_service.call_args.args[0].name == "start_cc_trial"
+
+    # Existing D18 is the sole monitor; a failed telemetry deadline yields
+    # STOP request, but not fabricated independent physical OFF evidence.
+    cycle.expire()
+    stop_kwargs = kwargs(bw=OutputState.ON)
+    stop_kwargs.pop("before_bw_on")
+    stop_kwargs["dispatch"] = adapter.dispatch
+    stop = asyncio.run(cycle.advance_stop(**stop_kwargs))
+    assert stop.request is Request.BW_OFF
+    assert stop.off_proven is False
+    assert port._guard_owner_lock.calls == 2
+    assert client.execute_service.await_count == 2
+    assert client.execute_service.call_args.args[0].name == "stop_cc_trial"
+    assert asyncio.run(cycle.advance_start(**start_kwargs)).request is Request.HOLD
+    assert client.execute_service.await_count == 2
