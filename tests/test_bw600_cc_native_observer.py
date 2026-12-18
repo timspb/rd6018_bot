@@ -24,3 +24,20 @@ def test_replayed_original_frames_never_grant_CC_or_OFF_authority():
         assert result.physical_off_proven is False
         assert result.may_start is False
         assert result.candidate.describe()["actuator_authority"] is False
+
+
+
+def test_native_observer_reports_passive_without_claiming_output_authority():
+    from runtime.discharge.cc_operation_ownership import LoadAuthority
+    observer = BW600NativeCCObserver("fx:passive:original")
+    rows = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    results = [
+        result
+        for row in rows
+        if (result := observer.ingest(row["entity"], row["raw"], row["received_s"]))
+        is not None
+    ]
+    assert results
+    assert all(result.authority is LoadAuthority.PASSIVE for result in results)
+    assert all(result.may_start is False for result in results)
+    assert all(result.physical_off_proven is False for result in results)

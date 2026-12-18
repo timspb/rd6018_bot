@@ -17,12 +17,16 @@ from runtime.discharge.bw600_candidate_reader import (
 from runtime.discharge.bw600_native_frames import NativeFrameStream
 from runtime.discharge.offline_monitor import DischargeAttempt, DischargeTick, observe_discharge
 from runtime.discharge.stop_policy import Decision, Exposure, Reason, Result
+from runtime.discharge.cc_operation_ownership import (
+    LoadAuthority, LoadOwnership, observed_owner_state,
+)
 
 
 @dataclass(frozen=True)
 class NativeCCStep:
     tick: DischargeTick
     native_pair_received: bool
+    authority: LoadAuthority = LoadAuthority.PASSIVE
 
     @property
     def request_off(self) -> bool:
@@ -48,10 +52,19 @@ def _pending_observation(attempt: DischargeAttempt) -> DischargeTick:
 class BW600NativeCCBridge:
     """One Native connection generation supplied by the existing D18 owner."""
 
-    def __init__(self, *, device_reference: str, attempt: DischargeAttempt):
+    def __init__(self, *, device_reference: str, attempt: DischargeAttempt,
+                 ownership: LoadOwnership | None = None):
         if not isinstance(attempt, DischargeAttempt):
             raise TypeError("existing_D18_attempt_required")
         self.attempt = attempt
+        self._device_reference = device_reference
+        self._ownership = ownership or LoadOwnership.passive()
+        if not isinstance(self._ownership, LoadOwnership):
+            raise TypeError("explicit_load_ownership_required")
+        if (self._ownership.authority is LoadAuthority.MANAGED
+                and (self._ownership.binding.session_id != attempt.session_id
+                     or self._ownership.binding.device_reference != device_reference)):
+            raise ValueError("managed_owner_identity_mismatch")
         self._stream = NativeFrameStream()
         self._reader = BW600CandidateReader(
             CandidateTransport.WIFI, device_reference,
@@ -72,6 +85,19 @@ class BW600NativeCCBridge:
             raise TypeError("external_A1_A7_witness_required")
         if type(cancel) is not bool:
             raise TypeError("explicit_cancel_required")
+        if self._ownership.authority is not LoadAuthority.MANAGED:
+            # Manual and foreign panel-run sessions are OBSERVED only. Even a
+            # malformed frame or operator cancel is not authority to STOP.
+            try:
+                self._stream.ingest(entity, value, received_s)
+                pair = self._stream.take(received_s)
+            except (ValueError, TypeError, OverflowError):
+                pair = None
+            state = (observed_owner_state(
+                software_run=pair.live.dps.get(104), ownership=self._ownership)
+                if pair else self._ownership.authority)
+            return NativeCCStep(_pending_observation(self.attempt),
+                                pair is not None, state)
         if cancel:
             # Never defer a STOP behind arrival of the settings half-frame.
             tick = observe_discharge(self.attempt, None, cancel=True)
@@ -90,6 +116,14 @@ class BW600NativeCCBridge:
                 self.attempt = tick.attempt
                 return NativeCCStep(tick, False)
             return NativeCCStep(_pending_observation(self.attempt), False)
+        # A new generation is never silently adopted by a managed session.
+        if not self._ownership.permits_managed_stop(
+                session_id=self.attempt.session_id,
+                device_reference=self._device_reference,
+                native_generation=pair.live.epoch):
+            tick = observe_discharge(self.attempt, None)
+            self.attempt = tick.attempt
+            return NativeCCStep(tick, True, LoadAuthority.UNKNOWN)
         tick = advance_existing_bw600_discharge(
             self.attempt, reader=self._reader,
             wire_live=pair, wire_settings=None,
@@ -103,12 +137,23 @@ class BW600NativeCCBridge:
 
     def expire_unobserved(self) -> NativeCCStep:
         """Owner's existing freshness deadline elapsed without accepted data."""
+        if self._ownership.authority is not LoadAuthority.MANAGED:
+            return NativeCCStep(_pending_observation(self.attempt), False,
+                                self._ownership.authority)
         tick = observe_discharge(self.attempt, None)
         self.attempt = tick.attempt
-        return NativeCCStep(tick, False)
+        return NativeCCStep(tick, False, LoadAuthority.MANAGED)
 
     async def request_original_stop(self, *, owner, port) -> bool:
         """Delegate ONLY to original paired D18 owner. No independent writer."""
         if not self.attempt.stopped or not self.attempt.stop.request_off:
+            return False
+        if self._ownership.authority is not LoadAuthority.MANAGED:
+            return False
+        b = self._ownership.binding
+        if (b.session_id != self.attempt.session_id
+                or b.device_reference != self._device_reference
+                or getattr(owner, "physical_acceptance_proven", False) is not True
+                or getattr(owner, "execution_port_reference", None) != b.execution_port_reference):
             return False
         return await stop_original_paired_owner(owner, port)
