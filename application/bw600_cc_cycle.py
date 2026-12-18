@@ -105,6 +105,49 @@ class BW600ManagedCCCycle:
             self.stage = CycleStage.START_REQUESTED
         return CCAction(self.stage, request, False)
 
+    async def advance_prepared_start(
+        self, *, provider: Any, read_original: Callable,
+        read_facts: Callable, pending_switch: Callable,
+        before_bw_on: Callable,
+    ) -> CCAction:
+        """One external START intent: prepare OFF settings then guarded BW_ON.
+
+        Holds the original task-reentrant ExecutionPort lock across the
+        entire configuration/START transaction. No separate actuator and
+        no retry on ambiguous command. The D18 interlock checks live XH/RD
+        facts again immediately before BW_ON. This is source-only until
+        an actual physically accepted owner is installed.
+        """
+        from integrations.bw600_cc.native_managed_dispatch import (
+            ExistingOwnerManagedCCDispatch,
+        )
+        from integrations.bw600_cc.native_managed_setup import (
+            prepare_cc_under_original_owner,
+        )
+        if self.stage is not CycleStage.READY:
+            return CCAction(self.stage, Request.HOLD, False)
+        if not isinstance(provider, ExistingOwnerManagedCCDispatch):
+            raise TypeError("candidate_managed_native_provider_required")
+        binding = self.ownership.binding
+        if (provider._owner is not self.owner or provider._port is not self.port
+                or provider._session_id != binding.session_id
+                or provider._generation != binding.native_generation):
+            raise ValueError("provider_not_bound_to_original_D18_owner")
+        lock = getattr(self.port, "_guard_owner_lock", None)
+        if lock is None or not callable(getattr(lock, "run", None)):
+            raise ValueError("original_execution_port_lock_missing")
+
+        async def original_transaction() -> CCAction:
+            await prepare_cc_under_original_owner(
+                provider=provider, read_original=read_original,
+            )
+            return await self.advance_start(
+                read_facts=read_facts, dispatch=provider.dispatch,
+                pending_switch=pending_switch, before_bw_on=before_bw_on,
+            )
+
+        return await lock.run(original_transaction)
+
     def observe_native(self, *, entity: str, value: str, received_s: float,
                        physical=None, cancel: bool = False) -> NativeCCStep:
         """Only D18's existing synchronous callback path processes samples."""

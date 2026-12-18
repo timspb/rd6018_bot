@@ -53,8 +53,10 @@ class ManagedCCSettings:
         p=self.profile
         if not isinstance(p, ResolvedCC):
             raise TypeError("resolved_CC_profile_required")
-        if type(self.max_seconds) is not int or not 1 <= self.max_seconds <= 4_294_967:
-            raise ValueError("MCU_monotonic_millisecond_duration_overflow")
+        # DP110 is the actual MCU timer in centihours (one tick = 36 s).
+        # Its max 9959 is a device-protocol limit, not a software cap.
+        if type(self.max_seconds) is not int or not 1 <= self.max_seconds <= 9959 * 36:
+            raise ValueError("MCU_native_timer_range_exceeded")
         if not isinstance(self.assembly, BW600Assembly):
             raise TypeError("independently_reviewed_physical_assembly_required")
         if p.scope not in (Scope.PACK, Scope.CELL):
@@ -136,7 +138,8 @@ class ExistingOwnerManagedCCDispatch:
                 or f.measured_load_current_a!=0
                 or f.setpoint_centiamps!=p["centiamp"]
                 or f.cutoff_centivolts!=p["cutoff_centivolt"]
-                or type(f.timer_raw) is not int or not 1<=f.timer_raw<=9959
+                or type(f.timer_raw) is not int
+                or f.timer_raw != (p["max_seconds"] + 35) // 36
                 or not 0<=f.mcu_run_age_s<=2.5
                 or not 0<=f.mcu_voltage_age_s<=2.5
                 or f.fast_refresh_enabled is not True
@@ -157,6 +160,8 @@ class ExistingOwnerManagedCCDispatch:
         if request is Request.BW_ON:
             if self._start_attempted:
                 raise RuntimeError("managed_CC_START_replay_forbidden")
+            if getattr(self,"_configuration_failed",False) or getattr(self,"_configuration_in_progress",False):
+                raise RuntimeError("managed_CC_configuration_not_qualified")
             self._start_attempted=True
             if not self._admitted_start():
                 raise RuntimeError("managed_CC_original_preflight_not_fresh")
