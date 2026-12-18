@@ -45,7 +45,8 @@ def discharge_cell_menu() -> InlineKeyboardMarkup:
     ])
 
 
-def _preview(record: Any, scope: Scope, kind: ProfileKind) -> str:
+def _preview(record: Any, scope: Scope, kind: ProfileKind,
+             reviewed_source: BatteryCCSource | None = None) -> str:
     if record is None:
         return ("<b>🔻 Разряд</b>\nСначала выберите АКБ в общем реестре. "
                 "Доступен только просмотр; START не подключён.")
@@ -62,7 +63,7 @@ def _preview(record: Any, scope: Scope, kind: ProfileKind) -> str:
                 "Это расчётный план, физический START пока не подключён.")
     # Registry currently has capacity but not an explicit N/C20/nominal-V
     # authority. This is a clearly marked 12V/6-cell *calculation preview*.
-    source = BatteryCCSource(
+    source = reviewed_source or BatteryCCSource(
         battery_id=str(identity.battery_id),
         c20_ah=float(identity.nominal_capacity_ah),
         series_cells=6,
@@ -70,12 +71,18 @@ def _preview(record: Any, scope: Scope, kind: ProfileKind) -> str:
         profile_reference="provisional:12V-SLI-C20-6cells",
     )
     result = resolve_cc(source, CCSelection(scope, ProfileKind.STANDARD))
+    profile_info = (
+        f"\nПроверенный профиль: {escape(source.profile_reference)}; "
+        f"{source.nominal_pack_v:g} В, {source.series_cells} банок."
+        if reviewed_source is not None else
+        "\n⚠️ ПРЕДВАРИТЕЛЬНО: предположены 12 В / 6 банок. "
+        "Нужны подтверждённые характеристики и метод C20."
+    )
     return (header
             + f"\nПаспортная ёмкость (условно C20): {source.c20_ah:g} А·ч"
             + f"\nРасчётный ток C20: <b>{result.current_a:g} А</b>"
             + f"\nРасчётная отсечка: <b>{result.cutoff_v:g} В</b>"
-            + "\n⚠️ Это расчёт для 12-вольтовой 6-баночной SLI АКБ. "
-              "Реестр пока не содержит проверенных N/номинала/C20-метода."
+            + profile_info
             + "\nСоблюдение ГОСТ и безопасность оборудования не подтверждены."
             + "\nSTART отсутствует до аппаратной приёмки.")
 
@@ -136,7 +143,10 @@ def install_discharge_cc_preview(app: Any) -> None:
                 else:
                     view = _preview(record, scope, kind)
             else:
-                view = _preview(record, scope, kind)
+                from runtime.discharge.cc_registry import get_reviewed_cc_profile
+                source = (await get_reviewed_cc_profile(record.identity.battery_id)
+                          if record is not None else None)
+                view = _preview(record, scope, kind, reviewed_source=source)
         except (ValueError, KeyError, TypeError, AttributeError):
             await call.answer("Параметры АКБ требуют уточнения", show_alert=True)
             return

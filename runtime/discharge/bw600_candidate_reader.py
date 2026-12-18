@@ -10,7 +10,7 @@ A candidate from this adapter does NOT qualify any release/hardware feature.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from math import isfinite
 from typing import Any, Mapping
@@ -19,6 +19,7 @@ from runtime.discharge.bw600_candidate_codec import (
     Observation, Settings, usb_live, usb_settings,
     wifi_live, wifi_settings, magnitude_from_wifi,
 )
+from runtime.discharge.bw600_native_frames import NativeReportPair
 from runtime.discharge.program import ReviewedProgram, DischargeRegulation
 from runtime.discharge.samples import QualifiedLoadSample
 
@@ -34,6 +35,7 @@ class ProtocolCandidate:
     settings: Settings | None
     transport: CandidateTransport
     device_reference: str
+    native_frame_references: tuple[str, ...] = ()
 
     def describe(self) -> dict[str, Any]:
         o = self.observation
@@ -41,6 +43,7 @@ class ProtocolCandidate:
             "transport": self.transport.value,
             "device_reference": self.device_reference,
             "status": "UNQUALIFIED_FX_CANDIDATE",
+            "native_frame_references": self.native_frame_references,
             "raw_voltage_v": o.voltage_v,
             "raw_signed_current_a": o.signed_current_a,
             "raw_current_direction_known_by_wire": o.direction_known,
@@ -64,8 +67,21 @@ class BW600CandidateReader:
         self.transport = transport
         self.device_reference = device_reference
 
-    def parse(self, live: bytes | Mapping, settings: bytes | Mapping | None = None
-              ) -> ProtocolCandidate:
+    def parse(self, live: bytes | Mapping | NativeReportPair,
+              settings: bytes | Mapping | None = None) -> ProtocolCandidate:
+        if isinstance(live, NativeReportPair):
+            if self.transport is not CandidateTransport.WIFI or settings is not None:
+                raise ValueError("native_pair_transport_mismatch")
+            # Mode/target from live, cutoff/limits from separate settings report.
+            # An MCU frame cannot prove signed current or physical OFF.
+            live_map = live.live.codec_mapping()
+            settings_map = live.settings.codec_mapping()
+            mode_target = wifi_settings(live_map)
+            decoded_settings = replace(wifi_settings(settings_map),
+                mode=mode_target.mode, target=mode_target.target)
+            return ProtocolCandidate(wifi_live(live_map), decoded_settings,
+                self.transport, self.device_reference,
+                (live.live.reference, live.settings.reference))
         if self.transport is CandidateTransport.USB:
             live_observation = usb_live(live)
             settings_observation = usb_settings(settings) if settings is not None else None

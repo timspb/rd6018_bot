@@ -84,3 +84,21 @@ def test_chart_reuses_existing_renderer_and_refuses_gap():
         assert render.call_args.args[1] == [12, 11.9]
     meter.gaps += 1
     assert render_discharge_ui_chart(meter) is None
+
+
+
+def test_standard_ui_uses_reviewed_instance_metadata_not_guessed_cells():
+    record = SimpleNamespace(identity=SimpleNamespace(
+        battery_id="6V-model", nominal_capacity_ah=100,
+    ))
+    from runtime.discharge.cc_profiles import BatteryCCSource
+    source = BatteryCCSource(
+        "6V-model", 100, 3, 6, "reviewed-C20:6V", c20_pack_cutoff_v=5.25,
+    )
+    text = _preview(record, Scope.CELL, ProfileKind.STANDARD,
+                    reviewed_source=source)
+    assert "5" in text
+    assert "1.75" in text
+    assert "reviewed-C20:6V" in text
+    assert "ПРЕДВАРИТЕЛЬНО" not in text
+    assert "START" in text
