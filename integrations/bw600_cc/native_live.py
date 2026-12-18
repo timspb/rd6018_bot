@@ -42,13 +42,13 @@ class BW600Live:
             "<b>🔻 BW600 · измерения Native</b>\n"
             f"Устройство: <code>{escape(self.device_reference)}</code>\n"
             f"Состояние MCU: <b>{run}</b>\n"
-            f"Напряжение: {fmt(self.voltage_v, 'В')}\n"
+            f"Напряжение банки (MCU): {fmt(self.voltage_v, 'В')}\n"
             f"Ток: {fmt(self.current_a, 'А')}\n"
             f"Мощность: {fmt(self.power_w, 'Вт')}\n"
             f"Счётчик: {fmt(self.counter_ah, 'А·ч')} / {fmt(self.counter_wh, 'Вт·ч')}\n"
             f"Отсечка: {fmt(self.cutoff_v, 'В')}\n"
             f"Возраст показаний MCU: {fmt(self.age_s, 'с')}\n"
-            + ("⚠️ Показания MCU устарели, состояние RUN неизвестно.\n"
+            + ("⚠️ Нет свежих отчётов MCU: напряжение, ток, мощность и RUN скрыты.\n"
                if self.stale else "")
             + "ℹ️ Мониторинг: физическая панель работает независимо. "
             "Показания MCU не являются проверкой физического OFF."
@@ -79,9 +79,12 @@ def make_live(states: dict[str, tuple[Any, float]], *, now_s: float,
     run = run if type(run) is bool and not stale else None
     mode = read("mode_code")
     return BW600Live(
-        voltage_v=num("input_voltage"), current_a=num("input_current"),
-        power_w=num("input_power"), counter_ah=num("capacity"),
-        counter_wh=num("energy"), cutoff_v=num("cutoff_voltage"),
+        voltage_v=num("input_voltage") if not stale else None,
+        current_a=num("input_current") if not stale else None,
+        power_w=num("input_power") if not stale else None,
+        counter_ah=num("capacity") if not stale else None,
+        counter_wh=num("energy") if not stale else None,
+        cutoff_v=num("cutoff_voltage"),
         mode=str(mode) if mode is not None else None,
         running=run, age_s=max(ages) if ages else None, stale=stale,
         device_reference=device_reference,
@@ -122,8 +125,8 @@ async def read_bw600_native_once(*, client_factory=None, dwell_s: float = 3.0
                 remove()
         live = make_live(records, now_s=monotonic(),
                          device_reference=info.name)
-        if live.voltage_v is None:
-            raise RuntimeError("BW600 Native voltage unavailable")
+        # Stale MCU data is a *valid diagnostic result*, not an API failure.
+        # Never pass cached battery readings off as current measurements.
         return live
     finally:
         await client.disconnect()

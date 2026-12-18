@@ -17,14 +17,16 @@ def sample_states(age):
 def test_mcu_stale_does_not_claim_manual_run():
     live = make_live(sample_states(4623.), now_s=101.,
                      device_reference="bw600-t1-bench")
-    assert live.voltage_v == 12.94
+    assert live.voltage_v is None
+    assert live.current_a is None
+    assert live.counter_ah is None
     assert live.running is None
     assert live.stale is True
     assert live.age_s == 4623.
     text = live.format_telegram()
-    assert "устарели" in text
+    assert "Нет свежих отчётов MCU" in text
     assert "RUN НЕИЗВЕСТЕН" in text
-    assert "40.9" in text
+    assert "Напряжение банки (MCU): —" in text
 
 
 def test_fresh_mcu_can_display_reported_run_without_claiming_physical_off():
