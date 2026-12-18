@@ -25,6 +25,7 @@ MODE_PREFIX = "bwcc:mode:"
 def discharge_menu() -> InlineKeyboardMarkup:
     modes = menu_modes()
     return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📡 BW600 сейчас", callback_data="bwcc:live")],
         [InlineKeyboardButton(text="📏 По ГОСТ",
                               callback_data=MODE_PREFIX + "PACK:STANDARD")],
         [InlineKeyboardButton(text="⚙️ Произвольный",
@@ -91,7 +92,7 @@ def add_discharge_button(markup: InlineKeyboardMarkup) -> InlineKeyboardMarkup:
     """Append read-only navigation without replacing existing dashboard rows."""
     rows = [list(row) for row in markup.inline_keyboard]
     if not any(button.callback_data == ENTRY for row in rows for button in row):
-        rows.append([InlineKeyboardButton(text="🔻 Разряд (предпросмотр)",
+        rows.append([InlineKeyboardButton(text="🔻 Разряд BW600",
                                           callback_data=ENTRY)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 

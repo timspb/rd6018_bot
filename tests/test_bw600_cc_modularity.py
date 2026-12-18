@@ -36,7 +36,7 @@ def test_dashboard_add_button_readonly_without_removing_existing():
     assert modified.inline_keyboard[-1][0].callback_data == ENTRY
     assert len(modified.inline_keyboard) == 2
     assert len(add_discharge_button(modified).inline_keyboard) == 2
-    assert len(discharge_menu().inline_keyboard) == 5
+    assert len(discharge_menu().inline_keyboard) == 6
 
 
 def test_preview_is_explicitly_non_operational():

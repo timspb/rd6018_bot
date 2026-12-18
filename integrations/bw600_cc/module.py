@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from runtime.ui.telegram.discharge_cc import install_discharge_cc_preview
 from runtime.ui.telegram.discharge_cc_custom import install_custom_cc_command
+from runtime.ui.telegram.discharge_cc_live import install_live_status
 from runtime.ui.telegram.discharge_cc_wizard import CustomCCWizard
 
 
@@ -20,6 +21,7 @@ def install(app) -> None:
     app._optional_text_handler = wizard.consume
     install_discharge_cc_preview(app)
     install_custom_cc_command(app)
+    install_live_status(app)
 
 
 def shutdown(app) -> None:
