@@ -70,7 +70,7 @@ class OptionalModuleManagerTests(unittest.TestCase):
             cwd=ROOT, env=env, capture_output=True, text=True, timeout=15,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), '{"ai": "disabled", "service_assessment": "available"}')
+        self.assertEqual(result.stdout.strip(), '{"ai": "disabled", "bw600_cc": "disabled", "service_assessment": "available"}')
 
     def test_invalid_setting_fails_instead_of_silently_enabling(self):
         with patch.dict(os.environ, {"RD6018_MODULE_AI": "wrong"}):
