@@ -177,7 +177,10 @@ async def init_battery_registry() -> None:
     await db.execute(
         "CREATE INDEX IF NOT EXISTS idx_service_review_battery ON battery_service_reviews(battery_id, id)"
     )
-    await db.commit()
+    # Battery-specific reviewed C20/series topology uses this SAME registry DB.
+    # Its module owns the schema, not a second store or application root.
+    from runtime.discharge.cc_registry import ensure_discharge_profile_schema
+    await ensure_discharge_profile_schema(db)
 
 
 async def upsert_battery(

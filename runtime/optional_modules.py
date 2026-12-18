@@ -31,6 +31,8 @@ OPTIONAL_MODULES = (
     ModuleSpec("ai", "integrations.ai", "integrations.ai.module", requires_ui=True),
     ModuleSpec("service_assessment", "integrations.service_assessment",
                "integrations.service_assessment.module", requires_ui=True),
+    ModuleSpec("bw600_cc", "integrations.bw600_cc",
+               "integrations.bw600_cc.module", requires_ui=True),
 )
 
 _TRUE = {"1", "true", "yes", "on", "enabled"}
@@ -41,7 +43,8 @@ def configured_enabled(name: str) -> bool:
     """Configuration takes effect on startup; missing means enabled-by-default."""
     value = os.getenv(f"RD6018_MODULE_{name.upper()}")
     if value is None:
-        return True
+        # Experimental BW600 CC UI is opt-in until physical qualification.
+        return name != "bw600_cc"
     normalized = value.strip().lower()
     if normalized in _TRUE:
         return True

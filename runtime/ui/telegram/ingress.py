@@ -20,6 +20,7 @@ def install_text_message_handler(
     get_capacity_handler: Callable[[], Callable[..., Any]],
     get_dialog_handler: Callable[[], Callable[..., Any]],
     parse_mode: Any,
+    get_optional_text_handler: Callable[[], Callable[..., Any] | None] | None = None,
 ) -> Callable[[Any], Any]:
     """Register the existing dispatch sequence and return its callback."""
 
@@ -61,6 +62,13 @@ def install_text_message_handler(
         profile = awaiting_capacity.get(user_id)
         if profile:
             await get_capacity_handler()(message, profile, user_id)
+            return
+
+        # Optional per-user read-only forms reuse this sole text ingress.
+        # No plugin may register a competing catch-all handler.
+        optional_handler = (get_optional_text_handler()
+                            if get_optional_text_handler is not None else None)
+        if optional_handler is not None and await optional_handler(message):
             return
 
         await get_dialog_handler()(message)
