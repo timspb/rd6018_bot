@@ -27,6 +27,8 @@ class BW600Live:
     running: bool | None = None
     stale: bool = True
     age_s: float | None = None
+    voltage_age_s: float | None = None
+    run_age_s: float | None = None
     device_reference: str = ""
 
     def format_telegram(self) -> str:
@@ -43,15 +45,17 @@ class BW600Live:
             f"Устройство: <code>{escape(self.device_reference)}</code>\n"
             f"Состояние MCU: <b>{run}</b>\n"
             f"Напряжение банки (MCU): {fmt(self.voltage_v, 'В')}\n"
-            f"Ток: {fmt(self.current_a, 'А')}\n"
-            f"Мощность: {fmt(self.power_w, 'Вт')}\n"
-            f"Счётчик: {fmt(self.counter_ah, 'А·ч')} / {fmt(self.counter_wh, 'Вт·ч')}\n"
+            f"Ток нагрузки BW600: {fmt(self.current_a, 'А')}\n"
+            f"Мощность нагрузки BW600: {fmt(self.power_w, 'Вт')}\n"
+            f"Счётчики разряда BW600: {fmt(self.counter_ah, 'А·ч')} / {fmt(self.counter_wh, 'Вт·ч')}\n"
             f"Последняя уставка отсечки MCU (не измерение): {fmt(self.cutoff_v, 'В')}\n"
-            f"Возраст показаний MCU: {fmt(self.age_s, 'с')}\n"
-            + ("⚠️ Нет свежих отчётов MCU: напряжение, ток, мощность и RUN скрыты.\n"
+            f"Возраст U MCU: {fmt(self.voltage_age_s, 'с')}\n"
+            f"Возраст RUN MCU: {fmt(self.run_age_s, 'с')}\n"
+            + ("⚠️ Часть отчётов MCU устарела. Недостоверные поля скрыты.\n"
                if self.stale else "")
-            + "ℹ️ Мониторинг: физическая панель работает независимо. "
-            "Показания MCU не являются проверкой физического OFF."
+            + "ℹ️ BW600 подключён к одной банке заряжаемой АКБ как вольтметр. "
+            "Ток заряда RD6018 здесь НЕ измеряется. "
+            "Физическая панель независима; состояние MCU не доказывает OFF."
         )
 
 
@@ -74,12 +78,19 @@ def make_live(states: dict[str, tuple[Any, float]], *, now_s: float,
     voltage_report_age = num("mcu_voltage_report_age")
     run_report_age = num("mcu_run_report_age")
     ages = [v for v in (voltage_report_age, run_report_age) if v is not None]
-    stale = (len(ages) != 2 or any(v < 0 or v > 4 for v in ages))
+    # Passive charge-monitor display only: 10 s allows MCU burst intervals.
+    # DO NOT reuse this tolerance for any D18 load START/STOP admission.
+    display_age_limit_s = 10.0
+    voltage_fresh = (voltage_report_age is not None
+                     and 0 <= voltage_report_age <= display_age_limit_s)
+    run_fresh = (run_report_age is not None
+                 and 0 <= run_report_age <= display_age_limit_s)
+    stale = not (voltage_fresh and run_fresh)
     run = read("load_running")
-    run = run if type(run) is bool and not stale else None
+    run = run if type(run) is bool and run_fresh else None
     mode = read("mode_code")
     return BW600Live(
-        voltage_v=num("input_voltage") if not stale else None,
+        voltage_v=num("input_voltage") if voltage_fresh else None,
         current_a=num("input_current") if not stale else None,
         power_w=num("input_power") if not stale else None,
         counter_ah=num("capacity") if not stale else None,
@@ -87,6 +98,7 @@ def make_live(states: dict[str, tuple[Any, float]], *, now_s: float,
         cutoff_v=num("cutoff_voltage"),
         mode=str(mode) if mode is not None else None,
         running=run, age_s=max(ages) if ages else None, stale=stale,
+        voltage_age_s=voltage_report_age, run_age_s=run_report_age,
         device_reference=device_reference,
     )
 
