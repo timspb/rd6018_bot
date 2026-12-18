@@ -37,6 +37,8 @@ class ManagedCCReadback:
     timer_raw: int
     mcu_run_age_s: float
     mcu_voltage_age_s: float
+    fast_refresh_enabled: bool
+    fast_refresh_age_s: float
     original_evidence_reference: str
 
 
@@ -119,7 +121,8 @@ class ExistingOwnerManagedCCDispatch:
         if f is None: return False
         elapsed=monotonic()-f.source_monotonic_s
         numeric=(f.source_voltage_v,f.measured_load_current_a,
-                 f.mcu_run_age_s,f.mcu_voltage_age_s)
+                 f.mcu_run_age_s,f.mcu_voltage_age_s,
+                 f.fast_refresh_age_s)
         if not all(type(v) in (float,int) and isfinite(v) for v in numeric):
             return False
         if (type(f.source_monotonic_s) not in (int,float)
@@ -136,6 +139,8 @@ class ExistingOwnerManagedCCDispatch:
                 or type(f.timer_raw) is not int or not 1<=f.timer_raw<=9959
                 or not 0<=f.mcu_run_age_s<=2.5
                 or not 0<=f.mcu_voltage_age_s<=2.5
+                or f.fast_refresh_enabled is not True
+                or not 0<=f.fast_refresh_age_s<=70
                 or not isinstance(f.original_evidence_reference,str)
                 or not f.original_evidence_reference.strip()):
             return False

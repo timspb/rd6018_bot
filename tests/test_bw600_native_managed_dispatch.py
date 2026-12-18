@@ -70,6 +70,7 @@ def readback(*, scope=Scope.PACK, **changes):
         cutoff_centivolts=1050 if scope is Scope.PACK else 175,
         timer_raw=2000, mcu_run_age_s=0.5,
         mcu_voltage_age_s=0.4,
+        fast_refresh_enabled=True, fast_refresh_age_s=2.0,
         original_evidence_reference="fake:independent:source",
     )
     defaults.update(changes)
@@ -116,6 +117,8 @@ def test_current_2_6_V_charging_cell_never_accepted_as_12V_pack_source():
     dict(source_monotonic_s=monotonic()-100),
     dict(mcu_voltage_age_s=5.0),
     dict(mcu_run_age_s=5.0),
+    dict(fast_refresh_enabled=False),
+    dict(fast_refresh_age_s=200.0),
     dict(rd_off_proven=False),
     dict(charge_path_nonconducting_proven=False),
     dict(run_off_proven=False),
